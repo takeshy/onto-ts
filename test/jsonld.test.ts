@@ -4,7 +4,7 @@ import { it } from "node:test";
 import jsonld from "jsonld";
 import { Parser, type Quad } from "n3";
 import {
-  evaluateFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaFromJSONLD,
+  evaluateFacts, extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaFromJSONLD,
   schemaToJSON, schemaToJSONLD, schemaToTurtle, validateOntology, SchemaJSONError,
 } from "../src/index.ts";
 
@@ -15,6 +15,19 @@ const draft = {
   concepts: { FreeShipping: { sources: ["policy"], equivalentTo: [{ op: "dataSome", property: "total", range: { gte: 5000 } }] } },
 };
 const facts = { individuals: { below: { values: { total: 4999 } }, exact: { values: { total: 5000 } }, missing: {} } };
+
+it("stores only frontmatter, the graph and optional test facts and reads either block order", () => {
+  const schema = schemaFromJSON(draft);
+  const md = ontologyDocument(schema, { facts });
+  assert.match(md, /---\n\n```jsonld\n[^]*\n```\n\n```json\n[^]*\n```\n$/);
+  assert.deepEqual(JSON.parse(extractOntologyFacts(md.replaceAll("\n", "\r\n"))!), facts);
+  const bare = ontologyDocument(schema);
+  assert.equal(extractOntologyFacts(bare), null);
+  const before = '~~~JSON\n{"other":{"individuals":{}}}\n~~~\n\n```json\n' + JSON.stringify(facts) + '\n```\n' + bare;
+  assert.deepEqual(JSON.parse(extractOntologyFacts(before)!), facts);
+  assert.equal(extractOntologyJSON(before), extractOntologyJSON(bare));
+  assert.equal(extractOntologyFacts('```json\n{"individuals":\n```'), '{"individuals":');
+});
 
 it("writes one editable OWL rule and uses its edited threshold when reading Markdown", () => {
   const schema = schemaFromJSON(draft);

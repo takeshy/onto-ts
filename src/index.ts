@@ -144,6 +144,7 @@ export {
   ONTOLOGY_DOCUMENT_PATH,
   ONTOLOGY_DOCUMENT_TYPE,
   evaluateFacts,
+  extractOntologyFacts,
   extractOntologyJSON,
   ontologyDocument,
   summarizeOntology,

@@ -7,7 +7,7 @@
  */
 import { collectCitations, type Citation } from "./citations.ts";
 import { InconsistencyError } from "./conflict.ts";
-import { worldFromFacts } from "./facts-json.ts";
+import { worldFromFacts, type FactsJSON } from "./facts-json.ts";
 import { lintSchema, type LintIssue } from "./lint.ts";
 import type { IndividualReport, ReportOptions } from "./report.ts";
 import type { Schema } from "./schema.ts";
@@ -31,18 +31,33 @@ export function extractOntologyJSON(markdown: string): string | null {
   return null;
 }
 
-/** スキーマの JSON を、OKF のオントロジー文書（Markdown）にする。 */
+/** テスト用の事実を含む最初の json ブロック。壊れた入力もエディタで修正できるようにする。 */
+export function extractOntologyFacts(markdown: string): string | null {
+  for (const [, , language, body] of markdown.matchAll(FENCE)) {
+    if (language!.toLowerCase() !== "json") continue;
+    try {
+      const data = JSON.parse(body!);
+      if (data && Object.hasOwn(data, "individuals") && !Object.hasOwn(data, "@graph")) return body!;
+    } catch {
+      if (/"individuals"\s*:/.test(body!) && !/"@graph"\s*:/.test(body!)) return body!;
+    }
+  }
+  return null;
+}
+
+/** 定義と任意のテスト用事実を別々のコードブロックに保存する。 */
 export function ontologyDocument(
   schema: Schema | SchemaJSON,
-  options: { readonly title?: string; readonly description?: string; readonly body?: string } = {},
+  options: { readonly title?: string; readonly description?: string; readonly body?: string; readonly facts?: FactsJSON } = {},
 ): string {
   const title = options.title ?? schema.title ?? "Ontology";
   const lines = ["---", `type: ${ONTOLOGY_DOCUMENT_TYPE}`, `title: ${JSON.stringify(title)}`];
   if (options.description) lines.push(`description: ${JSON.stringify(options.description)}`);
-  lines.push("---", "", `# ${title}`, "");
+  lines.push("---", "");
   if (options.body) lines.push(options.body.trim(), "");
   const ld = schemaToJSONLD("format" in schema ? schemaFromJSON(schema) : schema);
   lines.push("```jsonld", JSON.stringify(ld, null, 2), "```", "");
+  if (options.facts) lines.push("```json", JSON.stringify(options.facts, null, 2), "```", "");
   return lines.join("\n");
 }
 
