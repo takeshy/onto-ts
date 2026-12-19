@@ -56,10 +56,10 @@ function allergyBadge(drink: Drink): string | undefined {
 
 `explain` や `explainNot` を呼ぶだけで、「材料リストがまだ確定していないから」「牛乳が乳製品だから」といった **判定の根拠を文章・JSON・図（Mermaid）で出力** できます。さらに `missingFacts` を使えば、「何が分かれば未確定が解消するか」も構造化して返せます。
 
-たとえば [最小の動くサンプル](#最小の動くサンプル) で、材料を閉鎖したラテについて `explain` を呼ぶと、次の文章が返ります。
+たとえば [最小の動くサンプル](#最小の動くサンプル) で、材料を閉鎖したラテについて `explain` を呼ぶと、次の文章が返ります（既定の出力言語は英語で、`{ lang: "ja" }` を渡すと日本語になります）。
 
 ```ts
-console.log(before.explain("latte", DairyFree));
+console.log(before.explain("latte", DairyFree, { lang: "ja" }));
 ```
 
 ```text
@@ -75,7 +75,7 @@ console.log(before.explain("latte", DairyFree));
 材料を牛乳に変えると、`explainNot` は当てはまらない理由と反例を返します。
 
 ```ts
-console.log(after.explainNot("latte", DairyFree));
+console.log(after.explainNot("latte", DairyFree, { lang: "ja" }));
 ```
 
 ```text
@@ -240,7 +240,7 @@ latte.set("ingredients", ["milk"]);
 const after = world.reason();
 
 console.log(after.status("latte", DairyFree)); // "refuted"
-console.log(after.explainNot("latte", DairyFree));
+console.log(after.explainNot("latte", DairyFree, { lang: "ja" }));
 
 // 変更前のスナップショット（before）は壊れずそのまま残る！
 const stillValid = before.classify("latte", DairyFree);
@@ -432,14 +432,14 @@ const withOats = snap.subjects("ingredients", "oats").map((d) => d.id);
 ### 判定の理由・足りない事実・レポートを確認する
 
 ```ts
-console.log(snap.explain("latte", DairyFree));
-console.log(snap.explainNot("latte", DairyFree));
+console.log(snap.explain("latte", DairyFree, { lang: "ja" }));
+console.log(snap.explainNot("latte", DairyFree, { lang: "ja" }));
 console.log(snap.explainMethod("latte", "allergyBadge"));
-console.log(snap.evidence("latte", DairyFree).toMermaid());
+console.log(snap.evidence("latte", DairyFree).toMermaid({ lang: "ja" }));
 
 // UI や LLM ツールにそのまま渡せる構造化レポート（出典・足りない事実つき）
-const report = snap.report("latte", { concepts: ["DairyFree"] });
-const missing = snap.missingFacts("latte", "DairyFree");
+const report = snap.report("latte", { concepts: ["DairyFree"], lang: "ja" });
+const missing = snap.missingFacts("latte", "DairyFree", { lang: "ja" });
 ```
 
 ### 「もしこう変えたら？」を試す（`whatIf`）と差分比較（`diff`）
@@ -594,7 +594,7 @@ world.reason({ strictMethods: true });    // MethodConflictError を送出
 
 ### Q3. `world` のデータを書き換えたのに、前の変数の結果が変わりません
 
-`Snapshot` は **不変（書き換わらない）** です。データを変更したらもう一度 `world.reason()` を呼んでください（`world.reason({ previous: before })` も使えます）。
+`Snapshot` は **不変（書き換わらない）** です。データを変更したらもう一度 `world.reason()` を呼んでください（前回のスナップショットを渡す `world.reason({ previous: before })` を使うと、変更された個体 ID が `recomputedIds` に記録されます）。
 
 ### Q4. `define` と `profile` はどう使い分けるのがいいですか？
 

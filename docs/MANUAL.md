@@ -426,7 +426,7 @@ Use `snap.match("latte", [DairyFree, Dairy] as const)` to branch across multiple
 ### Explanations, Missing Facts & Structured Reports
 
 ```ts
-console.log(snap.explain("latte", DairyFree));
+console.log(snap.explain("latte", DairyFree)); // pass { lang: "ja" } for Japanese
 console.log(snap.explainNot("latte", DairyFree));
 console.log(snap.explainMethod("latte", "allergyBadge"));
 console.log(snap.evidence("latte", DairyFree).toMermaid());
