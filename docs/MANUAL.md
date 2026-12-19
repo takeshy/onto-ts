@@ -1,34 +1,189 @@
-# onto-ts User Manual
+# onto-ts User Manual (Beginner-Friendly Guide)
 
-`onto-ts` classifies data using **3-valued logic** (`entailed` / `refuted` / `unknown`) from ontology rules and attaches concept methods to individuals with full TypeScript type safety.
+This manual is designed so that **even without any background in Ontologies or OWL**, you can start using `onto-ts` productively right away.
 
-- **Zero-dependency, pure TypeScript (ESM)**: Runs on Node.js 22.18+ and in modern browsers.
-- **Open-World Assumption (OWA)**: Missing data is not treated as false; when facts are insufficient, classification returns `unknown`.
-- **Immutable Snapshots**: `world.reason()` returns a frozen `Snapshot` isolated from subsequent edits.
-- **JSON-LD & LLM Ready**: Store OWL definitions as offline JSON-LD, accept `onto-schema/1` drafts from LLMs, and return structured reports with `citations` and `missingFacts`.
+For full specifications and API details, see the [Guides](README.md#guides) and the [Public API Reference](API.md).
 
 ---
 
-## 1. Define a Schema
+## 1. Introduction: Why Use `onto-ts`?
 
-Use `define({ prefix }, (s) => ...)` to declare concepts and properties. Returning concept tokens from the callback exposes them with full method types on `schema.tokens`.
+### In One Sentence
+
+`onto-ts` is a library that **inspects your data, automatically classifies it according to rules, and attaches type-safe TypeScript methods for each classification**.
+
+"Ontology" can sound intimidating, but at first you only need to think of it like this:
+
+- Keep your **rulebook (schema)** separate from your **data (facts)**
+- Let `onto-ts` **automatically determine which categories each item belongs to** based on the rulebook
+
+---
+
+### How Is It Different from Ordinary TypeScript? (6 Benefits)
+
+Suppose you are building a café menu app and want to display a "Dairy-Free" allergy badge on drinks whose ingredients contain no dairy. In ordinary TypeScript, you might write an `if` check like this:
+
+```ts
+// Ordinary TypeScript
+function allergyBadge(drink: Drink): string | undefined {
+  if (drink.ingredients.every((i) => i.category !== "dairy")) {
+    return "🌿 Dairy-Free";
+  }
+}
+```
+
+It looks simple, yet real-world applications quickly run into problems:
+
+- A half-entered drink with only 1 ingredient recorded so far still passes `every(...)` and **falsely shows "Dairy-Free"**
+- Multi-step rules (like "an ingredient's own sub-ingredients") turn `if` statements into tangled nesting
+- Similar `if` logic gets copy-pasted across screens and APIs, causing **missed updates when rules change**
+- You **cannot easily explain** to a user or support team *why* a badge appeared or did not appear
+- If someone manually tags a drink as "Dairy-Free" and later adds milk, **nothing catches the contradiction**
+
+`onto-ts` solves all of these together.
+
+#### Benefit ①: Type-Safe Methods Appear Automatically — No Scattered `if` Chains
+
+Declare the condition for `DairyFree` and its `allergyBadge()` method once in the schema. Whenever `classify` returns `status: "entailed"`, TypeScript narrows `result.value` to include `allergyBadge()`. If the ingredients change to milk and you re-reason, the method disappears automatically.
+
+#### Benefit ②: Safely Handle "Not Yet Known (`unknown`)"
+
+Ordinary code tends to jump to conclusions ("no milk found = dairy-free").
+Under the Open-World Assumption, `onto-ts` **refuses to conclude "Dairy-Free" until you explicitly confirm "this ingredient list is complete" (`closeProperty`)**. This is especially valuable for allergy labels, compliance checks, and eligibility reviews where false positives are costly.
+
+#### Benefit ③: Built-In Explanations, Missing Facts, and Diagrams
+
+Calling `explain` or `explainNot` outputs **why a decision was reached or why it could not be proven**, in text, JSON, or Mermaid diagrams. You can even call `snap.missingFacts(id, concept)` to ask "what facts would settle this `unknown` result?".
+
+For example, in the [minimal working example](#minimal-working-example) below, after closing the ingredients of an oat latte:
+
+```ts
+console.log(snap.explain("latte", DairyFree));
+```
+
+```text
+:latte is inferred as :DairyFree.
+  :latte is asserted as :Drink.
+  All values of :ingredients on :latte do not belong to :Dairy.
+    :ingredients on :latte is closed.
+    :ingredients on :latte includes "oats".
+      :Plant and :Dairy are disjoint.
+        :oats is asserted as :Plant.
+```
+
+If you replace the ingredient with milk, `explainNot` explains the counterexample:
+
+```ts
+console.log(snap.explainNot("latte", DairyFree));
+```
+
+```text
+:latte does not belong to :DairyFree.
+  A contradiction with the universal restriction of :DairyFree was found on :latte.
+    Counterexample: :milk belongs to :Dairy.
+      :ingredients on :latte includes "milk".
+      :milk is asserted as :Dairy.
+```
+
+You can also visualize any `Evidence` tree with `snap.evidence("latte", DairyFree).toMermaid()`:
+
+```mermaid
+graph TD
+  n1[":latte :ingredients is closed"] --> n4
+  n2[":oats is asserted :Plant"] --> n3[":Plant and :Dairy are disjoint"]
+  n3 --> n4["All :ingredients of :latte are not :Dairy"]
+  n4 --> n5[":latte is inferred :DairyFree"]
+```
+
+#### Benefit ④: Catch Contradictions Automatically — and Suggest Repairs
+
+If a drink is manually marked `DairyFree` while also containing `milk`, `world.reason()` immediately throws `InconsistencyError` with the exact conflicting proof chain. Calling `world.repairs()` even proposes minimal edits that resolve the contradiction.
+
+#### Benefit ⑤: Simulate "What If?" Without Touching Production Data
+
+`world.whatIf(...)` lets you test changes on an isolated copy ("what breaks if we switch to milk?") and inspect the `diff` before and after. Because snapshots are immutable, the previous snapshot stays intact.
+
+#### Benefit ⑥: Works in Browsers and Directly with JSON-LD / LLMs
+
+The core engine has zero runtime dependencies and runs in both Node.js and browsers. You can store rules as offline OWL JSON-LD (`schemaToJSONLD` / `schemaFromJSONLD`) or load LLM-generated drafts (`schemaFromJSON` / `SCHEMA_JSON_SCHEMA`) without executing untrusted code.
+
+---
+
+### Where `onto-ts` Fits — and How to Integrate It
+
+`onto-ts` is not a general-purpose database; it is a **rule classification, explanation, and validation engine**.
+
+- **Great fit**: Allergy labeling, eligibility/tax rules, discount stacking, publishing gates, and LLM tool backends where multi-step rules, explanations, citations, and `unknown` handling matter.
+- **Not a fit**: Simple CRUD, 1–2 trivial `if` checks, or loading hundreds of thousands of rows into memory at once.
+
+**Integrating with an existing app (Next.js, Express, React, etc.)**: You do not need to replace your database models with `world.individual`. Just pass the relevant slice of data for the unit you want to evaluate (e.g., one order + its items and customer, or one asset + its taxpayer) into a `World`, run `world.reason()`, and use the classified result, explanations, or validation report.
+
+---
+
+### Plain-Language Glossary
+
+| `onto-ts` Term | Plain Meaning | Café Example |
+| --- | --- | --- |
+| **Schema** (`define`) | Rulebook / blueprint | All rules for the café menu |
+| **Concept** (`concept`) | Category / role (with optional TS methods) | `Drink`, `Dairy`, `DairyFree` |
+| **Individual** (`individual`) | One concrete record | `"latte"`, `"milk"`, `"oats"` |
+| **Property** (`property`) | Field or relation on an individual | `ingredients`, `price` |
+| **World** (`World`) | Mutable workbench for editing facts | Menu items currently being edited |
+| **Reason** (`world.reason()`) | Run the rulebook against the facts | Compute all classifications |
+| **Snapshot** (`Snapshot`) | Frozen, immutable result of reasoning | Evaluated menu at a point in time |
+| **Disjoint** (`disjointWith`) | "Can never be both at the same time" | `Plant` and `Dairy` are mutually exclusive |
+| **Close** (`closeProperty`) | "This list is complete; no hidden items" | Confirmed all ingredients of `latte` |
+
+---
+
+## 2. The 4-Step Flow in 5 Minutes
+
+Using `onto-ts` always follows the same **4 steps**:
+
+```mermaid
+flowchart LR
+  s1["1. Write Rules<br/>define(...)"] --> s2["2. Add Facts<br/>schema.newWorld()<br/>world.individual(...)"]
+  s2 --> s3["3. Reason<br/>world.reason()"]
+  s3 --> s4["4. Use Results<br/>classify / switch<br/>query / explain"]
+```
+
+### Installation & Running the Example
+
+Requires Node.js 22.18+ (or any modern browser bundler).
+
+```bash
+npm install onto-ts
+```
+
+To run the bundled example in this repository:
+
+```bash
+npm run example:latte
+```
+
+### Minimal Working Example
 
 ```ts
 import { allValuesFrom, define } from "onto-ts";
 
+// 1. Write the rulebook (Schema)
 const cafe = define({ prefix: "https://example.org/cafe#" }, (s) => {
   const Drink = s.concept("Drink", (c) => {
     c.property("ingredients", { multiple: true });
-    c.property("price", { type: "integer", functional: true });
   });
+
   const Plant = s.concept("Plant", (c) => {
-    c.disjointWith("Dairy");
+    c.disjointWith("Dairy"); // Plant and Dairy can never coexist
   });
+
   const Dairy = s.concept("Dairy");
 
   const DairyFree = s.concept("DairyFree", (c) => {
-    c.subClassOf(Drink);
+    c.subClassOf(Drink); // Every DairyFree item is a Drink
+    // If all ingredients are NOT Dairy, classify as DairyFree
     c.equivalentTo(allValuesFrom("ingredients", { notA: Dairy }));
+
+    // Method available only when DairyFree is entailed
     return {
       allergyBadge: () => "🌿 Dairy-Free",
     };
@@ -36,127 +191,418 @@ const cafe = define({ prefix: "https://example.org/cafe#" }, (s) => {
 
   return { Drink, Plant, Dairy, DairyFree };
 });
-```
 
-- `subClassOf(...)` declares necessary conditions (parent concepts or restrictions).
-- `equivalentTo(...)` declares necessary and sufficient conditions used to infer membership.
-- Methods returned by the concept callback become available only when membership is `entailed`.
-
----
-
-## 2. Assert Facts and Reason
-
-Create a mutable `World` via `schema.newWorld()` and register individuals and property values.
-
-```ts
+// 2. Add facts to a workbench (World)
 const { Drink, Plant, Dairy, DairyFree } = cafe.tokens;
-
 const world = cafe.newWorld();
 world.individual("oats", { type: Plant });
 world.individual("milk", { type: Dairy });
 
 const latte = world.individual("latte", { type: Drink });
 latte.set("ingredients", ["oats"]);
-```
 
-Under the Open-World Assumption, `latte` might still contain an unrecorded dairy ingredient, so `DairyFree` is initially `unknown`:
-
-```ts
+// 3. Reason before closing the ingredient list
 const draft = world.reason();
-const r1 = draft.classify("latte", DairyFree);
-if (r1.status === "unknown") {
-  console.log(r1.explain());
+const draftRes = draft.classify("latte", DairyFree);
+console.log(draftRes.status); // "unknown"
+if (draftRes.status === "unknown") {
+  console.log(draftRes.explain()); // Explains that :ingredients is not closed
 }
-```
 
-Once the ingredient list is complete, close the property with `closeProperty("ingredients")`:
-
-```ts
+// Confirm that the ingredient list is complete (close it)
 latte.closeProperty("ingredients");
-const snap = world.reason();
-const r2 = snap.classify("latte", DairyFree);
 
-switch (r2.status) {
+// Reason again
+const before = world.reason();
+
+// 4. Use the result with TypeScript switch narrowing
+const beforeRes = before.classify("latte", DairyFree);
+switch (beforeRes.status) {
   case "entailed":
-    // r2.value is narrowed to ProjectedIndividual & { allergyBadge(): string }
-    console.log(r2.value.allergyBadge()); // 🌿 Dairy-Free
+    console.log(beforeRes.value.allergyBadge()); // 🌿 Dairy-Free
     break;
   case "refuted":
     console.log("Not dairy-free");
     break;
   case "unknown":
-    console.log(r2.explain());
+    console.log(beforeRes.explain());
     break;
+}
+
+// Change the ingredient to milk and re-reason
+latte.set("ingredients", ["milk"]);
+const after = world.reason();
+
+console.log(after.status("latte", DairyFree)); // "refuted"
+console.log(after.explainNot("latte", DairyFree));
+
+// The previous snapshot (`before`) is immutable and untouched!
+const stillValid = before.classify("latte", DairyFree);
+if (stillValid.status === "entailed") {
+  console.log(stillValid.value.allergyBadge()); // 🌿 Dairy-Free
 }
 ```
 
+### Why Is `closeProperty` Needed?
+
+Right after `latte.set("ingredients", ["oats"])`, `DairyFree` was `unknown`.
+That is because `onto-ts` is cautious: **"there might still be another unrecorded ingredient such as milk."**
+
+- **"At least one ..."** rules (e.g., contains coffee) work *without* closing the list.
+- **"All ... are ..."** rules (e.g., all ingredients are non-dairy) require `closeProperty("ingredients")` so the reasoner knows the list is complete.
+- Once closed, replacing values with `latte.set("ingredients", ["oats", "soy"])` **keeps the property closed**. To reopen it, call `latte.openProperty("ingredients")`.
+
 ---
 
-## 3. Match Across Multiple Concepts (`match` / `is` / `as`)
+## 3. Common Rule Recipes (By Goal)
+
+> **Single vs. multiple values**: Setting `multiple: true` on a property normalizes even a single value into an array. Setting `multiple: false` rejects arrays. Omitting `multiple` accepts both.
+
+### ① Hierarchy / Inheritance (`subClassOf`)
 
 ```ts
-const matched = snap.match("latte", [DairyFree, Dairy] as const);
-switch (matched.concept) {
-  case "DairyFree":
-    console.log(matched.value.allergyBadge());
-    break;
-  case "Dairy":
-    console.log("Dairy item");
-    break;
-  case "ambiguous":
-    console.log("Matched multiple:", matched.matched);
-    break;
-  case "unknown":
-    console.log("Unproven:", matched.candidates);
-    break;
-}
+const Drink = s.concept("Drink", (c) => {
+  c.property("price", { type: "integer", functional: true });
+});
+const Coffee = s.concept("Coffee", (c) => {
+  c.subClassOf(Drink);
+});
 ```
 
-You can also use `snap.is(ind, DairyFree)` as a TypeScript type guard or `snap.as("latte", DairyFree)` to retrieve the typed individual or `undefined`.
+### ② Mutual Exclusion (`disjointWith`)
 
----
-
-## 4. Explanations, Conflicts & Method Resolution
-
-- `snap.explain("latte", DairyFree)`: Human-readable proof tree.
-- `snap.evidence("latte", DairyFree).toMermaid()`: Mermaid `graph TD` diagram.
-- **Logical inconsistency**: Contradictory facts throw `InconsistencyError` (inspect `error.conflicts`).
-- **Method conflicts**: Independent concepts defining the same method name are reported by `snap.methodConflicts()`, and `world.reason({ strictMethods: true })` throws `MethodConflictError`.
-
----
-
-## 5. JSON-LD, JSON Drafts & OKF Integration
-
-Store OWL ontologies as offline JSON-LD (`schemaToJSONLD` / `schemaFromJSONLD`) or validate LLM-generated `onto-schema/1` drafts (`validateOntology(input, { draft: true })`):
+Essential whenever you want `onto-ts` to prove **"is NOT a ..."**:
 
 ```ts
-import { evaluateFacts, ontologyDocument, schemaToJSONLD, validateOntology } from "onto-ts";
-
-const draft = validateOntology(modelOutput, { draft: true });
-if (draft.ok) {
-  const note = ontologyDocument(draft.schema);
-  const jsonld = schemaToJSONLD(draft.schema);
-  const result = evaluateFacts(draft.schema, factsJson);
-  console.log(result);
-}
+const Plant = s.concept("Plant", (c) => {
+  c.disjointWith("Dairy");
+});
+const Dairy = s.concept("Dairy");
 ```
 
-See the [JSON, JSON-LD, LLM & OKF Guide](guides/json-and-llm.md) for details.
+> **Tip**: Without `disjointWith`, `onto-ts` assumes an item could theoretically be both `Plant` and `Dairy`.
+
+### ③ "Contains at Least One ..." (`someValuesFrom`)
+
+No `closeProperty` needed:
+
+```ts
+const ContainsCoffee = s.concept("ContainsCoffee", (c) => {
+  c.subClassOf(Drink);
+  c.equivalentTo(someValuesFrom("ingredients", { isA: CoffeeBean }));
+  return { coffeeBadge: () => "Contains Coffee" };
+});
+```
+
+### ④ "All Values Are ..." (`allValuesFrom`)
+
+Requires `closeProperty` (unless guaranteed by a property `range`):
+
+```ts
+const DairyFree = s.concept("DairyFree", (c) => {
+  c.subClassOf(Drink);
+  c.equivalentTo(allValuesFrom("ingredients", { notA: Dairy }));
+});
+
+const AllPlant = s.concept("AllPlant", (c) => {
+  c.subClassOf(Drink);
+  c.equivalentTo(allValuesFrom("ingredients", { isA: Plant }));
+});
+```
+
+> **Pitfall (empty list + closed)**: Closing an empty array `[]` satisfies `allValuesFrom` vacuously (zero counterexamples). To prevent empty ingredient lists from passing in production, pair it with `profile` (`r.required("ingredients")`) in Section 5.
+
+### ⑤ "At Least / At Most / Exactly N Items" (Cardinality)
+
+```ts
+const Blend = s.concept("Blend", (c) => {
+  c.subClassOf(Drink);
+  c.equivalentTo(minCardinality("ingredients", 2));
+  return { blendBadge: () => "2+ Ingredients" };
+});
+```
+
+- `minCardinality("items", 2)` — at least 2 distinct items
+- `maxCardinality("items", 3)` — at most 3 items (requires `closeProperty`)
+- `exactCardinality("items", 2)` — exactly 2 items
+- Pass `{ isA: Drink }` to count only items of a specific concept
+- For literal properties, use `dataMinCardinality` / `dataMaxCardinality` / `dataExactCardinality`
+
+> **Note on distinctness**: To count 2 items in `minCardinality`, `onto-ts` must know they are distinct individuals. Disjoint types are automatically distinct; otherwise declare `world.assertDifferent("oats", "soy")`.
+
+```ts
+world.individual("oats", { type: Plant });
+world.individual("soy", { type: Plant });
+world.individual("latte", { type: Drink }).set("ingredients", ["oats", "soy"]);
+
+world.reason().status("latte", Blend); // "unknown" (both are Plant; could be aliases)
+world.assertDifferent("oats", "soy");
+world.reason().status("latte", Blend); // "entailed" (confirmed 2 distinct ingredients!)
+```
+
+### ⑥ "Has a Specific Value" (`hasValue`)
+
+```ts
+const SpringOrder = s.concept("SpringOrder", (c) => {
+  c.subClassOf(Order);
+  c.equivalentTo(hasValue("coupon", "SPRING"));
+  return { discount: () => 100 };
+});
+```
+
+### ⑦ "Value Within a Range" (`dataSomeValuesFrom` / `dataAllValuesFrom`)
+
+Works with `integer` (`gt`, `gte`, `lt`, `lte`), `string` (`minLength`, `maxLength`, `length`), and `date` (`YYYY-MM-DD`):
+
+```ts
+const PremiumDrink = s.concept("PremiumDrink", (c) => {
+  c.subClassOf(Drink);
+  c.equivalentTo(dataSomeValuesFrom("price", { gte: 800 }));
+  return { premiumBadge: () => "Premium" };
+});
+```
+
+### ⑧ Combining with AND / OR / NOT (`intersectionOf` / `unionOf` / `complementOf`)
+
+```ts
+// AND: Member order that includes Coffee
+s.concept("MemberCoffeeOrder", (c) => {
+  c.equivalentTo(
+    intersectionOf(
+      "Order",
+      someValuesFrom("buyer", { isA: "Member" }),
+      someValuesFrom("items", { isA: "Coffee" }),
+    ),
+  );
+});
+
+// OR: Dine-in or Takeout
+s.concept("ServedOrder", (c) => {
+  c.equivalentTo(unionOf("DineInOrder", "TakeoutOrder"));
+});
+
+// NOT: Order containing at least one item that is NOT DairyFree
+s.concept("NeedsReview", (c) => {
+  c.subClassOf("Order");
+  c.equivalentTo(someValuesFrom("items", { isA: complementOf("DairyFree") }));
+});
+```
+
+### ⑨ Asserting Negations Directly on Data
+
+```ts
+world.assertNotType("special_milk", "Dairy"); // Explicitly NOT Dairy
+world.assertNot("order", "items", "peanuts"); // Explicitly does NOT contain peanuts
+```
 
 ---
 
-## 6. Running in Browsers
+## 4. Working with Snapshots
 
-The core library has no static imports of Node.js built-ins and works directly in browser bundlers (Vite, esbuild, etc.):
+### Querying
 
-- **Browser & Node.js**: `world.toJSON()` / `schema.worldFromJSON(data)`, `factDiff.toJSON()` / `FactDiff.fromJSON(...)`, `timeline.toJSON()` / `Timeline.fromJSON(...)`
-- **Node.js only**: File-path helpers `world.save(path)` / `schema.loadWorld(path)` / `factDiff.save(path)` / `timeline.save(path)`
+```ts
+// List all DairyFree drinks (typed with DairyFree methods!)
+const affordable = snap
+  .instancesOf(DairyFree)
+  .filter((d) => Number(d.get("price")) <= 850)
+  .map((d) => d.id);
+
+// Reverse lookup: drinks containing "oats"
+const withOats = snap.subjects("ingredients", "oats").map((d) => d.id);
+```
+
+### 3-Valued Classification & Branching (`classify` / `match` / `is` / `as`)
+
+| `status` | Meaning | Example |
+| --- | --- | --- |
+| `"entailed"` | Proven YES | Closed list, all ingredients non-dairy |
+| `"refuted"` | Proven NO | Contains milk (even if list is open) |
+| `"unknown"` | Neither proven | Only oats recorded, list not closed yet |
+
+Show the badge only on `"entailed"`, and hold for review on `"unknown"`.
+Use `snap.match("latte", [DairyFree, Dairy] as const)` to branch across multiple concepts cleanly.
+
+### Explanations, Missing Facts & Structured Reports
+
+```ts
+console.log(snap.explain("latte", DairyFree));
+console.log(snap.explainNot("latte", DairyFree));
+console.log(snap.explainMethod("latte", "allergyBadge"));
+console.log(snap.evidence("latte", DairyFree).toMermaid());
+
+// Structured JSON report for UIs or LLM tools (includes citations & missing facts)
+const report = snap.report("latte", { concepts: ["DairyFree"] });
+const missing = snap.missingFacts("latte", "DairyFree");
+```
+
+### Simulating Changes (`whatIf`) & Diffing (`diff`)
+
+```ts
+const trial = before.whatIf((copy) => {
+  copy.get("latte").set("ingredients", ["milk"]);
+});
+
+if (trial.success && trial.diff) {
+  console.log(trial.diff.get("latte")?.removedTypes);           // ["DairyFree"]
+  console.log(trial.diff.get("latte")?.changedClassifications); // { DairyFree: ["entailed", "refuted"] }
+} else {
+  console.log(trial.explain());
+}
+```
+
+If you want to keep the simulated state, create a new mutable workbench with `trial.after.toWorld()`.
+
+---
+
+## 5. Preventing Bugs and Contradictions
+
+### Input Validation (`profile`) vs. Ontology Rules (`define`)
+
+Keep two kinds of checks distinct:
+
+1. **Ontology rules (`define`)**: Logical classification and contradictions that must never exist (e.g., `DairyFree` containing `milk`).
+2. **Validation profile (`profile`)**: Closed-world completeness and format checks before saving or publishing (e.g., required fields, regex patterns, closed lists).
+
+```ts
+import { profile } from "onto-ts";
+
+const menuCheck = profile(cafe, (p) => {
+  p.concept("Drink", (r) => {
+    r.required("ingredients");
+    r.registered("ingredients");
+    r.closed("ingredients");
+  });
+});
+
+const violations = menuCheck.validate(draft);
+for (const v of violations) {
+  console.log(`${v.subject}.${v.property}: ${v.message}`);
+}
+```
+
+### Safe Atomic Updates (`world.transaction`)
+
+Roll back automatically if reasoning, validation, or contracts fail:
+
+```ts
+const tx = world.transaction({ validate: menuCheck }, (copy) => {
+  copy.get("latte").assertType("DairyFree").set("ingredients", ["milk"]);
+});
+
+if (!tx.committed) {
+  console.log(`Aborted (${tx.conflicts.length} conflicts, ${tx.violations.length} violations)`);
+}
+```
+
+### Detecting Contradictions & Finding Repairs
+
+```ts
+import { InconsistencyError } from "onto-ts";
+
+world.get("latte").assertType("DairyFree").set("ingredients", ["milk"]);
+
+try {
+  world.reason();
+} catch (err) {
+  if (err instanceof InconsistencyError) {
+    for (const c of err.conflicts) console.log(c.toText());
+  }
+}
+
+// Automatically search minimal edits to fix the contradiction
+const report = world.repairs();
+for (const cand of report.candidates) {
+  console.log(cand.explain());
+}
+// Apply a chosen repair safely:
+// report.applyTo(world, report.candidates[0]!);
+```
+
+You can also use `world.repairsFor(contract)` to search edits that satisfy a `Contract`.
+
+### Testing Your Rulebook
+
+1. **Static analysis before adding data**:
+   ```ts
+   cafe.unsatisfiableConcepts(); // [] if every concept is satisfiable
+   cafe.redundantAxioms();       // detects redundant subClassOf declarations
+   lintSchema(cafe);             // flags uncited rules, unused properties, etc.
+   ```
+2. **Declarative scenario specs (`spec`)**:
+   ```ts
+   import { spec } from "onto-ts";
+
+   const res = spec(cafe, (s) => {
+     s.scenario("open ingredient list stays unknown", (sc) => {
+       sc.world.individual("oats", { type: "Plant" });
+       sc.world.individual("latte", { type: "Drink" }).set("ingredients", ["oats"]);
+       sc.unknown("latte", "DairyFree");
+     });
+
+     s.scenario("closed plant-only list entails DairyFree", (sc) => {
+       sc.world.individual("oats", { type: "Plant" });
+       sc.world.individual("latte", { type: "Drink" })
+         .set("ingredients", ["oats"])
+         .closeProperty("ingredients");
+       sc.entails("latte", "DairyFree");
+       sc.respondsTo("latte", "allergyBadge", { providedBy: "DairyFree" });
+     });
+   });
+   console.log(`OK: ${res.scenarios} scenarios / ${res.assertions} assertions`);
+   ```
+
+---
+
+## 6. Practical Advanced Features (Read When Needed)
+
+- **JSON-LD, AI Drafts & OKF Bundles**: Store OWL rules as offline JSON-LD (`schemaToJSONLD` / `schemaFromJSONLD`), attach human-readable comments (`s.comment` / `c.comment`), validate AI drafts (`validateOntology(input, { draft: true })`), and run embedded test expectations (`evaluateOntologyTest`). See [JSON, JSON-LD, LLM & OKF](guides/json-and-llm.md).
+- **Temporal Facts (`world.timeline()`)**: Attach `validFrom` / `validUntil` ranges, query any timestamp via `timeline.reason({ at })`, and find active intervals with `timeline.intervals(...)`.
+- **Contracts (`contract`)**: Define expected classifications and method providers and enforce them across `transaction`, `merge`, `repairsFor`, `SchemaDiff#preview`, and `Timeline#validate`.
+- **Modular Schemas (`fragment` / `import`)**: Split domain rules across files and compose them cleanly.
+- **Persistence, Diffs & 3-Way Merge**: Serialize worlds with `toJSON()` / `save()`, compute reversible `factDiff`, and merge concurrent edits with `base.merge(local, remote)`.
+- **Provenance Auditing**: Track fact sources with `world.source`, inspect `evidence.sources` / `essentialSources`, and retract a source with `world.retractSource`.
+- **SKOS Vocabularies (`vocabulary`)**: Manage controlled term hierarchies, codes, label lookup, and deprecation migration (`withTermReplacements`).
+- **Interop**: Mermaid diagrams, OWL Turtle export/import, SHACL export (`profile.toShacl()`), and SPARQL (`snap.sparql(...)`).
+
+---
+
+## 7. Common Pitfalls Q&A
+
+### Q1. Why wasn't my individual classified as expected?
+
+First run `console.log(snap.explainNot(id, concept))` or `snap.missingFacts(id, concept)`. The three most common causes are:
+
+1. **Missing `closeProperty`** — `allValuesFrom` and `maxCardinality` require closing the property.
+2. **No proof of negation** — `notA: Dairy` or `complementOf(Dairy)` requires either `disjointWith("Dairy")`, explicit `assertNotType(id, "Dairy")`, or an inferred exclusion.
+3. **No proof of distinctness** — `minCardinality(prop, 2)` requires distinct individuals (via disjoint types or `world.assertDifferent(a, b)`).
+
+### Q2. What if two independent concepts define the same method name?
+
+By default, `onto-ts` picks a deterministic provider, and you can inspect or forbid conflicts:
+
+```ts
+snap.methodConflicts("order");            // Inspect conflicts
+world.reason({ strictMethods: true });    // Throw MethodConflictError
+```
+
+To resolve precedence explicitly, define a sub-concept that inherits from both and overrides the method.
+
+### Q3. I edited `world`, so why didn't my earlier `snap` change?
+
+`Snapshot` is **immutable**. Call `world.reason()` again after editing (optionally passing `world.reason({ previous: snap })`).
+
+### Q4. When should I use `define` vs. `profile`?
+
+- **Domain meaning, automatic classification, and logical contradictions** → `define`
+- **Required form fields, length/regex checks, and pre-publish checklists** → `profile`
+
+### Q5. Can I run `onto-ts` in the browser?
+
+Yes. `onto-ts` has zero runtime dependencies and avoids static imports of Node.js built-ins. Use `toJSON()` / `worldFromJSON()` in browsers (only `save(path)` / `load*(path)` require Node.js).
 
 ---
 
 ## Next Steps
 
-- Browse all exports → [Public API Reference](API.md)
-- Deep dive into proofs & missing facts → [Classification & Explanations](guides/classification.md)
-- Cardinality, data ranges & nested expressions → [Conditions & Reasoning Rules](guides/reasoning.md)
-- What-if previews, repairs & timelines → [What-If, Diff, Repairs & Timeline](guides/changes.md)
+Explore the [Guides](README.md#guides) for deep dives into each area, or browse the [Public API Reference](API.md).
