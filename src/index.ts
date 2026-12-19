@@ -56,6 +56,10 @@ export {
   type ContractItemBuilder,
   type ContractViolation,
 } from "./contract.ts";
+export {
+  counterfactuals, type Counterfactual, type CounterfactualReport, type CounterfactualOptions,
+  type CounterfactualInput, type CounterfactualChange,
+} from "./counterfactuals.ts";
 export { SnapshotDiff, type IndividualDiff } from "./diff.ts";
 export type { LanguageOptions } from "./language.ts";
 export { Evidence, type EvidenceJSON, type EvidenceKind } from "./evidence.ts";
@@ -126,6 +130,7 @@ export {
   type TermJSON,
   type VocabularyJSON,
 } from "./schema-json.ts";
+export { factsJSONSchema } from "./facts-json-schema.ts";
 export { SCHEMA_JSON_SCHEMA } from "./schema-json-schema.ts";
 export { schemaToJSONLD, type OntologyJSONLD } from "./jsonld.ts";
 export { schemaFromJSONLD } from "./jsonld-reader.ts";
@@ -137,6 +142,7 @@ export {
   type ConceptReport,
   type FactNeed,
   type FactNeedKind,
+  type MissingFactsOptions,
   type IndividualReport,
   type ReportOptions,
 } from "./report.ts";

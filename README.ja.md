@@ -92,6 +92,10 @@ snap.missingFacts("pc", "ChushoTokureiOption", { lang: "ja" }); // 未確定な�
 
 金額の合計（「その年の合計が300万円以内」など）や償却費の計算は、推論の対象外です。アプリ側で計算した結果を事実として渡してください。
 
+## CLIでオントロジをテストする
+
+ビルド後に `npx onto-ts test examples/shipping.md` を実行すると、送料無料の境界と未入力の注文を検証できます。[CLIと判定の確認](guides/decision-support.md) では、入力用JSON Schemaの生成、参照先の不足項目の探索、判定を変える条件の確認、HermiTとの照合を紹介します。
+
 ## コマンド
 
 ```bash

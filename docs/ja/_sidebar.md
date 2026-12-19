@@ -9,4 +9,5 @@
   - [概念・語彙・タクソノミ](/ja/guides/schema.md)
   - [検索・検証・SHACL・SPARQL](/ja/guides/validation.md)
   - [仮編集・差分・修正案・履歴](/ja/guides/changes.md)
+  - [CLIと判定の確認](/ja/guides/decision-support.md)
   - [開発とテスト](/ja/guides/development.md)

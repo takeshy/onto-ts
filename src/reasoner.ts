@@ -3,6 +3,8 @@ import { Conflict, InconsistencyError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
 import { Evidence } from "./evidence.ts";
 import type { SourceInfo } from "./fact-sources.ts";
+import { DefinitionIndex } from "./definition-index.ts";
+import { affectedIds } from "./incremental.ts";
 import { IdentityGraph } from "./identity.ts";
 import { pairKey } from "./name.ts";
 import { NegativeRelations, negEdgeKey } from "./negative-relations.ts";
@@ -41,21 +43,68 @@ export class Reasoner implements ReasoningContext {
   private relations: RelationGraph;
   private negativeRelations: NegativeRelations;
 
-  constructor(
+  // Private state follows the lifetime of its snapshot, never a chain of previous worlds.
+  private static readonly states = new WeakMap<Snapshot, Reasoner>();
+  private readonly active = new Set<string>();
+  private readonly incremental: boolean;
+
+  static reason(
+    previous: Snapshot | null,
+    schema: Schema,
+    records: ReadonlyMap<string, RecordSnapshotData>,
+    different: ReadonlySet<string>,
+    identities: readonly (readonly [string, string])[],
+    sources: ReadonlyMap<string, SourceInfo>,
+  ): Snapshot {
+    if (previous && previous.schema !== schema) throw new TypeError("Expected a previous snapshot of this schema.");
+    const old = previous && !identities.length ? Reasoner.states.get(previous) : undefined;
+    const affected = previous && old && affectedIds(previous, records, different, sources);
+    if (old && affected) {
+      if (!affected.size) return old.project(records, true, []);
+      const next = new Reasoner(schema, records, different, identities, sources, { old, affected });
+      next.infer();
+      // A merge can introduce dependencies not present in the original partition.
+      if (next.identity.empty) return next.project(records, true, [...next.active]);
+    }
+    const full = new Reasoner(schema, records, different, identities, sources);
+    full.infer();
+    return full.project(records, false, [...records.keys()]);
+  }
+
+  private constructor(
     schema: Schema,
     records: ReadonlyMap<string, RecordSnapshotData>,
     differentPairs: ReadonlySet<string>,
     assertedIdentityPairs: readonly (readonly [string, string])[],
-    sources: ReadonlyMap<string, SourceInfo> = new Map(),
+    sources: ReadonlyMap<string, SourceInfo>,
+    reuse?: { old: Reasoner; affected: ReadonlySet<string> },
   ) {
+    this.incremental = !!reuse;
     this.schema = schema;
     this.records = records;
     this.differentPairs = differentPairs;
     this.assertedIdentityPairs = assertedIdentityPairs;
-    this.sources = sources;
+    this.sources = new Map(sources);
     this.identity = new IdentityGraph(assertedIdentityPairs);
 
+    if (reuse) {
+      for (const [key, row] of reuse.old.derivedValues) {
+        if (!reuse.affected.has(row[0])) this.derivedValues.set(key, row);
+      }
+      for (const [key, proof] of reuse.old.derivedDifferences) {
+        if (!key.split("\0").some(id => reuse.affected.has(id))) this.derivedDifferences.set(key, proof);
+      }
+    }
     for (const [id, rec] of records) {
+      if (reuse && !reuse.affected.has(id)) {
+        const { old } = reuse;
+        this.typesMap.set(id, new Set(old.typesMap.get(id)));
+        this.proofs.set(id, new Map(old.proofs.get(id)));
+        this.exclusions.set(id, new Map(old.exclusions.get(id)));
+        if (old.restrictions.has(id)) this.restrictions.set(id, new Map(old.restrictions.get(id)));
+        continue;
+      }
+      this.active.add(id);
       const types = new Set<string>();
       const proofMap = new Map<string, Evidence>();
       const exclMap = new Map<string, Evidence>();
@@ -88,7 +137,7 @@ export class Reasoner implements ReasoningContext {
     );
   }
 
-  run(options: { readonly incremental?: boolean; readonly recomputedIds?: readonly string[] } = {}): Snapshot {
+  private infer(): void {
     this.shareTypes();
 
     let changed = true;
@@ -127,12 +176,13 @@ export class Reasoner implements ReasoningContext {
       this.relations.proofs,
       [...this.records.keys()],
     );
+  }
 
+  private project(records: ReadonlyMap<string, RecordSnapshotData>, incremental: boolean, ids: string[]): Snapshot {
     this.checkConsistency();
-
-    return new Snapshot(
+    const snapshot = new Snapshot(
       this.schema,
-      this.records,
+      records,
       this.typesMap,
       this.proofs,
       this.exclusions,
@@ -143,10 +193,12 @@ export class Reasoner implements ReasoningContext {
       this.derivedDifferences,
       this.assertedIdentityPairs,
       this.sources,
-      options.incremental ?? false,
-      options.recomputedIds ?? [...this.records.keys()],
+      incremental,
+      ids,
       this.restrictions,
     );
+    Reasoner.states.set(snapshot, this);
+    return snapshot;
   }
 
   // ---------- ReasoningContext implementation ----------
@@ -776,6 +828,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   private inferDomainAndRange(): boolean {
     let changed = false;
     for (const [id, propMap] of this.relations.values) {
+      if (!this.active.has(id)) continue;
       for (const [prop, list] of propMap) {
         if (list.length === 0) continue;
         const spec = this.schema.property(prop);
@@ -801,7 +854,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
 
   private propagateConsequences(): boolean {
     let changed = false;
-    for (const id of this.typesMap.keys()) {
+    for (const id of this.active) {
       for (const [rule, membership] of this.requiredRules(id)) {
         if (rule.kind === "parent") {
           const name = (rule as unknown as { name: string }).name;
@@ -852,7 +905,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   /** 型の個数制約・全称制約と観測した値の個数から、新しい匿名の制約を導く。 */
   private inferCardinalityRestrictions(): boolean {
     let changed = false;
-    for (const id of this.records.keys()) {
+    for (const id of this.active) {
       const sources = new Map<Axiom, Evidence>();
       for (const [rule, proof] of this.requiredRules(id)) {
         if ((isCounted(rule) || isUniversal(rule)) && !sources.has(rule)) sources.set(rule, proof);
@@ -903,7 +956,8 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
    */
   private applyDeniedDefinitions(): boolean {
     let changed = false;
-    for (const [id, excluded] of this.exclusions) {
+    for (const id of this.active) {
+      const excluded = this.exclusions.get(id)!;
       for (const name of [...excluded.keys()]) {
         const meta = this.schema.conceptMeta(name);
         for (const rule of meta.axioms) {
@@ -925,6 +979,8 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   private inferRestrictionDifferences(): boolean {
     let changed = false;
     const ids = [...this.records.keys()];
+    const excludedIds = ids.filter(id => this.exclusions.get(id)!.size > 0);
+    if (!excludedIds.length && !this.restrictions.size) return false;
     const record = (a: string, b: string, ev: Evidence): void => {
       const key = pairKey(a, b);
       if (this.differentPairs.has(key) || this.derivedDifferences.has(key)) return;
@@ -934,7 +990,9 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
     for (const a of ids) {
       const rules = [...(this.restrictions.get(a)?.values() ?? [])];
       const types = this.typesMap.get(a)!;
-      for (const b of ids) {
+      // Negative evidence and functional relations may imply differences across components.
+      const targets = this.incremental && !this.active.has(a) ? this.active : rules.length ? ids : excludedIds;
+      for (const b of targets) {
         if (a === b || this.identity.same(a, b)) continue;
         const key = pairKey(a, b);
         if (this.differentPairs.has(key) || this.derivedDifferences.has(key)) continue;
@@ -988,7 +1046,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   private inferPartitions(): boolean {
     if (this.schema.disjointPropertyPairs.length === 0) return false;
     let changed = false;
-    for (const id of this.records.keys()) {
+    for (const id of this.active) {
       const sources = new Map<Axiom, Evidence>();
       const limits: [Axiom, Evidence][] = [];
       for (const [rule, proof] of this.requiredRules(id)) {
@@ -1148,9 +1206,11 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   }
 
   private classifyConcepts(): boolean {
+    const index = DefinitionIndex.for(this.schema);
     let changed = false;
-    for (const id of this.records.keys()) {
-      for (const [name, meta] of this.schema.concepts) {
+    for (const id of this.active) {
+      for (const meta of index.candidates(id, this.relations)) {
+        const name = meta.name;
         if (this.instanceOf(id, name)) continue;
         if (!meta.satisfied(this, id)) continue;
         const premises = meta.conditions.map((c) => c.evidence(this, id));
@@ -1162,9 +1222,11 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   }
 
   private propagateExclusions(): boolean {
+    const index = DefinitionIndex.for(this.schema);
     let changed = false;
-    for (const id of this.records.keys()) {
-      for (const [name, meta] of this.schema.concepts) {
+    for (const id of this.active) {
+      for (const meta of index.candidates(id, this.relations, this.negativeRelations)) {
+        const name = meta.name;
         if (this.exclusions.get(id)?.has(name)) continue;
         const ref = meta.refutation(this, id);
         if (ref && this.addExclusion(id, name, ref)) {

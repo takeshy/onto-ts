@@ -1,6 +1,6 @@
 {
   "name": "onto-ts",
-  "version": "0.2.4",
+  "version": "0.5.0",
   "description": "Infer TypeScript object capabilities from ontology rules (TypeScript port of Onto)",
   "license": "Apache-2.0",
   "type": "module",
@@ -10,13 +10,23 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./hermit": {
+      "types": "./dist/node/hermit.d.ts",
+      "import": "./dist/node/hermit.js"
     }
   },
   "files": [
     "dist",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "hermit/pom.xml",
+    "hermit/src/main/java/HermitCheck.java",
+    "README.ja.md",
+    "examples/shipping.md",
+    "guides/decision-support.md",
+    "docs/guides/decision-support.md"
   ],
   "engines": {
     "node": ">=22.18.0"
@@ -26,7 +36,9 @@
     "prepare": "tsc",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "node --test test/*.test.ts",
-    "example:latte": "node examples/latte.ts"
+    "example:latte": "node examples/latte.ts",
+    "test:hermit": "node test/hermit.integration.ts",
+    "test:hermit:generated": "node test/hermit.generated.ts"
   },
   "devDependencies": {
     "@types/jsonld": "^1.5.15",
@@ -35,5 +47,8 @@
     "jsonld": "^9.0.0",
     "n3": "^1.26.0",
     "typescript": "^5.8.0"
+  },
+  "bin": {
+    "onto-ts": "./dist/node/cli.js"
   }
 }

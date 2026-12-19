@@ -1,6 +1,7 @@
 import { Conflict, InconsistencyError } from "./conflict.ts";
 import type { Contract, ContractViolation } from "./contract.ts";
 import type { Schema } from "./schema.ts";
+import { SnapshotDiff } from "./diff.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { Taxonomy } from "./taxonomy.ts";
 import { World } from "./world.ts";
@@ -104,6 +105,7 @@ export class SemanticDiff {
 }
 
 export class SchemaPreview {
+  readonly diff: SnapshotDiff | null;
   readonly before: Snapshot;
   readonly after: Snapshot | null;
   readonly issues: readonly string[];
@@ -121,6 +123,7 @@ export class SchemaPreview {
   ) {
     this.before = before;
     this.after = after;
+    this.diff = after ? new SnapshotDiff(before, after) : null;
     this.issues = Object.freeze([...issues]);
     this.conflicts = Object.freeze([...conflicts]);
     this.beforeContractViolations = Object.freeze([...beforeContractViolations]);
@@ -137,7 +140,7 @@ export class SchemaPreview {
   }
 
   explain(): string {
-    if (this.success) return "新しいスキーマで問題なく再推論できました。";
+    if (this.success) return this.diff!.explain({ lang: "ja" });
     const lines: string[] = [...this.issues];
     for (const c of this.conflicts) lines.push(c.message);
     for (const v of this.contractViolations) lines.push(v.message);
@@ -204,12 +207,19 @@ export class SchemaDiff {
     snapshot: Snapshot,
     options: { readonly ensureContract?: Contract | null } = {},
   ): SchemaPreview {
+    if (snapshot.schema !== this.before) throw new TypeError("Expected a snapshot of the original schema.");
     const beforeViolations = options.ensureContract
       ? options.ensureContract.validate(snapshot)
       : [];
-    const targetContract = options.ensureContract
-      ? options.ensureContract.forSchema(this.after)
-      : null;
+    if (this.before.prefix !== this.after.prefix) {
+      return new SchemaPreview(snapshot, null, ["Cannot compare different namespaces."], [], beforeViolations);
+    }
+    let targetContract: Contract | null;
+    try {
+      targetContract = options.ensureContract?.forSchema(this.after) ?? null;
+    } catch (err) {
+      return new SchemaPreview(snapshot, null, [String(err)], [], beforeViolations);
+    }
 
     const world = new World(this.after);
     const issues: string[] = [];
@@ -217,19 +227,30 @@ export class SchemaDiff {
     for (const src of snapshot.sources.values()) {
       world.source(src.id, { name: src.name, url: src.url });
     }
+    const checkProperty = (prop: string) => {
+      const prev = this.before.property(prop), next = this.after.property(prop);
+      if (prev.type !== next.type || prev.vocabulary !== next.vocabulary) {
+        throw new TypeError("Property type or vocabulary changed: " + prop);
+      }
+    };
     for (const [id, data] of snapshot.records) {
       try {
         const rec = world.individual(id, { type: [...data.assertedTypes] });
         for (const neg of data.negativeTypes) rec.assertNotType(neg);
         for (const prop of data.closedProperties) rec.closeProperty(prop);
         for (const [prop, val] of data.props) {
-          if (val !== null) rec.set(prop, val);
+          checkProperty(prop);
+          rec.set(prop, val);
         }
         for (const [prop, vals] of data.negativeAssertions) {
+          checkProperty(prop);
           for (const v of vals) rec.assertNot(prop, v);
         }
+        for (const [slot, sources] of data.factSources.entries()) {
+          for (const source of sources) rec.factSources.add(slot, source);
+        }
       } catch (err) {
-        issues.push(err instanceof Error ? err.message : String(err));
+        issues.push(id + " " + (err instanceof Error ? err.message : String(err)));
       }
     }
     for (const key of snapshot.differentPairs) {

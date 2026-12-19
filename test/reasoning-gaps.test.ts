@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   InconsistencyError,
+  allValuesFrom,
+  complementOf,
+  intersectionOf,
   dataAllValuesFrom,
   dataSomeValuesFrom,
   define,
@@ -10,6 +13,24 @@ import {
   minCardinality,
   someValuesFrom,
 } from "../src/index.ts";
+
+it("refutes a universal with an impossible intersection and an untyped target (HermiT seed 1775)", () => {
+  const schema = define({ prefix: "urn:intersection:" }, s => {
+    s.concept("A", c => { c.property("p", { multiple: true }); c.disjointWith("B"); });
+    s.concept("B");
+    s.concept("Target", c => c.equivalentTo(
+      complementOf(allValuesFrom("p", { isA: intersectionOf("B", "A") })),
+    ));
+  });
+  const w = schema.newWorld();
+  w.individual("y");
+  const x = w.individual("x");
+  assert.equal(w.reason().status("x", "Target"), "unknown");
+  x.set("p", ["y"]);
+  assert.equal(w.reason().status("x", "Target"), "entailed");
+  x.set("p", []).closeProperty("p");
+  assert.equal(w.reason().status("x", "Target"), "refuted");
+});
 
 describe("nested someValuesFrom", () => {
   const family = define({ prefix: "https://example.org/family#" }, (s) => {

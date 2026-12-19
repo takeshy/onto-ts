@@ -1,6 +1,7 @@
 import { Conflict, InconsistencyError } from "./conflict.ts";
 import type { Contract, ContractViolation } from "./contract.ts";
 import { FactDiff } from "./fact-diff.ts";
+import { closedSlotKey, negativeSlotKey, negTypeSlotKey, typeSlotKey, valueSlotKey } from "./fact-sources.ts";
 import type { PropertyScalar } from "./property.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { runTransaction, type TransactionResult } from "./transaction.ts";
@@ -24,6 +25,8 @@ export interface RepairCandidate {
   readonly rank: number;
   readonly sources: readonly string[];
   readonly affectedIds: readonly string[];
+  readonly lostMethods: Readonly<Record<string, readonly string[]>>;
+  readonly addedMethods: Readonly<Record<string, readonly string[]>>;
   readonly lostTypes: Readonly<Record<string, readonly string[]>>;
   readonly addedTypes: Readonly<Record<string, readonly string[]>>;
   readonly openedProperties: readonly (readonly [string, string])[];
@@ -33,6 +36,7 @@ export interface RepairCandidate {
 }
 
 export interface RepairDiagnostics {
+  readonly inferenceCounts: Readonly<{ full: number; incremental: number; failed: number }>;
   readonly stopReason: "completed" | "limit" | "max_trials";
   readonly eligibleCount: number;
   readonly excluded: readonly string[];
@@ -55,6 +59,8 @@ export interface RepairOptions {
   readonly preferRetracting?: readonly string[];
   readonly sourceWeights?: Readonly<Record<string, number>>;
   readonly baseline?: Snapshot | null;
+  /** Restrict permitted retractions. An empty list allows additions only. */
+  readonly retract?: readonly RepairEdit[];
   readonly add?: readonly (
     | { readonly kind: "add_type"; readonly id: string; readonly concept: string }
     | { readonly kind: "add_value"; readonly id: string; readonly prop: string; readonly value: PropertyScalar }
@@ -74,6 +80,7 @@ export class RepairRecheck {
   readonly report: RepairReport;
   readonly candidate: RepairCandidate | null;
   readonly inputDiff: FactDiff;
+  readonly diff: ReturnType<Snapshot["diff"]> | null;
 
   constructor(
     status: "matched" | "changed" | "invalid",
@@ -87,6 +94,7 @@ export class RepairRecheck {
     this.report = report;
     this.candidate = candidate;
     this.inputDiff = inputDiff;
+    this.diff = candidate ? previous.snapshot.diff(candidate.snapshot) : null;
     Object.freeze(this);
   }
 
@@ -164,6 +172,7 @@ export class RepairReport {
   }
 
   recheck(world: World, candidate: RepairCandidate): RepairRecheck {
+    if (!this.candidates.includes(candidate)) throw new TypeError("Candidate belongs to another repair report.");
     const inputDiff = new FactDiff(this.baseWorld, world);
     const nextReport = this.goalContract
       ? findRepairsFor(world, this.goalContract, this.options)
@@ -184,6 +193,7 @@ export class RepairReport {
     candidate: RepairCandidate,
     options: RepairApplyOptions = {},
   ): TransactionResult {
+    if (!this.candidates.includes(candidate)) throw new TypeError("Candidate belongs to another repair report.");
     if (!world.sameFacts(this.baseWorld)) {
       return runTransaction(world, {
         changes: new FactDiff(this.baseWorld, this.baseWorld),
@@ -222,12 +232,17 @@ function searchRepairs(
   goalContract: Contract | null,
   options: RepairOptions,
 ): RepairReport {
+  if (options.baseline && options.baseline.schema !== world.schema) {
+    throw new TypeError("The baseline and world must use the same schema.");
+  }
+  let previous = options.baseline ?? null;
   const baseCopy = world.clone();
   let initialConflicts: readonly Conflict[] = [];
   let initialContractViolations: readonly ContractViolation[] = [];
 
   try {
     const snap = baseCopy.reason({ strictMethods: options.strictMethods ?? false });
+    previous = snap;
     const activeContract = goalContract ?? options.ensureContract ?? null;
     if (activeContract) {
       initialContractViolations = activeContract.validate(snap);
@@ -249,8 +264,14 @@ function searchRepairs(
   const excluded: string[] = [];
   const rejected: string[] = [];
 
-  const allEdits = collectCandidateEdits(baseCopy, options.add ?? [], protectedFactSigs, protectedSources, excluded);
+  const allowed = options.retract && new Set(options.retract.map(editKey));
+  const allEdits = collectCandidateEdits(baseCopy, options.add ?? [], protectedFactSigs, protectedSources, excluded, allowed);
 
+  // Spend a limited budget on the subjects of conflicts and failed checks first.
+  const subjects = new Set([...initialConflicts, ...initialContractViolations].map(v => v.subject));
+  const priority = (edit: RepairEdit) => editIds(edit).some(id => subjects.has(id)) ? 0 : 1;
+  if (subjects.size) allEdits.sort((a, b) => priority(a) - priority(b));
+  const inferenceCounts = { full: 0, incremental: 0, failed: 0 };
   const candidates: RepairCandidate[] = [];
   let trials = 0;
   let stopReason: RepairDiagnostics["stopReason"] = "completed";
@@ -260,10 +281,19 @@ function searchRepairs(
       stopReason = "max_trials";
       return;
     }
+    if (candidates.some(c => c.edits.every(edit => edits.includes(edit)))) return;
     trials++;
     const copy = baseCopy.clone();
     const openedProperties: (readonly [string, string])[] = [];
     for (const edit of edits) {
+      if (edit.kind === "add_value") {
+        const rec = copy.get(edit.id);
+        const raw = rec.get(edit.prop);
+        if (rec.isClosed(edit.prop) || (raw != null && (!Array.isArray(raw) || raw.includes(edit.value)))) {
+          rejected.push("Cannot add to a closed or occupied field: " + describeEdit(edit));
+          return;
+        }
+      }
       if (edit.kind === "retract_value" && copy.has(edit.id) && copy.get(edit.id).isClosed(edit.prop)) {
         openedProperties.push(Object.freeze([edit.id, edit.prop] as const));
       } else if (edit.kind === "open_property") {
@@ -274,8 +304,10 @@ function searchRepairs(
 
     let snap: Snapshot;
     try {
-      snap = copy.reason({ strictMethods: options.strictMethods ?? false });
+      snap = copy.reason({ previous, strictMethods: options.strictMethods ?? false });
+      inferenceCounts[snap.incremental ? "incremental" : "full"]++;
     } catch {
+      inferenceCounts.failed++;
       rejected.push(`不整合が残存: ${edits.map(describeEdit).join(", ")}`);
       return;
     }
@@ -306,21 +338,18 @@ function searchRepairs(
       return;
     }
 
-    const affectedIds = [...new Set(edits.flatMap(editIds))].sort();
-    const lostTypes: Record<string, readonly string[]> = {};
-    const addedTypes: Record<string, readonly string[]> = {};
-    if (options.baseline) {
-      for (const id of snap.records.keys()) {
-        if (!options.baseline.hasRecord(id)) continue;
-        const bTypes = options.baseline.get(id).allTypes;
-        const aTypes = snap.get(id).allTypes;
-        const lost = [...bTypes].filter((t) => !aTypes.includes(t)).sort();
-        const added = [...aTypes].filter((t) => !bTypes.includes(t)).sort();
-        if (lost.length > 0) lostTypes[id] = Object.freeze(lost);
-        if (added.length > 0) addedTypes[id] = Object.freeze(added);
+    const diff = options.baseline?.diff(snap);
+    const affectedIds = [...new Set([
+      ...edits.flatMap(editIds), ...(diff?.changedIds ?? []), ...(diff?.addedIds ?? []), ...(diff?.removedIds ?? []),
+    ])].sort();
+    const affected = (field: "addedMethods" | "removedMethods" | "addedTypes" | "removedTypes") => {
+      const rows: [string, readonly string[]][] = [];
+      for (const id of diff?.changedIds ?? []) {
+        const values = diff!.get(id)![field];
+        if (values.length) rows.push([id, values]);
       }
-    }
-
+      return Object.freeze(Object.fromEntries(rows));
+    };
     const rank = computeRank(edits, baseCopy, violations.length, options);
     const frozenEdits = Object.freeze([...edits]);
     const savedWorld = copy.clone();
@@ -332,8 +361,10 @@ function searchRepairs(
         rank,
         sources: Object.freeze(collectEditSources(edits, baseCopy)),
         affectedIds: Object.freeze(affectedIds),
-        lostTypes: Object.freeze(lostTypes),
-        addedTypes: Object.freeze(addedTypes),
+        lostMethods: affected("removedMethods"),
+        addedMethods: affected("addedMethods"),
+        lostTypes: affected("removedTypes"),
+        addedTypes: affected("addedTypes"),
         openedProperties: Object.freeze(openedProperties),
         violations,
         toWorld: () => savedWorld.clone(),
@@ -358,7 +389,12 @@ function searchRepairs(
     });
   }
 
-  candidates.sort((a, b) => a.rank - b.rank || a.edits.length - b.edits.length);
+  const count = (losses: RepairCandidate["lostTypes"]) =>
+    Object.values(losses).reduce((n, list) => n + list.length, 0);
+  candidates.sort((a, b) => a.violations.length - b.violations.length ||
+    a.edits.length - b.edits.length || a.rank - b.rank ||
+    count(a.lostMethods) - count(b.lostMethods) || count(a.lostTypes) - count(b.lostTypes) ||
+    a.affectedIds.length - b.affectedIds.length);
   let truncated = stopReason === "max_trials";
   if (candidates.length > limit) {
     candidates.length = limit;
@@ -374,6 +410,7 @@ function searchRepairs(
     truncated,
     trials,
     diagnostics: {
+      inferenceCounts: Object.freeze(inferenceCounts),
       stopReason,
       eligibleCount: allEdits.length,
       excluded: Object.freeze(excluded),
@@ -394,10 +431,19 @@ function collectCandidateEdits(
   protectedFacts: ReadonlySet<string>,
   protectedSources: ReadonlySet<string>,
   excluded: string[],
+  allowed?: ReadonlySet<string>,
 ): RepairEdit[] {
   const edits: RepairEdit[] = [];
-  const pushIfAllowed = (edit: RepairEdit, srcs: readonly string[]): void => {
-    if (protectedFacts.has(editKey(edit))) {
+  const pushIfAllowed = (edit: RepairEdit): void => {
+    const srcs = collectEditSources([edit], world);
+    const adding = edit.kind === "add_type" || edit.kind === "add_value";
+    if (!adding && allowed && !allowed.has(editKey(edit))) {
+      excluded.push("Retraction not permitted: " + describeEdit(edit));
+      return;
+    }
+    const opens = edit.kind === "retract_value" && world.get(edit.id).isClosed(edit.prop)
+      && protectedFacts.has(editKey({ kind: "open_property", id: edit.id, prop: edit.prop }));
+    if (opens || protectedFacts.has(editKey(edit))) {
       excluded.push(`保護事実: ${describeEdit(edit)}`);
       return;
     }
@@ -410,42 +456,36 @@ function collectCandidateEdits(
 
   for (const [id, rec] of world.recordMap) {
     for (const t of rec.assertedTypes) {
-      pushIfAllowed({ kind: "retract_type", id, concept: t }, rec.factSources.get(`type\0${t}`));
+      pushIfAllowed({ kind: "retract_type", id, concept: t });
     }
     for (const nt of rec.negativeTypes) {
-      pushIfAllowed({ kind: "retract_not_type", id, concept: nt }, rec.factSources.get(`neg_type\0${nt}`));
+      pushIfAllowed({ kind: "retract_not_type", id, concept: nt });
     }
     for (const prop of rec.closedProperties) {
-      pushIfAllowed({ kind: "open_property", id, prop }, rec.factSources.get(`closed\0${prop}`));
+      pushIfAllowed({ kind: "open_property", id, prop });
     }
     for (const [prop, raw] of rec.props) {
       if (raw == null) continue;
       const arr = Array.isArray(raw) ? raw : [raw];
       for (const v of arr) {
-        pushIfAllowed(
-          { kind: "retract_value", id, prop, value: v },
-          rec.factSources.get(`value\0${prop}\0${typeof v}:${String(v)}`),
-        );
+        pushIfAllowed({ kind: "retract_value", id, prop, value: v });
       }
     }
     for (const [prop, vals] of rec.negativeAssertions) {
       for (const v of vals) {
-        pushIfAllowed(
-          { kind: "retract_negative", id, prop, value: v },
-          rec.factSources.get(`negative\0${prop}\0${typeof v}:${String(v)}`),
-        );
+        pushIfAllowed({ kind: "retract_negative", id, prop, value: v });
       }
     }
   }
   for (const key of world.differentPairKeys) {
     const [left, right] = key.split("\0") as [string, string];
-    pushIfAllowed({ kind: "retract_different", left, right }, []);
+    pushIfAllowed({ kind: "retract_different", left, right });
   }
   for (const [left, right] of world.assertedIdentityPairs) {
-    pushIfAllowed({ kind: "retract_same", left, right }, []);
+    pushIfAllowed({ kind: "retract_same", left, right });
   }
   for (const add of additions) {
-    edits.push(add);
+    pushIfAllowed(add);
   }
   return edits;
 }
@@ -479,13 +519,8 @@ function applyEdit(world: World, edit: RepairEdit, confirmedBy: string | null): 
     case "add_value": {
       const rec = world.get(edit.id);
       const cur = rec.get(edit.prop);
-      const spec = world.schema.property(edit.prop);
-      if (spec.multiple) {
-        const list = Array.isArray(cur) ? [...cur, edit.value] : [edit.value];
-        rec.set(edit.prop, list, confirmedBy ? { source: confirmedBy } : {});
-      } else {
-        rec.set(edit.prop, edit.value, confirmedBy ? { source: confirmedBy } : {});
-      }
+      rec.set(edit.prop, Array.isArray(cur) ? [...cur, edit.value] : edit.value);
+      if (confirmedBy) rec.factSources.add(valueSlotKey(edit.prop, edit.value), confirmedBy);
       break;
     }
   }
@@ -511,7 +546,7 @@ function enumerateCombinations<T>(
 }
 
 function editKey(edit: RepairEdit): string {
-  return JSON.stringify(edit);
+  return JSON.stringify(edit, Object.keys(edit).sort());
 }
 
 function editsSignature(edits: readonly RepairEdit[]): string {
@@ -551,12 +586,16 @@ function collectEditSources(edits: readonly RepairEdit[], world: World): string[
   for (const edit of edits) {
     if (!("id" in edit) || !world.has(edit.id)) continue;
     const rec = world.get(edit.id);
-    if (edit.kind === "retract_type") {
-      for (const s of rec.factSources.get(`type\0${edit.concept}`)) srcs.add(s);
-    } else if (edit.kind === "retract_value") {
-      for (const s of rec.factSources.get(`value\0${edit.prop}\0${typeof edit.value}:${String(edit.value)}`)) {
-        srcs.add(s);
-      }
+    const include = (slot: string) => rec.factSources.get(slot).forEach(s => srcs.add(s));
+    switch (edit.kind) {
+      case "retract_type": include(typeSlotKey(edit.concept)); break;
+      case "retract_not_type": include(negTypeSlotKey(edit.concept)); break;
+      case "retract_negative": include(negativeSlotKey(edit.prop, edit.value)); break;
+      case "retract_value":
+        include(valueSlotKey(edit.prop, edit.value));
+        include(closedSlotKey(edit.prop));
+        break;
+      case "open_property": include(closedSlotKey(edit.prop)); break;
     }
   }
   return [...srcs].sort();

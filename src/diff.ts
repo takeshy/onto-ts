@@ -1,7 +1,40 @@
-import type { PropertyScalar } from "./property.ts";
+import { english, type LanguageOptions } from "./language.ts";
+import { MethodResolution } from "./projected-individual.ts";
+import type { PropertyValue, PropertyScalar } from "./property.ts";
 import type { ClassificationStatus, Snapshot } from "./snapshot.ts";
 
+type Changes<T> = Readonly<Record<string, readonly [T | undefined, T | undefined]>>;
+
+function changes<T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>): Changes<T> {
+  const rows: [string, readonly [T | undefined, T | undefined]][] = [];
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    const prev = a.get(key), next = b.get(key);
+    if (JSON.stringify(prev) !== JSON.stringify(next)) rows.push([key, Object.freeze([prev, next])]);
+  }
+  return Object.freeze(Object.fromEntries(rows));
+}
+
+function difference(a: Iterable<string>, b: ReadonlySet<string>): readonly string[] {
+  return Object.freeze([...a].filter(k => !b.has(k)).sort());
+}
+
+function pairs(keys: readonly string[]): readonly (readonly [string, string])[] {
+  return Object.freeze(keys.map(k => Object.freeze(k.split("\0") as [string, string])));
+}
+
 export interface IndividualDiff {
+  readonly changedProperties: Changes<PropertyValue | null>;
+  readonly changedInferredProperties: Changes<readonly PropertyScalar[]>;
+  readonly changedFactSources: Changes<readonly string[]>;
+  readonly changedTypeSources: Changes<readonly string[]>;
+  readonly changedMethodSources: Changes<readonly string[]>;
+  readonly addedMethods: readonly string[];
+  readonly removedMethods: readonly string[];
+  readonly changedMethodOwners: Changes<string>;
+  readonly closedProperties: readonly string[];
+  readonly openedProperties: readonly string[];
+  readonly addedAssertedTypes: readonly string[];
+  readonly removedAssertedTypes: readonly string[];
   readonly id: string;
   readonly addedTypes: readonly string[];
   readonly removedTypes: readonly string[];
@@ -31,11 +64,16 @@ export class SnapshotDiff {
   readonly addedAssertedIdentityPairs: readonly (readonly [string, string])[];
   readonly removedAssertedIdentityPairs: readonly (readonly [string, string])[];
 
+  readonly addedDifferentPairs: readonly (readonly [string, string])[];
+  readonly removedDifferentPairs: readonly (readonly [string, string])[];
+
   private readonly byId = new Map<string, IndividualDiff>();
 
   constructor(before: Snapshot, after: Snapshot) {
     this.before = before;
     this.after = after;
+    this.addedDifferentPairs = pairs(difference(after.differentPairs, before.differentPairs));
+    this.removedDifferentPairs = pairs(difference(before.differentPairs, after.differentPairs));
 
     const beforeIds = new Set(before.records.keys());
     const afterIds = new Set(after.records.keys());
@@ -108,6 +146,8 @@ export class SnapshotDiff {
       const newlyRefutedTypes: string[] = [];
       const noLongerRefutedTypes: string[] = [];
       const changedEvidence: string[] = [];
+      const oldSources = new Map<string, readonly string[]>();
+      const newSources = new Map<string, readonly string[]>();
 
       for (const c of commonConcepts) {
         const bs = before.status(id, c);
@@ -116,24 +156,43 @@ export class SnapshotDiff {
           changedClassifications[c] = Object.freeze([bs, as_] as const);
           if (as_ === "refuted") newlyRefutedTypes.push(c);
           if (bs === "refuted") noLongerRefutedTypes.push(c);
-        } else if (bs === "entailed") {
-          const bEv = JSON.stringify(before.evidence(id, c).toJSON());
-          const aEv = JSON.stringify(after.evidence(id, c).toJSON());
-          if (bEv !== aEv) changedEvidence.push(c);
+        } else if (bs !== "unknown") {
+          const prev = before.evidence(id, c), next = after.evidence(id, c);
+          if (prev !== next && JSON.stringify(prev.toJSON()) !== JSON.stringify(next.toJSON())) {
+            changedEvidence.push(c);
+            oldSources.set(c, prev.sources);
+            newSources.set(c, next.sources);
+          }
         }
       }
 
-      const bConf = before.methodConflicts(id) as Readonly<Record<string, readonly string[]>>;
-      const aConf = after.methodConflicts(id) as Readonly<Record<string, readonly string[]>>;
-      const methodNames = new Set([...Object.keys(bConf), ...Object.keys(aConf)]);
-      const changedMethodConflicts: string[] = [];
-      for (const m of [...methodNames].sort()) {
-        if (JSON.stringify(bConf[m] ?? []) !== JSON.stringify(aConf[m] ?? [])) {
-          changedMethodConflicts.push(m);
-        }
-      }
-
+      const oldMethods = new MethodResolution(bItem.allTypes, before.schema);
+      const newMethods = new MethodResolution(aItem.allTypes, after.schema);
+      const oldNames = new Set(Object.keys(oldMethods.owners));
+      const newNames = new Set(Object.keys(newMethods.owners));
+      const shared = [...oldNames].filter(m => newNames.has(m));
+      const owners = (methods: MethodResolution) => new Map(shared.map(m => [m, methods.owners[m]!]));
+      const methodSources = (snap: Snapshot, methods: MethodResolution) =>
+        new Map(shared.map(m => [m, snap.typeEvidence(id, methods.owners[m]!).sources]));
+      const changedMethodConflicts = Object.keys(changes(
+        new Map(Object.entries(oldMethods.conflicts)), new Map(Object.entries(newMethods.conflicts)),
+      )).sort();
+      const detail = {
+        changedProperties: changes(bRec.props, aRec.props),
+        changedInferredProperties: changes(before.inferredProperties(id), after.inferredProperties(id)),
+        changedFactSources: changes(bRec.factSources.entries(), aRec.factSources.entries()),
+        changedTypeSources: changes(oldSources, newSources),
+        changedMethodSources: changes(methodSources(before, oldMethods), methodSources(after, newMethods)),
+        changedMethodOwners: changes(owners(oldMethods), owners(newMethods)),
+        addedMethods: difference(newNames, oldNames),
+        removedMethods: difference(oldNames, newNames),
+        closedProperties: difference(aRec.closedProperties, bRec.closedProperties),
+        openedProperties: difference(bRec.closedProperties, aRec.closedProperties),
+        addedAssertedTypes: difference(aRec.assertedTypes, bRec.assertedTypes),
+        removedAssertedTypes: difference(bRec.assertedTypes, aRec.assertedTypes),
+      };
       const empty =
+        Object.values(detail).every(v => Object.keys(v).length === 0) &&
         addedTypes.length === 0 &&
         removedTypes.length === 0 &&
         addedNegativeTypes.length === 0 &&
@@ -146,6 +205,7 @@ export class SnapshotDiff {
 
       const diff: IndividualDiff = Object.freeze({
         id,
+        ...detail,
         addedTypes: Object.freeze(addedTypes),
         removedTypes: Object.freeze(removedTypes),
         newlyRefutedTypes: Object.freeze(newlyRefutedTypes),
@@ -172,6 +232,47 @@ export class SnapshotDiff {
     return this.byId.get(id);
   }
 
+  explain(options: LanguageOptions = {}): string {
+    const en = english(options.lang);
+    if (this.empty) return en ? "No changes." : "変更はありません。";
+    const ja: Record<string, string> = {
+      addedIds: "追加された個体", removedIds: "削除された個体", changedSources: "出典情報",
+      addedDifferentPairs: "追加された相異性", removedDifferentPairs: "撤回された相異性",
+      addedIdentityPairs: "新たに判明した同一性", removedIdentityPairs: "失われた同一性",
+      addedAssertedIdentityPairs: "明示した同一性", removedAssertedIdentityPairs: "撤回した同一性",
+      changedProperties: "入力値", changedInferredProperties: "推論値", changedFactSources: "事実の出典",
+      changedTypeSources: "判定の出典", changedMethodSources: "メソッドの出典", changedMethodOwners: "メソッドの提供元",
+      addedMethods: "追加されたメソッド", removedMethods: "失われたメソッド", closedProperties: "閉鎖した項目",
+      openedProperties: "閉鎖を解除した項目", changedClassifications: "判定", changedEvidence: "根拠の変化",
+      addedTypes: "追加された型", removedTypes: "失われた型", addedAssertedTypes: "明示した型",
+      removedAssertedTypes: "撤回した型", addedNegativeTypes: "明示した非所属", removedNegativeTypes: "撤回した非所属",
+      addedNegatives: "追加した否定", removedNegatives: "撤回した否定", changedMethodConflicts: "メソッド競合の変化",
+      newlyRefutedTypes: "新たに否定された型", noLongerRefutedTypes: "非所属を証明できなくなった型",
+    };
+    const label = (field: string) => en ? field.replace(/[A-Z]/g, c => " " + c.toLowerCase()) : ja[field] ?? field;
+    const lines: string[] = [];
+    for (const field of ["addedIds", "removedIds", "changedSources", "addedDifferentPairs",
+      "removedDifferentPairs", "addedIdentityPairs", "removedIdentityPairs",
+      "addedAssertedIdentityPairs", "removedAssertedIdentityPairs"] as const) {
+      if (this[field].length) lines.push(label(field) + " " + JSON.stringify(this[field]));
+    }
+    for (const id of this.changedIds) {
+      lines.push(en ? "Changes to " + id : id + " の変更");
+      for (const [field, values] of Object.entries(this.get(id)!)) {
+        if (field === "id" || field === "empty") continue;
+        if (Array.isArray(values)) {
+          if (values.length) lines.push("  " + label(field) + " " + JSON.stringify(values));
+        } else {
+          for (const [key, [from, to]] of Object.entries(values as Changes<unknown>)) {
+            lines.push("  " + label(field) + " " + key.replaceAll("\0", ".") + "  " +
+              (JSON.stringify(from) ?? "∅") + " → " + (JSON.stringify(to) ?? "∅"));
+          }
+        }
+      }
+    }
+    return lines.join("\n");
+  }
+
   get empty(): boolean {
     return (
       this.addedIds.length === 0 &&
@@ -179,7 +280,11 @@ export class SnapshotDiff {
       this.changedIds.length === 0 &&
       this.changedSources.length === 0 &&
       this.addedIdentityPairs.length === 0 &&
-      this.removedIdentityPairs.length === 0
+      this.removedIdentityPairs.length === 0 &&
+      this.addedDifferentPairs.length === 0 &&
+      this.removedDifferentPairs.length === 0 &&
+      this.addedAssertedIdentityPairs.length === 0 &&
+      this.removedAssertedIdentityPairs.length === 0
     );
   }
 }

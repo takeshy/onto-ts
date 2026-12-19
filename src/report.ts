@@ -37,6 +37,9 @@ import type { Axiom } from "./types.ts";
 export type FactNeedKind = "assert" | "type" | "value" | "relation" | "count" | "closure" | "exclusion" | "choice";
 
 export interface FactNeed {
+  /** Populated in recursive mode. The path starts at the queried individual. */
+  readonly individual?: string;
+  readonly path?: readonly string[];
   readonly kind: FactNeedKind;
   readonly message: string;
   readonly property?: string;
@@ -56,7 +59,12 @@ export interface FactNeed {
   readonly alternatives?: readonly FactNeed[];
 }
 
-export interface ReportOptions extends LanguageOptions {
+export interface MissingFactsOptions extends LanguageOptions {
+  readonly recursive?: boolean;
+  readonly maxDepth?: number;
+}
+
+export interface ReportOptions extends MissingFactsOptions {
   /** 載せる概念。省略時はスキーマの全概念。 */
   readonly concepts?: readonly string[];
   /** 根拠ツリーを JSON で含める（既定 true）。 */
@@ -84,12 +92,37 @@ export interface IndividualReport {
   readonly concepts: readonly ConceptReport[];
 }
 
-const MAX_DEPTH = 4;
+interface Traversal {
+  readonly seen: Set<string>;
+  readonly recursive: boolean;
+  readonly maxDepth: number;
+  readonly path: readonly string[];
+}
+
+function located(need: FactNeed, id: string, traversal: Traversal): FactNeed {
+  if (!traversal.recursive || need.individual) return need;
+  const locate = (n: FactNeed) => located(n, id, traversal);
+  return {
+    ...need, individual: id,
+    path: need.property ? [...traversal.path, need.property] : traversal.path,
+    ...(need.needs ? { needs: need.needs.map(locate) } : {}),
+    ...(need.options ? { options: need.options.map(group => group.map(locate)) } : {}),
+    ...(need.alternatives ? { alternatives: need.alternatives.map(locate) } : {}),
+  };
+}
 
 /** 個体 id が概念 concept に属すると決めるのに足りない事実。entailed / refuted なら空。 */
-export function missingFacts(snapshot: Snapshot, id: string, concept: string, lang: string | null = null): readonly FactNeed[] {
+export function missingFacts(
+  snapshot: Snapshot, id: string, concept: string, options: MissingFactsOptions | string | null = {},
+): readonly FactNeed[] {
+  const opts = typeof options === "string" ? { lang: options } : options ?? {};
+  const recursive = opts.recursive ?? false;
+  const maxDepth = opts.maxDepth ?? (recursive ? 8 : 4);
+  if (!Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > 64) throw new RangeError("maxDepth must be 1–64.");
   if (snapshot.instanceOf(id, concept) || snapshot.disjointFrom(id, concept)) return [];
-  return Object.freeze(conceptNeeds(snapshot, id, concept, lang, 0, new Set()));
+  const traversal: Traversal = { seen: new Set(), maxDepth, recursive, path: [] };
+  return Object.freeze(conceptNeeds(snapshot, id, concept, opts.lang ?? null, 0, traversal)
+    .map(need => located(need, id, traversal)));
 }
 
 function conceptNeeds(
@@ -98,8 +131,9 @@ function conceptNeeds(
   concept: string,
   lang: string | null,
   depth: number,
-  visiting: Set<string>,
+  visiting: Traversal,
 ): FactNeed[] {
+  const key = id + "\0" + concept;
   const schema = snapshot.schema;
   const meta = schema.conceptMeta(concept);
   const label = displayLabel(meta, lang);
@@ -107,14 +141,14 @@ function conceptNeeds(
   if (meta.axioms.length === 0) {
     // 定義のない概念は、登録するか、定義のある下位概念に当てはまるかでしか決まらない。
     const alternatives: FactNeed[] = [];
-    if (depth < MAX_DEPTH && !visiting.has(concept)) {
-      visiting.add(concept);
+    if (depth < visiting.maxDepth && !visiting.seen.has(key)) {
+      visiting.seen.add(key);
       for (const child of schema.descendantsOf(concept)) {
         const childMeta = schema.conceptMeta(child);
         if (childMeta.axioms.length === 0 || snapshot.disjointFrom(id, child)) continue;
         alternatives.push(typeNeed(snapshot, id, child, lang, depth + 1, visiting));
       }
-      visiting.delete(concept);
+      visiting.seen.delete(key);
     }
     return [
       {
@@ -126,10 +160,10 @@ function conceptNeeds(
       },
     ];
   }
-  if (depth >= MAX_DEPTH || visiting.has(concept)) return [];
-  visiting.add(concept);
+  if (depth >= visiting.maxDepth || visiting.seen.has(key)) return [];
+  visiting.seen.add(key);
   const out = dedupe(meta.conditions.flatMap((rule) => ruleNeeds(snapshot, id, rule, lang, depth + 1, visiting)));
-  visiting.delete(concept);
+  visiting.seen.delete(key);
   return out;
 }
 
@@ -150,7 +184,7 @@ function typeNeed(
   concept: string,
   lang: string | null,
   depth: number,
-  visiting: Set<string>,
+  visiting: Traversal,
 ): FactNeed {
   const meta = snapshot.schema.conceptMeta(concept);
   const label = displayLabel(meta, lang);
@@ -171,7 +205,7 @@ function ruleNeeds(
   rule: Axiom,
   lang: string | null,
   depth: number,
-  visiting: Set<string>,
+  visiting: Traversal,
 ): FactNeed[] {
   if (rule.satisfied(snapshot, id)) return [];
   if (rule instanceof ParentAxiom) {
@@ -206,6 +240,28 @@ function ruleNeeds(
   }
   const prop = (rule as { prop?: string }).prop;
   const propFields = prop === undefined ? {} : propertyFields(snapshot, prop);
+  if (visiting.recursive && !refuted && depth < visiting.maxDepth &&
+      (rule instanceof SomeValuesFrom || rule instanceof AllValuesFrom || rule instanceof AllValuesFromNot)) {
+    const target = rule instanceof AllValuesFromNot ? new ComplementOf(rule.target) : rule.target;
+    const next = { ...visiting, path: [...visiting.path, rule.prop] };
+    const groups: FactNeed[][] = [];
+    for (const value of snapshot.propertyValues(id, rule.prop)) {
+      if (typeof value !== "string" || !snapshot.hasRecord(value)) continue;
+      const group = fillerNeeds(snapshot, value, target, lang, depth + 1, next).flatMap(need =>
+        need.kind === "type" && need.needs?.length && !need.refuted ? need.needs : [need]);
+      if (group.length && !group.some(n => n.refuted)) groups.push(group.map(n => located(n, value, next)));
+    }
+    if (groups.length) {
+      if (rule instanceof SomeValuesFrom) {
+        return groups.length === 1 ? groups[0]! : [{ kind: "choice", ...propFields, ...base, options: groups }];
+      }
+      const needs = groups.flat();
+      if (!snapshot.closureOwner(id, rule.prop) && !snapshot.schema.property(rule.prop).functional) {
+        needs.push({ kind: "closure", ...propFields, ...base });
+      }
+      return needs;
+    }
+  }
   const kind: FactNeedKind =
     rule instanceof DataValuesFrom || rule instanceof HasValue || rule instanceof DataCardinality
       ? rule instanceof HasValue && snapshot.schema.property(rule.prop).isObject()
@@ -227,7 +283,7 @@ function fillerNeeds(
   filler: Filler,
   lang: string | null,
   depth: number,
-  visiting: Set<string>,
+  visiting: Traversal,
 ): FactNeed[] {
   if (typeof filler === "string") {
     if (snapshot.instanceOf(id, filler)) return [];
@@ -267,7 +323,7 @@ export function individualReport(snapshot: Snapshot, id: string, options: Report
     if (options.evidence !== false) report.evidence = ev.toJSON(options);
     // 未確定なら、判定に関わる規則として概念自体の出典を示す。
     report.citations = collectCitations(schema, ev, status === "unknown" ? [name] : []);
-    if (status === "unknown" && options.missing !== false) report.missing = missingFacts(snapshot, id, name, lang);
+    if (status === "unknown" && options.missing !== false) report.missing = missingFacts(snapshot, id, name, options);
     return Object.freeze(report) as unknown as ConceptReport;
   });
   const values: Record<string, readonly PropertyScalar[]> = {};

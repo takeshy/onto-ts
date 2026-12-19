@@ -52,7 +52,7 @@ export function runWhatIf(
   const copy = "clone" in source ? source.clone() : source.toWorld();
   edit(copy);
   try {
-    const after = copy.reason({ strictMethods: options.strictMethods ?? false });
+    const after = copy.reason({ previous: before, strictMethods: options.strictMethods ?? false });
     return new Preview(before, after, [], []);
   } catch (err) {
     if (err instanceof InconsistencyError) {

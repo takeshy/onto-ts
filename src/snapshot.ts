@@ -1,6 +1,7 @@
 import { english, localized, type LanguageOptions } from "./language.ts";
 import { MethodConflictError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
+import { counterfactuals, type CounterfactualOptions, type CounterfactualReport } from "./counterfactuals.ts";
 import { SnapshotDiff } from "./diff.ts";
 import { Evidence } from "./evidence.ts";
 import type { SourceInfo } from "./fact-sources.ts";
@@ -37,7 +38,7 @@ import {
 import { collectRequiredRules, disjointScopes, isCounted, isUniversal } from "./filler.ts";
 import { World } from "./world.ts";
 import { collectCitations, type Citation } from "./citations.ts";
-import { individualReport, missingFacts, type FactNeed, type IndividualReport, type ReportOptions } from "./report.ts";
+import { individualReport, missingFacts, type FactNeed, type IndividualReport, type ReportOptions, type MissingFactsOptions } from "./report.ts";
 
 export type ClassificationStatus = "entailed" | "refuted" | "unknown";
 
@@ -404,11 +405,16 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     return collectCitations(this.schema, evidence);
   }
 
+  /** 入力のコピーで試し、目的の判定に変わった値の組だけを返す。 */
+  counterfactuals(target: IndividualRef, concept: ConceptRef, options: CounterfactualOptions = {}): CounterfactualReport {
+    return counterfactuals(this, individualId(target), conceptName(concept), options);
+  }
+
   /** 概念に属すると決めるのに足りない事実。entailed / refuted なら空。 */
-  missingFacts(target: IndividualRef, concept: ConceptRef, options: { readonly lang?: string | null } = {}): readonly FactNeed[] {
+  missingFacts(target: IndividualRef, concept: ConceptRef, options: MissingFactsOptions = {}): readonly FactNeed[] {
     const id = individualId(target);
     this.get(id);
-    return missingFacts(this, id, conceptName(concept), options.lang ?? null);
+    return missingFacts(this, id, conceptName(concept), options);
   }
 
   /** 個体の判定・根拠・出典・足りない事実を JSON にできる形でまとめる。 */
@@ -677,6 +683,14 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
       }
     }
     return this.schema.conceptMeta(concept).refutation(this, id);
+  }
+
+  inferredProperties(id: string): ReadonlyMap<string, readonly PropertyScalar[]> {
+    const result = new Map<string, readonly PropertyScalar[]>();
+    for (const [prop, values] of this.relations.inferred.get(id) ?? []) {
+      result.set(prop, Object.freeze([...values]));
+    }
+    return result;
   }
 
   propertyValues(id: string, prop: string): readonly PropertyScalar[] {

@@ -494,13 +494,64 @@ export class SomeValuesFrom implements Axiom {
     return null;
   }
 
+  private guaranteed(ctx: ReasoningContext, id: string): Evidence | null {
+    const cover = requirementCover(ctx, id, this);
+    if (cover || !(this.target instanceof ExactCardinality)) return cover;
+
+    const { prop, count, qualifier } = this.target;
+    const options = qualifier === null ? {} : { isA: qualifier };
+    const lower = new SomeValuesFrom(this.prop, new MinCardinality(prop, count, options));
+    const upper = new MaxCardinality(prop, count, options);
+    if (!lower.satisfied(ctx, id)) return null;
+    const all = new AllValuesFrom(this.prop, upper);
+    if (all.satisfied(ctx, id)) {
+      return new Evidence("exact_witness", id, this.prop, count, [lower.evidence(ctx, id), all.evidence(ctx, id)]);
+    }
+    // A closed outer list contains a witness with count >= n. If every candidate
+    // is reachable from one with count <= n in steps of at most +1, some count is n.
+    const owner = ctx.closureOwner(id, this.prop);
+    if (owner === null) return null;
+    const candidates = new Set(ctx.propertyValues(owner, this.prop).map(String));
+    if (!candidates.size || [...candidates].some(c => !ctx.hasRecord(c))) return null;
+    const facts = [lower.evidence(ctx, id), ctx.closureEvidence(owner, this.prop)];
+    if (owner !== id) facts.push(ctx.identityEvidence(id, owner));
+    const queue: string[] = [];
+    for (const c of candidates) {
+      facts.push(ctx.valueEvidence(owner, this.prop, c));
+      if (upper.satisfied(ctx, c)) {
+        queue.push(c);
+        facts.push(upper.evidence(ctx, c));
+        candidates.delete(c);
+      }
+    }
+    for (const from of queue) {
+      const known = new Set(ctx.propertyValues(from, prop));
+      for (const to of candidates) {
+        const closed = ctx.closureOwner(to, prop);
+        if (closed === null) continue;
+        const listed = new Set(ctx.propertyValues(closed, prop));
+        if ([...listed].filter(v => !known.has(v)).length > 1) continue;
+        const edges = [ctx.closureEvidence(closed, prop)];
+        if (closed !== to) edges.push(ctx.identityEvidence(closed, to));
+        for (const v of listed) {
+          edges.push(ctx.valueEvidence(closed, prop, v));
+          if (known.has(v)) edges.push(ctx.valueEvidence(from, prop, v));
+        }
+        facts.push(new Evidence("count_step", from, prop, to, edges));
+        candidates.delete(to);
+        queue.push(to);
+      }
+    }
+    return candidates.size ? null : new Evidence("exact_witness", id, this.prop, count, facts);
+  }
+
   satisfied(ctx: ReasoningContext, id: string): boolean {
-    return this.findWitness(ctx, id) !== null || requirementCover(ctx, id, this) !== null;
+    return this.findWitness(ctx, id) !== null || this.guaranteed(ctx, id) !== null;
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
     const w = this.findWitness(ctx, id);
-    const cover = w ? null : requirementCover(ctx, id, this);
+    const cover = w ? null : this.guaranteed(ctx, id);
     const premises = w
       ? [ctx.valueEvidence(id, this.prop, w, [fillerEvidence(ctx, w, this.target)])]
       : cover
@@ -931,7 +982,8 @@ export class IntersectionOf implements Axiom {
         return new Evidence("not_intersection", id, "not_a", this.parts.map((x) => x.kind), [ref]);
       }
     }
-    return null;
+    // Disjoint conjuncts exclude every individual, even if its types are unknown.
+    return emptyFillerProof(ctx.schema, this);
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {

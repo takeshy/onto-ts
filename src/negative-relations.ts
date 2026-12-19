@@ -14,6 +14,7 @@ export function negEdgeKey(id: string, prop: string, value: PropertyScalar): str
 export class NegativeRelations {
   readonly conflicts: readonly Conflict[];
   private readonly proofs = new Map<string, Evidence>();
+  private readonly denials = new Map<string, [string, PropertyScalar][]>();
   private readonly differences = new Map<string, Evidence>();
 
   constructor(
@@ -38,6 +39,11 @@ export class NegativeRelations {
       if (this.proofs.has(key)) return;
       const ev = new Evidence(kind, id, prop, value, premises);
       this.proofs.set(key, ev);
+      if (!schema.property(prop).isObject()) {
+        const list = this.denials.get(id) ?? [];
+        list.push([prop, value]);
+        this.denials.set(id, list);
+      }
       queue.push(ev);
     };
 
@@ -272,6 +278,10 @@ export class NegativeRelations {
 
     this.conflicts = Object.freeze(conflicts);
     Object.freeze(this);
+  }
+
+  literalDenials(id: string): readonly (readonly [string, PropertyScalar])[] {
+    return this.denials.get(id) ?? [];
   }
 
   proof(id: string, prop: string, value: PropertyScalar): Evidence | null {

@@ -48,7 +48,7 @@ export class World {
       for (const neg of data.negativeTypes) rec.assertNotType(neg);
       for (const prop of data.closedProperties) rec.closeProperty(prop);
       for (const [prop, val] of data.props) {
-        if (val !== null) rec.set(prop, val);
+        rec.set(prop, val);
       }
       for (const [prop, vals] of data.negativeAssertions) {
         for (const v of vals) rec.assertNot(prop, v);
@@ -259,37 +259,14 @@ export class World {
       frozenRecords.set(id, rec.freezeCopy());
     }
 
-    let incremental = false;
-    let recomputedIds: string[] = [...frozenRecords.keys()];
-    const prev = options.previous;
-    if (prev && prev.schema === this.schema) {
-      const changed: string[] = [];
-      for (const [id, cur] of frozenRecords) {
-        const old = prev.records.get(id);
-        if (!old || recordDataSig(cur) !== recordDataSig(old)) {
-          changed.push(id);
-        }
-      }
-      for (const id of prev.records.keys()) {
-        if (!frozenRecords.has(id)) changed.push(id);
-      }
-      if (
-        changed.length < frozenRecords.size &&
-        prev.differentPairs.size === this.differentPairs.size &&
-        prev.assertedIdentityPairs.length === this.identityPairs.length
-      ) {
-        incremental = true;
-        recomputedIds = changed;
-      }
-    }
-
-    const snapshot = new Reasoner(
+    const snapshot = Reasoner.reason(
+      options.previous ?? null,
       this.schema,
       frozenRecords,
       new Set(this.differentPairs),
       Object.freeze(this.identityPairs.map(([a, b]) => Object.freeze([a, b] as const))),
       this.sourceMap,
-    ).run({ incremental, recomputedIds });
+    );
     return options.strictMethods ? snapshot.checkMethodConflicts() : snapshot;
   }
 
@@ -353,16 +330,4 @@ export class World {
   factsToTurtle(): string {
     return worldToTurtle(this);
   }
-}
-
-function recordDataSig(data: RecordSnapshotData): string {
-  return JSON.stringify([
-    [...data.assertedTypes].sort(),
-    [...data.negativeTypes].sort(),
-    [...data.closedProperties].sort(),
-    [...data.props.entries()].sort(([a], [b]) => a.localeCompare(b)),
-    [...data.negativeAssertions.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([p, s]) => [p, [...s].sort()]),
-  ]);
 }

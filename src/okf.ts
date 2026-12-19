@@ -161,7 +161,7 @@ export function evaluateFacts(schema: Schema, facts: unknown, options: EvaluateO
       })),
     };
   }
-  const ids = options.individuals ?? Object.keys((facts as { individuals: object }).individuals);
+  const ids = options.individuals ?? [...world.recordMap.keys()];
   const missing = ids.filter((id) => !world.has(id));
   if (missing.length > 0) {
     return { status: "invalid_facts", issues: missing.map((id) => ({ path: "individuals", message: english(options.lang) ? `No facts were provided for individual ${id}.` : `事実にない個体です: ${id}` })) };
@@ -173,6 +173,8 @@ export function evaluateFacts(schema: Schema, facts: unknown, options: EvaluateO
   const reportOptions: ReportOptions = {
     ...(options.concepts ? { concepts: options.concepts } : {}),
     ...(options.evidence !== undefined ? { evidence: options.evidence } : {}),
+    ...(options.recursive !== undefined ? { recursive: options.recursive } : {}),
+    ...(options.maxDepth !== undefined ? { maxDepth: options.maxDepth } : {}),
     ...(options.missing !== undefined ? { missing: options.missing } : {}),
     ...(options.lang !== undefined ? { lang: options.lang } : {}),
   };

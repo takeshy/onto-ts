@@ -88,6 +88,10 @@ snap.missingFacts("pc", "ChushoTokureiOption"); // what values/relations would s
 - **Datatypes**: `integer` / `string` / `boolean` / `date` (`YYYY-MM-DD`). `dataSome` / `dataAll` ranges accept integer or date bounds (e.g., `{ "gte": "2006-04-01", "lte": "2029-03-31" }`), and Turtle preserves `owl:withRestrictions` and typed values.
 - **Citations**: Register sources in `sources` and reference them from concepts, rules, and properties. `report` collects only the sources used in the proof under `citations`.
 
+## Test an ontology from the command line
+
+Run `npx onto-ts test examples/shipping.md` after building the checkout. The [CLI and decision support guide](guides/decision-support.md) shows how to generate form fields, trace missing facts across references, search for changes that alter a classification and check an undecided result with HermiT.
+
 ## Commands
 
 ```bash

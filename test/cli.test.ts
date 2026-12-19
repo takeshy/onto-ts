@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { ontologyDocument, schemaFromJSON } from "../src/index.ts";
+
+const cli = fileURLToPath(new URL("../src/node/cli.ts", import.meta.url));
+function run(code: number, args: string[], input?: string) {
+  const result = spawnSync(process.execPath, [cli, ...args], { input, encoding: "utf8", windowsHide: true });
+  assert.equal(result.status, code, result.stderr || result.stdout);
+  return JSON.parse(result.stdout || result.stderr);
+}
+
+const shop = (gte: number) => schemaFromJSON({
+  format: "onto-schema/1", prefix: "https://example.org/shop#",
+  properties: { total: { type: "integer", functional: true } },
+  concepts: { Free: { equivalentTo: [{ op: "dataSome", property: "total", range: { gte } }] } },
+});
+const facts = {
+  individuals: { order: { values: { total: 4200 } } },
+  expected: { order: { Free: "refuted" } },
+} as const;
+const note = ontologyDocument(shop(5000), { facts });
+
+it("reads stdin and Markdown, returns machine-readable results and signals failed expectations", () => {
+  assert.equal(run(0, ["validate", "-"], note).ok, true);
+  assert.deepEqual(run(0, ["lint", "-"], note), []);
+  assert.equal(run(0, ["test", "-"], note).passed, 1);
+  assert.equal(run(1, ["test", "-"], note.replace('"refuted"', '"unknown"')).failed, 1);
+  assert.equal(run(1, ["validate", "-"], "missing").ok, false);
+  assert.equal(run(0, ["reason", "-", "--id", "order", "--concept", "Free", "--lang", "ja"], note)
+    .individuals[0].concepts[0].status, "refuted");
+  assert.equal(run(0, ["facts-schema", "-"], note).required[0], "individuals");
+  assert.equal(run(0, ["counterfactuals", "-", "--id", "order", "--concept", "Free"], note)
+    .candidates[0].changes[0].difference, 800);
+  assert.match(run(2, ["verify", "-", "--id", "order", "--concept", "Free"], note).error, /unknown/);
+});
+
+it("previews the change against embedded facts, or accepts an explicit facts file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "onto-ts-cli-"));
+  try {
+    const other = join(dir, "new note.md");
+    writeFileSync(other, ontologyDocument(shop(4000)));
+    assert.deepEqual(run(0, ["diff", "-", other], note).impact.changed[0].changedClassifications.Free, ["refuted", "entailed"]);
+    assert.equal(run(1, ["test", other, "-"], JSON.stringify(facts)).failed, 1);
+    assert.match(run(2, ["test", other, "-"], JSON.stringify({ individuals: {} })).error, /expected/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

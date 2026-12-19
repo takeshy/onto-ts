@@ -84,6 +84,8 @@ export type EvidenceKind =
   | "required_maximum"
   | "functional_difference"
   | "data_range_conflict"
+  | "exact_witness"
+  | "count_step"
   | "required_rule"
   | "requirement_conflict"
   | "nested_requirement"
@@ -311,6 +313,10 @@ export class Evidence {
         return `The type of :${s} allows at most ${String(o)} values for :${p}.`;
       case "functional_difference":
         return `Different values of the functional property :${p} distinguish :${s} from :${String(o)}.`;
+      case "exact_witness":
+        return `Some :${p} of :${s} has exactly ${String(o)} qualifying values.`;
+      case "count_step":
+        return `:${String(o)} has at most one more :${p} value than :${s}.`;
       case "required_rule":
         return `The requirements for :${s} imply ${String(o)}.`;
       case "requirement_conflict":
@@ -517,6 +523,10 @@ export class Evidence {
         return `型の必要条件により :${s} の :${p} の値は ${String(o)} 個以下です。`;
       case "functional_difference":
         return `機能性 :${p} の値が異なるため :${s} と :${String(o)} は別個体です。`;
+      case "exact_witness":
+        return `:${s} の :${p} に、条件を満たす値がちょうど ${String(o)} 個の候補があります。`;
+      case "count_step":
+        return `:${s} から :${String(o)} への :${p} の増分は高々 1 個です。`;
       case "required_rule":
         return `:${s} の必要条件から ${String(o)} が成り立ちます。`;
       case "requirement_conflict":

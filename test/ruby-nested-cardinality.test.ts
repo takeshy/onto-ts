@@ -125,9 +125,7 @@ describe("nested cardinality (ruby: nested_cardinality_test)", () => {
 
   // 未実装: 証人の候補（閉鎖した :sets の各値）ごとに場合分けし、どの場合でも成り立つ結論
   // （:y と :z の相異性、候補 :first がちょうど 2 杯になること）を導く推論が必要。
-  it("closed candidates can prove exact without identifying the set", {
-    todo: "証人候補ごとの場合分け（Ruby の候補別の上限・増分の推論）が未移植",
-  }, () => {
+  it("closed candidates can prove exact without identifying the set", () => {
     const w = Cafe.newWorld();
     const order = w.individual("order", { type: "GroupOrder" });
     order.set("sets", ["second", "first"]);
@@ -143,6 +141,7 @@ describe("nested cardinality (ruby: nested_cardinality_test)", () => {
     w.assertDifferent("x", "z");
     const snap = w.reason();
     assert.ok(isA(snap, "order", "PairOrder"));
+    assert.match(snap.explain("order", "PairOrder", { lang: "ja" }), /増分は高々 1 個/);
     assert.ok(!isA(snap, "x", "Drink"));
     assert.ok(!snap.differentFrom("y", "z"));
     w.get("second").set("contents", ["x", "y", "z", "extra"]);
