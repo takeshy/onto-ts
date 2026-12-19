@@ -57,6 +57,7 @@ export {
   type ContractViolation,
 } from "./contract.ts";
 export { SnapshotDiff, type IndividualDiff } from "./diff.ts";
+export type { LanguageOptions } from "./language.ts";
 export { Evidence, type EvidenceJSON, type EvidenceKind } from "./evidence.ts";
 export {
   FactDiff,

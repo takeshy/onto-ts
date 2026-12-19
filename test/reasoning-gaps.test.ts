@@ -27,7 +27,8 @@ describe("nested someValuesFrom", () => {
     const snap = world.reason();
     assert.equal(snap.status("ann", "Grandparent"), "entailed");
     assert.equal(snap.status("bob", "Grandparent"), "unknown");
-    assert.match(snap.explain("ann", "Grandparent"), /:parentOf に （:parentOf に :Person の値が存在） の値が存在/);
+    assert.match(snap.explain("ann", "Grandparent"), /:parentOf.*some :parentOf value belongs to :Person/);
+    assert.match(snap.explain("ann", "Grandparent", { lang: "ja" }), /:parentOf に （:parentOf に :Person の値が存在） の値が存在/);
   });
 
   it("refutes when every closed value fails the nested expression", () => {
@@ -62,7 +63,7 @@ describe("cardinality implied by type requirements", () => {
     assert.equal(snap.status("p", "NonEmpty"), "entailed");
     assert.equal(snap.status("p", "Small"), "entailed");
     assert.equal(snap.status("p", "Single"), "refuted");
-    assert.match(snap.explain("p", "NonEmpty"), /必要条件/);
+    assert.match(snap.explain("p", "NonEmpty", { lang: "ja" }), /必要条件/);
     assert.match(snap.explain("p", "NonEmpty"), /:Pair/);
   });
 
@@ -88,7 +89,8 @@ describe("data range conflicts", () => {
       () => world.reason(),
       (error: unknown) =>
         error instanceof InconsistencyError &&
-        error.conflicts.some((c) => c.message.includes("範囲条件（18 以上）を満たす値は存在できません")),
+        error.conflicts.some((c) => c.message.includes("can satisfy the range at least 18") &&
+          c.toJSON({ lang: "ja" }).message.includes("範囲条件（18 以上）を満たす値は存在できません")),
     );
   });
 
@@ -119,7 +121,8 @@ describe("differences from (inverse-)functional properties", () => {
     world.assertDifferent("tokyo", "osaka");
     const snap = world.reason();
     assert.equal(snap.differentFrom("x", "y"), true);
-    assert.match(snap.differenceEvidence("x", "y")!.toText(), /機能性 :birthplace/);
+    assert.match(snap.differenceEvidence("x", "y")!.toText(), /functional property :birthplace/);
+    assert.match(snap.differenceEvidence("x", "y")!.toText({ lang: "ja" }), /機能性 :birthplace/);
   });
 
   it("separates values of different subjects under an inverse-functional property", () => {

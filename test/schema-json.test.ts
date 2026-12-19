@@ -164,7 +164,7 @@ describe("tax rules from JSON", () => {
     const schema = schemaFromJSON(taxJSON);
     assert.throws(() => worldFromFacts(schema, { individuals: { a: { values: { acquired_on: "2026-02-30" } } } }), FactsJSONError);
     assert.throws(() => dataSomeValuesFrom("acquired_on", { gte: "2026/01/01" }), /YYYY-MM-DD/);
-    assert.throws(() => dataSomeValuesFrom("acquired_on", { gte: "2026-01-01", lt: 5 }), /整数|日付/);
+    assert.throws(() => dataSomeValuesFrom("acquired_on", { gte: "2026-01-01", lt: 5 }), /integer bounds|date bounds/);
   });
 
   it("cites the provisions behind a judgement", () => {

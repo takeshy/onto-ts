@@ -1,3 +1,4 @@
+import { localized } from "./language.ts";
 import { Conflict } from "./conflict.ts";
 import { Evidence, type EvidenceKind } from "./evidence.ts";
 import type { IdentityGraph } from "./identity.ts";
@@ -59,7 +60,7 @@ export class NegativeRelations {
                 "reason",
                 spec.name,
                 "reflexive",
-                `:${spec.name} の反射性により :${sup} に自己参照が必要です。`,
+                localized(`:${spec.name} の反射性により :${sup} に自己参照が必要です。`, `Reflexivity of :${spec.name} requires a self-reference through :${sup}.`),
               ),
             );
           }
@@ -73,10 +74,10 @@ export class NegativeRelations {
             "reason",
             prop,
             "negative_property",
-            `:${prop} の${cause}は自己参照を禁じます。`,
+            localized(`:${prop} の${cause}は自己参照を禁じます。`, `The ${spec.irreflexive ? "irreflexive" : "asymmetric"} property :${prop} forbids self-references.`),
           );
           conflicts.push(
-            Conflict.build("negative_property", prop, `:${prop} の自己参照が矛盾します。`, [
+            Conflict.build("negative_property", prop, localized(`:${prop} の自己参照が矛盾します。`, `Self-reference through :${prop} is both required and forbidden.`), [
               proof,
               denial,
             ]),
@@ -91,7 +92,7 @@ export class NegativeRelations {
             Conflict.build(
               "negative_property",
               a,
-              `排他な :${a} と :${b} がともに自己参照を要求します。`,
+              localized(`排他な :${a} と :${b} がともに自己参照を要求します。`, `Disjoint properties :${a} and :${b} both require self-references.`),
               [pa, pb],
             ),
           );
@@ -243,7 +244,7 @@ export class NegativeRelations {
           Conflict.build(
             "negative_property",
             id,
-            `:${id} の :${prop} に ${JSON.stringify(val)} が含まれることと否定が矛盾します。`,
+            localized(`:${id} の :${prop} に ${JSON.stringify(val)} が含まれることと否定が矛盾します。`, `The :${prop} value ${JSON.stringify(val)} for :${id} is both asserted and denied.`),
             [pos, negative],
           ),
         );

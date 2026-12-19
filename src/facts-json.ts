@@ -1,3 +1,4 @@
+import { errorText, localized } from "./language.ts";
 /**
  * 事実を簡単な JSON で受け取って World を作る。
  * アプリや LLM のツールから、帳簿や入力フォームの内容をそのまま渡す用途を想定している。
@@ -5,7 +6,7 @@
  */
 import type { PropertyScalar } from "./property.ts";
 import type { Schema } from "./schema.ts";
-import { SchemaJSONError, type SchemaJSONIssue } from "./schema-json.ts";
+import { SchemaJSONError, type IssueInput } from "./schema-json.ts";
 import type { World } from "./world.ts";
 
 type Scalar = PropertyScalar;
@@ -32,7 +33,7 @@ export interface FactsJSON {
 }
 
 export class FactsJSONError extends SchemaJSONError {
-  constructor(issues: readonly SchemaJSONIssue[]) {
+  constructor(issues: readonly IssueInput[]) {
     super(issues);
     this.name = "FactsJSONError";
   }
@@ -47,33 +48,33 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
     try {
       json = JSON.parse(input);
     } catch (error) {
-      throw new FactsJSONError([{ path: "$", message: `JSON として読めません: ${(error as Error).message}` }]);
+      throw new FactsJSONError([{ path: "$", message: localized(`JSON として読めません: ${(error as Error).message}`, `Cannot parse JSON. ${(error as Error).message}`) }]);
     }
   }
-  const issues: SchemaJSONIssue[] = [];
+  const issues: IssueInput[] = [];
   const attempt = (path: string, fn: () => void): void => {
     try {
       fn();
     } catch (error) {
-      issues.push({ path, message: error instanceof Error ? error.message : String(error) });
+      issues.push({ path, message: errorText(error) });
     }
   };
   if (!isObj(json) || !isObj(json.individuals)) {
-    throw new FactsJSONError([{ path: "$.individuals", message: "オブジェクト（個体 id → 事実）が必要です" }]);
+    throw new FactsJSONError([{ path: "$.individuals", message: localized("オブジェクト（個体 id → 事実）が必要です", "Expected an object mapping individual IDs to facts.") }]);
   }
   for (const key of Object.keys(json)) {
-    if (!["individuals", "same", "different"].includes(key)) issues.push({ path: `$.${key}`, message: "未知のキーです（使えるキー: individuals, same, different）" });
+    if (!["individuals", "same", "different"].includes(key)) issues.push({ path: `$.${key}`, message: localized("未知のキーです（使えるキー: individuals, same, different）", "Unknown key. Use individuals, same or different.") });
   }
   const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [value]);
   const allowed = ["types", "notTypes", "values", "notValues", "closed"];
   for (const [id, facts] of Object.entries(json.individuals)) {
     const base = `$.individuals.${id}`;
     if (!isObj(facts)) {
-      issues.push({ path: base, message: "{ types, notTypes, values, notValues, closed } が必要です" });
+      issues.push({ path: base, message: localized("{ types, notTypes, values, notValues, closed } が必要です", "Expected an object with types, notTypes, values, notValues or closed.") });
       continue;
     }
     for (const key of Object.keys(facts)) {
-      if (!allowed.includes(key)) issues.push({ path: `${base}.${key}`, message: `未知のキーです（使えるキー: ${allowed.join(", ")}）` });
+      if (!allowed.includes(key)) issues.push({ path: `${base}.${key}`, message: localized(`未知のキーです（使えるキー: ${allowed.join(", ")}）`, `Unknown key. Allowed keys are ${allowed.join(", ")}.`) });
     }
     let ok = true;
     attempt(base, () => {
@@ -85,7 +86,7 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
     const strings = (value: unknown, path: string): string[] => {
       if (value === undefined) return [];
       if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
-        issues.push({ path, message: "文字列の配列が必要です" });
+        issues.push({ path, message: localized("文字列の配列が必要です", "Expected an array of strings.") });
         return [];
       }
       return value as string[];
@@ -99,7 +100,7 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
       const map = facts[field];
       if (map === undefined) continue;
       if (!isObj(map)) {
-        issues.push({ path: `${base}.${field}`, message: "オブジェクト（プロパティ名 → 値）が必要です" });
+        issues.push({ path: `${base}.${field}`, message: localized("オブジェクト（プロパティ名 → 値）が必要です", "Expected an object mapping property names to values.") });
         continue;
       }
       for (const [prop, v] of Object.entries(map)) attempt(`${base}.${field}.${prop}`, () => apply(prop, v));
@@ -110,13 +111,13 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
     const pairs = json[field];
     if (pairs === undefined) continue;
     if (!Array.isArray(pairs)) {
-      issues.push({ path: `$.${field}`, message: "[個体 id, 個体 id] の配列が必要です" });
+      issues.push({ path: `$.${field}`, message: localized("[個体 id, 個体 id] の配列が必要です", "Expected an array of individual ID pairs.") });
       continue;
     }
     pairs.forEach((pair, i) => {
       const path = `$.${field}[${i}]`;
       if (!Array.isArray(pair) || pair.length !== 2 || pair.some((v) => typeof v !== "string")) {
-        issues.push({ path, message: "[個体 id, 個体 id] が必要です" });
+        issues.push({ path, message: localized("[個体 id, 個体 id] が必要です", "Expected a pair of individual IDs.") });
         return;
       }
       const [a, b] = pair as [string, string];

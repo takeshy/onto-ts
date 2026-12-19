@@ -110,6 +110,20 @@ if (!validated.ok) {
 - `extractOntologyFacts(markdown)` / `evaluateOntologyTest(schema, json)`: Extracts and checks test facts and `expected` classifications
 - `summarizeOntology(schema, lang)`: Produces a compact summary to guide LLMs when authoring facts
 
+### Display language
+
+Explanations, missing facts, conflicts, validation errors and lint messages default to English. Pass `lang: "ja"` or `lang: "ja-JP"` for Japanese. Each call chooses its language independently.
+
+```ts
+const options = { lang: "ja" };
+const checked = validateOntology(note, options);
+if (checked.ok) {
+  const result = evaluateOntologyTest(checked.schema, facts, options);
+}
+```
+
+`evaluateFacts`, `lintSchema`, `snap.report`, `snap.missingFacts`, `snap.explain` and `snap.explainNot` accept the same options as their final argument. Concept labels use the exact language tag, then the base language, then the untagged label. User values and comments are preserved verbatim.
+
 ## 5. `lintSchema` Checks
 
 | `code` | `level` | Description |

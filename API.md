@@ -13,7 +13,7 @@
 | 事実の編集 | `schema.newWorld()`、`world.individual(id, { type, source })`、`world.get(id)`、`rec.set(prop, val, { source })`、`rec.retractValue`、`rec.assertType` / `retractType`、`rec.assertNotType` / `retractNotType`、`rec.assertNot` / `retractNot`、`rec.closeProperty` / `openProperty`、`world.assertSame` / `retractSame`、`world.assertDifferent` / `retractDifferent` |
 | 推論・型安全な分類 | `world.reason({ strictMethods, previous })`、`snap.classify(id, token)`、`snap.classification(id, concept)`、`snap.status(id, concept)`、`snap.match(id, tokens)`、`snap.is(ind, token)`、`snap.as(id, token)`、`snap.classifyValue(id, prop, val)` |
 | 根拠・説明・出典 | `snap.evidence`、`snap.explain`、`snap.explainNot`、`snap.relationEvidence`、`snap.valueEvidence`、`snap.negativeEvidence`、`snap.identityEvidence`、`snap.differenceEvidence`、`snap.methodEvidence`、`snap.explainMethod`、`evidence.toText()`、`evidence.toJSON()`、`evidence.toMermaid()`、`evidence.sources` |
-| 構造化レポート・不足事実 | `snap.report(id, options)`、`snap.missingFacts(id, concept, lang)`、`individualReport`、`missingFacts`、`collectCitations` |
+| 構造化レポート・不足事実 | `snap.report(id, options)`、`snap.missingFacts(id, concept, { lang })`、`individualReport`、`missingFacts`、`collectCitations` |
 | OWL と JSON-LD | [`schemaToJSONLD`、`schemaFromJSONLD`、`OntologyJSONLD`](guides/json-and-llm.md) |
 | JSON スキーマ・LLM・OKF | `schemaFromJSON`、`schemaToJSON`、`axiomToJSON`、`SCHEMA_JSON_SCHEMA`、`SCHEMA_JSON_FORMAT`、`SchemaJSONError`、`worldFromFacts`、`FactsJSONError`、`lintSchema`、`extractOntologyJSON`、`extractOntologyFacts`、`ontologyDocument`、`summarizeOntology`、`validateOntology`、`evaluateFacts`、`evaluateOntologyTest` |
 | メソッド解決・競合 | `snap.methodProviders(id, method)`、`snap.methodConflicts(id?)`、`snap.checkMethodConflicts()`、`MethodConflictError` |

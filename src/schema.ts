@@ -1,3 +1,4 @@
+import { InputError } from "./language.ts";
 import { assertAnnotationText, normalizeLanguage } from "./annotation.ts";
 import { ConceptMeta } from "./concept.ts";
 import { InconsistencyError } from "./conflict.ts";
@@ -108,7 +109,7 @@ export class SchemaBuilder {
   }
 
   comment(text: string): void {
-    if (this.importing.length) throw new TypeError("comment は合成先で指定してください");
+    if (this.importing.length) throw new InputError("comment は合成先で指定してください", "Set comment on the composed schema.");
     this._comment = assertAnnotationText(text);
   }
 
@@ -118,7 +119,7 @@ export class SchemaBuilder {
 
   title(value: string): string {
     if (this.importing.length > 0) {
-      throw new TypeError("title は合成先で指定してください");
+      throw new InputError("title は合成先で指定してください", "Set title on the composed schema.");
     }
     this._title = assertAnnotationText(value);
     return this._title;
@@ -126,7 +127,7 @@ export class SchemaBuilder {
 
   version(value: string): string {
     if (this.importing.length > 0) {
-      throw new TypeError("version は合成先で指定してください");
+      throw new InputError("version は合成先で指定してください", "Set version on the composed schema.");
     }
     this._version = assertAnnotationText(value);
     return this._version;
@@ -135,16 +136,16 @@ export class SchemaBuilder {
   import(...parts: Fragment[]): this {
     for (const part of parts) {
       if (!(part instanceof Fragment)) {
-        throw new TypeError("fragment() の定義が必要です");
+        throw new InputError("fragment() の定義が必要です", "Expected a fragment() definition.");
       }
       const name = part.name;
       if (this.importing.includes(name)) {
-        throw new TypeError(`循環 import: ${[...this.importing, name].join(" → ")}`);
+        throw new InputError(`循環 import: ${[...this.importing, name].join(" → ")}`, `Cyclic import ${[...this.importing, name].join(" → ")}.`);
       }
       const existing = this.fragmentMap.get(name);
       if (existing === part) continue;
       if (existing) {
-        throw new TypeError(`異なる fragment が同名です: ${name}`);
+        throw new InputError(`異なる fragment が同名です: ${name}`, `Different fragments share the name ${name}.`);
       }
       this.importing.push(name);
       try {
@@ -160,7 +161,7 @@ export class SchemaBuilder {
   vocabulary(name: string, setup: (v: VocabularyBuilder) => void): Vocabulary {
     const validName = assertName(name);
     if (this.vocabularyMap.has(validName)) {
-      throw new TypeError(`語彙の重複: ${validName}`);
+      throw new InputError(`語彙の重複: ${validName}`, `Duplicate vocabulary ${validName}.`);
     }
     const vocab = new Vocabulary(this.prefix, validName);
     const vBuilder: VocabularyBuilder = {
@@ -176,11 +177,11 @@ export class SchemaBuilder {
 
   /** 出典を登録する。規則の sources や概念の cites から id で参照する。 */
   source(id: string, info: Omit<SourceInfo, "id"> = {}): SourceInfo {
-    if (typeof id !== "string" || id.trim() === "") throw new TypeError("出典 id は空でない文字列で指定してください");
-    if (this.sourceMap.has(id)) throw new TypeError(`出典の重複: ${id}`);
+    if (typeof id !== "string" || id.trim() === "") throw new InputError("出典 id は空でない文字列で指定してください", "Source IDs must be nonempty strings.");
+    if (this.sourceMap.has(id)) throw new InputError(`出典の重複: ${id}`, `Duplicate source ${id}.`);
     const entry: SourceInfo = Object.freeze({ id, ...info });
     for (const [key, value] of Object.entries(info)) {
-      if (value !== undefined && typeof value !== "string") throw new TypeError(`出典 ${id} の ${key} は文字列で指定してください`);
+      if (value !== undefined && typeof value !== "string") throw new InputError(`出典 ${id} の ${key} は文字列で指定してください`, `The ${key} field of source ${id} must be a string.`);
     }
     this.sourceMap.set(id, entry);
     return entry;
@@ -194,7 +195,7 @@ export class SchemaBuilder {
   readonly vocabLookup = {
     vocabulary: (vName: string): Vocabulary => {
       const v = this.vocabularyMap.get(vName);
-      if (!v) throw new TypeError(`未定義の語彙 :${vName}`);
+      if (!v) throw new InputError(`未定義の語彙 :${vName}`, `Undefined vocabulary :${vName}.`);
       return v;
     },
   };
@@ -202,7 +203,7 @@ export class SchemaBuilder {
   registerProperty(spec: Property): void {
     const existing = this.propertyMap.get(spec.name);
     if (existing && existing.signature() !== spec.signature()) {
-      throw new TypeError(`プロパティ :${spec.name} の宣言が一致しません`);
+      throw new InputError(`プロパティ :${spec.name} の宣言が一致しません`, `Conflicting declarations for property :${spec.name}.`);
     }
     // 表示名・出典は推論に影響しないので、後から付けた宣言を優先する。
     if (!existing || spec.label !== null || spec.sources.length > 0) this.propertyMap.set(spec.name, spec);
@@ -213,7 +214,7 @@ export class SchemaBuilder {
 
   propertyChain(path: readonly string[], options: { readonly implies: string }): void {
     if (!Array.isArray(path) || path.length < 2) {
-      throw new TypeError("propertyChain には 2 個以上のプロパティを配列で指定してください");
+      throw new InputError("propertyChain には 2 個以上のプロパティを配列で指定してください", "Provide an array of at least two properties for propertyChain.");
     }
     this.propertyChains.push([
       Object.freeze(path.map((p) => assertName(p))),
@@ -227,7 +228,7 @@ export class SchemaBuilder {
   ): ConceptToken<Name, Methods> {
     assertName(name);
     if (this.conceptMap.has(name)) {
-      throw new TypeError(`概念の重複: ${name}`);
+      throw new InputError(`概念の重複: ${name}`, `Duplicate concept ${name}.`);
     }
     const meta = new ConceptMeta<Name, Methods>(name);
     this.conceptMap.set(name, meta as unknown as ConceptMeta);
@@ -303,7 +304,7 @@ export class SchemaBuilder {
 
   disjointProperties(...names: string[]): void {
     if (names.length < 2) {
-      throw new TypeError("排他なプロパティを二つ以上指定してください");
+      throw new InputError("排他なプロパティを二つ以上指定してください", "Provide at least two disjoint properties.");
     }
     const valid = names.map((n) => assertName(n));
     for (let i = 0; i < valid.length; i++) {
@@ -387,7 +388,7 @@ export class Schema<
       const register = (from: string, to: string): void => {
         const existing = inverses.get(from);
         if (existing && existing !== to) {
-          throw new TypeError(`:${from} に複数の逆プロパティが指定されています`);
+          throw new InputError(`:${from} に複数の逆プロパティが指定されています`, `Multiple inverse properties were specified for :${from}.`);
         }
         inverses.set(from, to);
       };
@@ -448,7 +449,7 @@ export class Schema<
       const a = this.property(left);
       const b = this.property(right);
       if (a.type !== b.type || a.vocabulary !== b.vocabulary) {
-        throw new TypeError(`排他なプロパティ :${left} と :${right} の値の型が一致しません`);
+        throw new InputError(`排他なプロパティ :${left} と :${right} の値の型が一致しません`, `Disjoint properties :${left} and :${right} have different value types.`);
       }
     }
     for (const [prop, supers] of this.superPropertiesCache) {
@@ -467,14 +468,14 @@ export class Schema<
     }
 
     // Validate source references
-    const checkSources = (ids: Iterable<string>, owner: string): void => {
+    const checkSources = (ids: Iterable<string>, owner: string, ownerEn: string): void => {
       for (const id of ids) {
-        if (!this.sources.has(id)) throw new TypeError(`${owner} の出典 ${id} が登録されていません`);
+        if (!this.sources.has(id)) throw new InputError(`${owner} の出典 ${id} が登録されていません`, `Source ${id} for ${ownerEn} is not registered.`);
       }
     };
-    for (const meta of this.concepts.values()) checkSources(meta.allSources(), `概念 :${meta.name}`);
-    for (const spec of this.properties.values()) checkSources(spec.sources, `プロパティ :${spec.name}`);
-    for (const ids of this.disjointSources.values()) checkSources(ids, "排他宣言");
+    for (const meta of this.concepts.values()) checkSources(meta.allSources(), `概念 :${meta.name}`, `concept :${meta.name}`);
+    for (const spec of this.properties.values()) checkSources(spec.sources, `プロパティ :${spec.name}`, `property :${spec.name}`);
+    for (const ids of this.disjointSources.values()) checkSources(ids, "排他宣言", "a disjointness axiom");
 
     // Finalize concepts (validates axioms & keys)
     for (const meta of this.concepts.values()) {
@@ -506,11 +507,11 @@ export class Schema<
   private wireInheritance(name: string, visiting: Set<string>): void {
     if (this.ancestorsCache.has(name)) return;
     if (visiting.has(name)) {
-      throw new TypeError(`循環継承: :${name}`);
+      throw new InputError(`循環継承: :${name}`, `Cyclic inheritance at :${name}.`);
     }
     const meta = this.concepts.get(name);
     if (!meta) {
-      throw new TypeError(`未定義の親概念 :${name}`);
+      throw new InputError(`未定義の親概念 :${name}`, `Undefined parent concept :${name}.`);
     }
     visiting.add(name);
     const ancestors = new Set<string>([name]);
@@ -591,7 +592,7 @@ export class Schema<
 
   vocabulary(name: string): Vocabulary {
     const vocab = this.vocabularies.get(name);
-    if (!vocab) throw new TypeError(`未定義の語彙 :${name}`);
+    if (!vocab) throw new InputError(`未定義の語彙 :${name}`, `Undefined vocabulary :${name}.`);
     return vocab;
   }
 
@@ -605,20 +606,20 @@ export class Schema<
   conceptMeta(ref: ConceptRef): ConceptMeta {
     const name = conceptName(ref);
     const meta = this.concepts.get(name);
-    if (!meta) throw new TypeError(`未定義の概念 :${name}`);
+    if (!meta) throw new InputError(`未定義の概念 :${name}`, `Undefined concept :${name}.`);
     return meta;
   }
 
   property(name: string): Property {
     const spec = this.properties.get(name);
-    if (!spec) throw new TypeError(`未定義のプロパティ :${name}`);
+    if (!spec) throw new InputError(`未定義のプロパティ :${name}`, `Undefined property :${name}.`);
     return spec;
   }
 
   objectProperty(name: string): Property {
     const spec = this.property(name);
     if (!spec.isObject()) {
-      throw new TypeError(`:${name} はオブジェクトプロパティではありません`);
+      throw new InputError(`:${name} はオブジェクトプロパティではありません`, `Expected :${name} to be an object property.`);
     }
     return spec;
   }
@@ -635,7 +636,7 @@ export class Schema<
   ancestorsOf(ref: ConceptRef): ReadonlySet<string> {
     const name = conceptName(ref);
     const set = this.ancestorsCache.get(name);
-    if (!set) throw new TypeError(`未定義の概念 :${name}`);
+    if (!set) throw new InputError(`未定義の概念 :${name}`, `Undefined concept :${name}.`);
     return set;
   }
 

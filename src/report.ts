@@ -1,3 +1,4 @@
+import { displayLabel, english, type LanguageOptions } from "./language.ts";
 /**
  * 判定結果を、LLM のツール結果やアプリの画面にそのまま渡せる JSON にまとめる。
  * 未確定（unknown）の判定には、何が分かれば決まるか（足りない事実）を構造化して付ける。
@@ -55,15 +56,13 @@ export interface FactNeed {
   readonly alternatives?: readonly FactNeed[];
 }
 
-export interface ReportOptions {
+export interface ReportOptions extends LanguageOptions {
   /** 載せる概念。省略時はスキーマの全概念。 */
   readonly concepts?: readonly string[];
   /** 根拠ツリーを JSON で含める（既定 true）。 */
   readonly evidence?: boolean;
   /** 未確定の判定に足りない事実を含める（既定 true）。 */
   readonly missing?: boolean;
-  /** 説明文の言語（概念の表示名の選択に使う）。 */
-  readonly lang?: string | null;
 }
 
 export interface ConceptReport {
@@ -103,7 +102,7 @@ function conceptNeeds(
 ): FactNeed[] {
   const schema = snapshot.schema;
   const meta = schema.conceptMeta(concept);
-  const label = meta.label(lang) ?? meta.label(null);
+  const label = displayLabel(meta, lang);
   const labelField = label ? { conceptLabel: label } : {};
   if (meta.axioms.length === 0) {
     // 定義のない概念は、登録するか、定義のある下位概念に当てはまるかでしか決まらない。
@@ -122,7 +121,7 @@ function conceptNeeds(
         kind: "assert",
         concept,
         ...labelField,
-        message: `:${id} が :${concept}${label ? `（${label}）` : ""} に当たるかを登録してください。`,
+        message: english(lang) ? `Specify whether :${id} belongs to :${concept}${label ? ` (${label})` : ""}.` : `:${id} が :${concept}${label ? `（${label}）` : ""} に当たるかを登録してください。`,
         ...(alternatives.length > 0 ? { alternatives } : {}),
       },
     ];
@@ -154,14 +153,14 @@ function typeNeed(
   visiting: Set<string>,
 ): FactNeed {
   const meta = snapshot.schema.conceptMeta(concept);
-  const label = meta.label(lang) ?? meta.label(null);
+  const label = displayLabel(meta, lang);
   const needs = conceptNeeds(snapshot, id, concept, lang, depth, visiting);
   if (needs.length === 1 && needs[0]!.kind === "assert" && needs[0]!.concept === concept) return needs[0]!;
   return {
     kind: "type",
     concept,
     ...(label ? { conceptLabel: label } : {}),
-    message: `:${id} が :${concept}${label ? `（${label}）` : ""} の条件を満たすかが未確定です。`,
+    message: english(lang) ? `It is unknown whether :${id} meets the conditions for :${concept}${label ? ` (${label})` : ""}.` : `:${id} が :${concept}${label ? `（${label}）` : ""} の条件を満たすかが未確定です。`,
     needs,
   };
 }
@@ -185,7 +184,8 @@ function ruleNeeds(
     return rule.parts.flatMap((part) => ruleNeeds(snapshot, id, part, lang, depth, visiting));
   }
   const refuted = rule.refutation(snapshot, id) !== null;
-  const message = rule.explainFailure(snapshot, id).join(" ") || `${fillerLabel(rule)} が未確定です。`;
+  const message = rule.explainFailure(snapshot, id, lang).join(" ") ||
+    (english(lang) ? `It is unknown whether ${fillerLabel(rule, lang)} holds.` : `${fillerLabel(rule, lang)} が未確定です。`);
   const base = { message, rule: axiomToJSON(rule), ...(refuted ? { refuted: true } : {}) };
   if (rule instanceof UnionOf) {
     const options = rule.members.map((member) => fillerNeeds(snapshot, id, member, lang, depth, visiting));
@@ -193,14 +193,14 @@ function ruleNeeds(
   }
   if (rule instanceof ComplementOf) {
     if (typeof rule.target !== "string") return [{ kind: "exclusion", ...base }];
-    const label = snapshot.schema.conceptMeta(rule.target).label(lang) ?? snapshot.schema.conceptMeta(rule.target).label(null);
+    const label = displayLabel(snapshot.schema.conceptMeta(rule.target), lang);
     return [
       {
         kind: "exclusion",
         concept: rule.target,
         ...(label ? { conceptLabel: label } : {}),
         ...base,
-        message: `:${id} が :${rule.target}${label ? `（${label}）` : ""} に当たらないことが確かめられていません。`,
+        message: english(lang) ? `Exclusion of :${id} from :${rule.target}${label ? ` (${label})` : ""} is unconfirmed.` : `:${id} が :${rule.target}${label ? `（${label}）` : ""} に当たらないことが確かめられていません。`,
       },
     ];
   }
@@ -255,16 +255,16 @@ export function individualReport(snapshot: Snapshot, id: string, options: Report
   const names = options.concepts ?? [...schema.concepts.keys()];
   const concepts = names.map((name): ConceptReport => {
     const meta = schema.conceptMeta(name);
-    const label = meta.label(lang) ?? meta.label(null);
+    const label = displayLabel(meta, lang);
     const status = snapshot.status(id, name);
     const ev = snapshot.evidence(id, name);
     const report: Record<string, unknown> = {
       concept: name,
       ...(label ? { label } : {}),
       status,
-      explanation: status === "unknown" ? snapshot.explainNot(id, name) : ev.toText(),
+      explanation: status === "unknown" ? ev.explainNot(options) : ev.toText(options),
     };
-    if (options.evidence !== false) report.evidence = ev.toJSON();
+    if (options.evidence !== false) report.evidence = ev.toJSON(options);
     // 未確定なら、判定に関わる規則として概念自体の出典を示す。
     report.citations = collectCitations(schema, ev, status === "unknown" ? [name] : []);
     if (status === "unknown" && options.missing !== false) report.missing = missingFacts(snapshot, id, name, lang);

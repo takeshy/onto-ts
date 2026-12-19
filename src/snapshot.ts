@@ -1,3 +1,4 @@
+import { english, localized, type LanguageOptions } from "./language.ts";
 import { MethodConflictError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
 import { SnapshotDiff } from "./diff.ts";
@@ -53,7 +54,7 @@ export type ClassificationResult<M extends MethodMap = MethodMap> =
   | {
       readonly status: "unknown";
       readonly evidence: Evidence;
-      explain(): string;
+      explain(options?: LanguageOptions): string;
     };
 
 export type MatchResult<Tokens extends readonly ConceptToken<string, MethodMap>[]> =
@@ -192,7 +193,7 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     return {
       status: "unknown",
       evidence: ev,
-      explain: () => this.explainNot(id, name),
+      explain: (options) => ev.explainNot(options),
     };
   }
 
@@ -383,9 +384,9 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     if (excl) {
       return new Evidence("refuted", id, "not_a", name, [excl]);
     }
-    const reasons = meta
-      .explainFailure(this, id)
-      .map((msg) => new Evidence("reason", id, "reason", msg));
+    const ja = meta.explainFailure(this, id, "ja");
+    const reasons = meta.explainFailure(this, id, "en")
+      .map((msg, i) => new Evidence("reason", id, "reason", localized(ja[i] ?? msg, msg)));
     return new Evidence("unproven", id, "type", name, reasons);
   }
 
@@ -415,16 +416,12 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     return individualReport(this, individualId(target), options);
   }
 
-  explain(target: IndividualRef, concept: ConceptRef): string {
-    return this.evidence(target, concept).toText();
+  explain(target: IndividualRef, concept: ConceptRef, options: LanguageOptions = {}): string {
+    return this.evidence(target, concept).toText(options);
   }
 
-  explainNot(target: IndividualRef, concept: ConceptRef): string {
-    const proof = this.evidence(target, concept);
-    if (proof.kind === "refuted") return proof.toText();
-    if (proof.kind !== "unproven") return proof.label();
-    const lines = proof.premises.map((r, i) => `${i + 1}. ${r.toText()}`);
-    return [proof.label(), ...lines].join("\n");
+  explainNot(target: IndividualRef, concept: ConceptRef, options: LanguageOptions = {}): string {
+    return this.evidence(target, concept).explainNot(options);
   }
 
   // ---------- Method Resolution & Conflicts ----------
@@ -447,10 +444,10 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     return new Evidence("method", id, method, winner, premises);
   }
 
-  explainMethod(target: IndividualRef, method: string): string {
+  explainMethod(target: IndividualRef, method: string, options: LanguageOptions = {}): string {
     const ev = this.methodEvidence(target, method);
-    if (!ev) return `:${individualId(target)} に ${method} を提供する概念はありません。`;
-    return ev.toText();
+    if (!ev) return english(options.lang) ? `No class provides ${method} for :${individualId(target)}.` : `:${individualId(target)} に ${method} を提供する概念はありません。`;
+    return ev.toText(options);
   }
 
   methodConflicts(

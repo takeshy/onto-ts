@@ -1,3 +1,4 @@
+import { InputError } from "./language.ts";
 import {
   AnnotationStore,
   assertAnnotationText,
@@ -51,12 +52,12 @@ export class Term {
     this.code = options.code != null ? assertAnnotationText(options.code) : null;
     const deprecated = options.deprecated ?? false;
     if (typeof deprecated !== "boolean") {
-      throw new TypeError("deprecated は真偽値が必要です");
+      throw new InputError("deprecated は真偽値が必要です", "deprecated must be a boolean.");
     }
     this.deprecated = deprecated;
     if (options.replacedBy != null) {
       if (!deprecated) {
-        throw new TypeError("replacedBy は非推奨語に指定してください");
+        throw new InputError("replacedBy は非推奨語に指定してください", "Use replacedBy only for deprecated terms.");
       }
       this.successorName = assertName(options.replacedBy);
     } else {
@@ -112,11 +113,11 @@ export class Term {
   finalize(): void {
     const above = this.ancestors();
     if (above.includes(this)) {
-      throw new TypeError(`:${this.name} の上下関係が循環しています`);
+      throw new InputError(`:${this.name} の上下関係が循環しています`, `Cyclic hierarchy in :${this.name}.`);
     }
     const forbidden = new Set<Term>([...above, ...this.descendants(), this]);
     if (this.related.some((r) => forbidden.has(r))) {
-      throw new TypeError(`:${this.name} の関連語は自身や上下の語と重複できません`);
+      throw new InputError(`:${this.name} の関連語は自身や上下の語と重複できません`, `A related term of :${this.name} cannot be itself, a broader term or a narrower term.`);
     }
 
     const reachableExact = this.reachable("exactMatches").filter((t) => t !== this);
@@ -199,12 +200,12 @@ export class Vocabulary {
   term(name: string, options: TermOptions = {}, setup?: (t: TermBuilder) => void): Term {
     const validName = assertName(name);
     if (this.termMap.has(validName)) {
-      throw new TypeError(`語の重複: ${validName}`);
+      throw new InputError(`語の重複: ${validName}`, `Duplicate term ${validName}.`);
     }
     const entry = new Term(this, validName, options);
     if (entry.code !== null) {
       if (this.codeMap.has(entry.code)) {
-        throw new TypeError(`語彙コードの重複: ${entry.code}`);
+        throw new InputError(`語彙コードの重複: ${entry.code}`, `Duplicate vocabulary code ${entry.code}.`);
       }
       this.codeMap.set(entry.code, entry);
     }
@@ -237,7 +238,7 @@ export class Vocabulary {
 
   get(name: string): Term {
     const entry = this.termMap.get(name);
-    if (!entry) throw new TypeError(`:${this.name} に未定義の語 :${name}`);
+    if (!entry) throw new InputError(`:${this.name} に未定義の語 :${name}`, `Undefined term :${name} in :${this.name}.`);
     return entry;
   }
 
@@ -276,7 +277,7 @@ export class Vocabulary {
           case "exact_match":
           case "close_match":
             if (scheme === this.name) {
-              throw new TypeError("対応先には別の語彙を指定してください");
+              throw new InputError("対応先には別の語彙を指定してください", "Choose a different vocabulary for the mapping target.");
             }
             if (kind === "exact_match") {
               entry.exactMatches.push(other);
@@ -306,7 +307,7 @@ export class Vocabulary {
       let current: Term | undefined = term;
       while (current && current.deprecated && !resolved.has(current.name)) {
         if (path.has(current.name)) {
-          throw new TypeError(`後継語が循環しています: :${current.name}`);
+          throw new InputError(`後継語が循環しています: :${current.name}`, `Cyclic replacement at :${current.name}.`);
         }
         path.add(current.name);
         current = current.replacedBy;

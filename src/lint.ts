@@ -1,3 +1,4 @@
+import { english, type LanguageOptions } from "./language.ts";
 /**
  * スキーマの検査。読み込みは通るが、意図どおりに推論できない可能性が高い箇所を挙げる。
  * LLM が出力したオントロジーを、使う前に見直させる用途を想定している。
@@ -44,7 +45,7 @@ function walk(rule: Filler, props: Set<string>, concepts: Set<string>): void {
   r.parts?.forEach((p) => walk(p, props, concepts));
 }
 
-export function lintSchema(schema: Schema): readonly LintIssue[] {
+export function lintSchema(schema: Schema, options: LanguageOptions = {}): readonly LintIssue[] {
   const issues: LintIssue[] = [];
   const usedProps = new Set<string>();
   const usedConcepts = new Set<string>();
@@ -55,7 +56,7 @@ export function lintSchema(schema: Schema): readonly LintIssue[] {
       level: "error",
       code: "unsatisfiable_concept",
       path: `$.concepts.${name}`,
-      message: `:${name} の条件は互いに矛盾していて、属する個体が存在し得ません。`,
+      message: english(options.lang) ? `The conditions for :${name} contradict each other. No individual can belong to this class.` : `:${name} の条件は互いに矛盾していて、属する個体が存在し得ません。`,
     });
   }
 
@@ -73,7 +74,7 @@ export function lintSchema(schema: Schema): readonly LintIssue[] {
           level: "warning",
           code: "uncited_rule",
           path: `$.concepts.${name}.${isDefinition ? "equivalentTo" : "subClassOf"}[${index}]`,
-          message: `:${name} の規則に出典がありません。根拠の条文などを sources で示してください。`,
+          message: english(options.lang) ? `The rule for :${name} has no citations. Add its references to sources.` : `:${name} の規則に出典がありません。根拠の条文などを sources で示してください。`,
         });
       });
     }
@@ -85,7 +86,7 @@ export function lintSchema(schema: Schema): readonly LintIssue[] {
             level: "warning",
             code: "data_all_needs_functional",
             path: `$.properties.${rule.prop}`,
-            message: `:${rule.prop} は値が一つと決まっていないので、dataAll の条件は成り立ちません。functional: true を付けるか dataSome を使ってください。`,
+            message: english(options.lang) ? `The dataAll restriction requires a single value for :${rule.prop}. Set functional to true or use dataSome.` : `:${rule.prop} は値が一つと決まっていないので、dataAll の条件は成り立ちません。functional: true を付けるか dataSome を使ってください。`,
           });
         }
       }
@@ -113,7 +114,7 @@ export function lintSchema(schema: Schema): readonly LintIssue[] {
         level: "warning",
         code: "unused_property",
         path: `$.properties.${name}`,
-        message: `:${name} はどの規則からも参照されていません。`,
+        message: english(options.lang) ? `No rule refers to :${name}.` : `:${name} はどの規則からも参照されていません。`,
       });
     }
   }
@@ -124,7 +125,7 @@ export function lintSchema(schema: Schema): readonly LintIssue[] {
         level: "warning",
         code: "unused_source",
         path: `$.sources.${id}`,
-        message: `出典 ${id} はどの規則からも参照されていません。`,
+        message: english(options.lang) ? `No rule cites source ${id}.` : `出典 ${id} はどの規則からも参照されていません。`,
       });
     }
   }

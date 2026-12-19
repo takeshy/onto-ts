@@ -1,3 +1,4 @@
+import { localized } from "./language.ts";
 /** A synchronous, offline JSON-LD 1.1 profile for the OWL expressions supported by onto-ts. */
 import { DataRange, XSD_FACETS, type DataRangeOptions } from "./axioms.ts";
 import type { Schema } from "./schema.ts";
@@ -29,7 +30,7 @@ export interface OntologyJSONLD {
 
 export function checkPrefix(prefix: unknown): asserts prefix is string {
   if (typeof prefix !== "string" || !/^[a-z][a-z\d+.-]*:/i.test(prefix) || /[\s<>"{}|\\^`]/.test(prefix)) {
-    throw new SchemaJSONError([{ path: "$.prefix", message: "名前空間には絶対 IRI を指定してください" }]);
+    throw new SchemaJSONError([{ path: "$.prefix", message: localized("名前空間には絶対 IRI を指定してください", "Use an absolute IRI for the namespace.") }]);
   }
 }
 

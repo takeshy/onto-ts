@@ -1,3 +1,4 @@
+import { InputError } from "./language.ts";
 import type { Contract } from "./contract.ts";
 import { FactDiff } from "./fact-diff.ts";
 import type { SourceInfo } from "./fact-sources.ts";
@@ -106,7 +107,7 @@ export class World {
     setup?: (rec: Record) => void,
   ): Record {
     if (options.source && !this.sourceMap.has(options.source)) {
-      throw new TypeError(`未登録の出典 :${options.source}`);
+      throw new InputError(`未登録の出典 :${options.source}`, `Unregistered source :${options.source}.`);
     }
     const rec = new Record(id, this.schema, options.type ?? [], options.source ?? null);
     if (setup) setup(rec);
@@ -152,7 +153,7 @@ export class World {
     const a = assertName(left);
     const b = assertName(right);
     if (a === b) {
-      throw new TypeError(`同じ ID :${a} の相異性は明示できません`);
+      throw new InputError(`同じ ID :${a} の相異性は明示できません`, `Individual :${a} cannot be declared different from itself.`);
     }
     this.differentPairs.add(pairKey(a, b));
     return this;

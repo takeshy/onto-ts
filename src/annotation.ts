@@ -1,10 +1,11 @@
+import { InputError } from "./language.ts";
 export type AnnotationKind = "pref_label" | "alt_label" | "definition";
 
 const LANG_PATTERN = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 
 export function assertAnnotationText(value: unknown): string {
   if (typeof value !== "string" || !/\S/.test(value)) {
-    throw new TypeError("メタデータには空でない文字列が必要です");
+    throw new InputError("メタデータには空でない文字列が必要です", "Metadata must be a nonempty string.");
   }
   return value;
 }
@@ -12,7 +13,7 @@ export function assertAnnotationText(value: unknown): string {
 export function normalizeLanguage(lang: string | null | undefined): string | null {
   if (lang === null || lang === undefined) return null;
   if (typeof lang !== "string" || !LANG_PATTERN.test(lang)) {
-    throw new TypeError(`不正な言語タグです: ${String(lang)}`);
+    throw new InputError(`不正な言語タグです: ${String(lang)}`, `Invalid language tag ${String(lang)}.`);
   }
   return lang.toLowerCase();
 }
@@ -53,10 +54,10 @@ export class AnnotationStore {
     for (const other of this.list) {
       if (other.lang !== entry.lang) continue;
       if (kind === other.kind && kind !== "alt_label") {
-        throw new TypeError(`:${this.ownerName} の ${kind} は言語ごとに一つ指定してください`);
+        throw new InputError(`:${this.ownerName} の ${kind} は言語ごとに一つ指定してください`, `Provide only one ${kind} per language for :${this.ownerName}.`);
       }
       if (other.text === entry.text && kind !== "definition" && other.kind !== "definition") {
-        throw new TypeError(`:${this.ownerName} の優先名と別名が重複しています`);
+        throw new InputError(`:${this.ownerName} の優先名と別名が重複しています`, `The preferred and alternative labels overlap for :${this.ownerName}.`);
       }
     }
     this.list.push(entry);

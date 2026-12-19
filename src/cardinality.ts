@@ -1,9 +1,11 @@
+import { InputError } from "./language.ts";
+import { english } from "./language.ts";
 import { Evidence } from "./evidence.ts";
 import {
   closedBounds,
   emptyFillerProof,
   rangeConflict,
-  fillerLabel,
+  fillerText,
   restrictTo,
   fillerEvidence,
   fillerExclusion,
@@ -131,7 +133,7 @@ function distinctPremises(
 
 function assertNonNegInt(n: number): number {
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0) {
-    throw new TypeError("個数は 0 以上の整数で指定してください");
+    throw new InputError("個数は 0 以上の整数で指定してください", "A count must be a nonnegative integer.");
   }
   return n;
 }
@@ -241,7 +243,7 @@ export class MinCardinality implements Axiom {
           });
         }
         if (this.qualifier !== null && ctx.hasRecord(a) && !matchesQualifier(ctx, a, this.qualifier)) {
-          const reason = new Evidence("count_type", a, "type", fillerLabel(this.qualifier), basePremises);
+          const reason = new Evidence("count_type", a, "type", fillerText(this.qualifier), basePremises);
           out.push(
             typeof this.qualifier === "string"
               ? { kind: "type", targetId: a, concept: this.qualifier, evidence: reason }
@@ -269,11 +271,11 @@ export class MinCardinality implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     const ref = this.refutation(ctx, id);
-    if (ref) return [ref.label()];
-    return [`:${this.prop} の条件を満たす異なる値が ${this.minimum} 個以上確認されていません。`];
+    if (ref) return [ref.label({ lang })];
+    return [english(lang) ? `At least ${this.minimum} distinct qualifying values of :${this.prop} are required.` : `:${this.prop} の条件を満たす異なる値が ${this.minimum} 個以上確認されていません。`];
   }
 }
 
@@ -367,7 +369,7 @@ export class MaxCardinality implements Axiom {
       if (this.qualifier !== null) {
         for (const v of values) {
           if (!ctx.hasRecord(v) || qualifierExclusion(ctx, v, this.qualifier)) continue;
-          const reason = new Evidence("limit_exclusion", v, "not_a", fillerLabel(this.qualifier), [
+          const reason = new Evidence("limit_exclusion", v, "not_a", fillerText(this.qualifier), [
             membership,
             ctx.valueEvidence(id, this.prop, v),
           ]);
@@ -407,7 +409,7 @@ export class MaxCardinality implements Axiom {
         ctx.hasRecord(v) &&
         !qualifierExclusion(ctx, v, this.qualifier)
       ) {
-        const reason = new Evidence("limit_exclusion", v, "not_a", fillerLabel(this.qualifier), [
+        const reason = new Evidence("limit_exclusion", v, "not_a", fillerText(this.qualifier), [
           ...fullPremises,
           ctx.valueEvidence(id, this.prop, v),
           ...diffsFromAll,
@@ -440,14 +442,14 @@ export class MaxCardinality implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     const ref = this.refutation(ctx, id);
-    if (ref) return [ref.label()];
+    if (ref) return [ref.label({ lang })];
     if (!ctx.closureOwner(id, this.prop)) {
-      return [`:${this.prop} が未閉鎖のため上限 ${this.maximum} 個を確認できません。`];
+      return [english(lang) ? `The values of :${this.prop} are not closed, so the maximum of ${this.maximum} cannot be verified.` : `:${this.prop} が未閉鎖のため上限 ${this.maximum} 個を確認できません。`];
     }
-    return [`:${this.prop} の候補数が上限 ${this.maximum} 個以下であることを確認できません。`];
+    return [english(lang) ? `It is unclear whether :${this.prop} has at most ${this.maximum} qualifying values.` : `:${this.prop} の候補数が上限 ${this.maximum} 個以下であることを確認できません。`];
   }
 }
 
@@ -514,9 +516,9 @@ export class ExactCardinality implements Axiom {
     return [...this.minRule.violations(ctx, id), ...this.maxRule.violations(ctx, id)];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
-    return [...this.minRule.explainFailure(ctx, id), ...this.maxRule.explainFailure(ctx, id)];
+    return [...this.minRule.explainFailure(ctx, id, lang), ...this.maxRule.explainFailure(ctx, id, lang)];
   }
 }
 
@@ -545,7 +547,7 @@ export class DataCardinality implements Axiom {
   validate(schema: SchemaLike): void {
     const spec = schema.property(this.prop);
     if (!spec.isLiteral()) {
-      throw new TypeError(`:${this.prop} にはリテラルのプロパティが必要です`);
+      throw new InputError(`:${this.prop} にはリテラルのプロパティが必要です`, `A literal property is required for :${this.prop}.`);
     }
   }
 
@@ -658,14 +660,14 @@ export class DataCardinality implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     const ref = this.refutation(ctx, id);
-    if (ref) return [ref.label()];
+    if (ref) return [ref.label({ lang })];
     const vals = [...new Set(ctx.propertyValues(id, this.prop))];
     const upper = this.upperBound(ctx, id);
     return [
-      `:${this.prop} のリテラル個数制約は未確定です。下限は ${vals.length}、上限は ${upper ?? "不明"} です。`,
+      english(lang) ? `The literal count for :${this.prop} is uncertain. The lower bound is ${vals.length} and the upper bound is ${upper ?? "unknown"}.` : `:${this.prop} のリテラル個数制約は未確定です。下限は ${vals.length}、上限は ${upper ?? "不明"} です。`,
     ];
   }
 }

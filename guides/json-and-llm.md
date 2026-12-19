@@ -109,6 +109,20 @@ if (!validated.ok) {
 - `extractOntologyFacts(markdown)` / `evaluateOntologyTest(schema, json)`：テスト用事実と `expected` の期待値を抽出・照合
 - `summarizeOntology(schema, lang)`：LLM に事実の書き方を伝えるための簡潔な概要を生成
 
+### 表示言語
+
+判定理由、不足情報、矛盾、検証エラー、lint のメッセージは既定で英語です。日本語を使う場合は `lang: "ja"` または `lang: "ja-JP"` を指定します。言語は呼び出しごとに選べます。
+
+```ts
+const options = { lang: "ja" };
+const checked = validateOntology(note, options);
+if (checked.ok) {
+  const result = evaluateOntologyTest(checked.schema, facts, options);
+}
+```
+
+`evaluateFacts`、`lintSchema`、`snap.report`、`snap.missingFacts`、`snap.explain`、`snap.explainNot` でも最後の引数に同じオプションを渡せます。概念名は指定した言語タグ、基本言語、言語指定のないラベルの順に探します。入力値やコメントは翻訳しません。
+
 ## 5. `lintSchema` が検出する項目
 
 | `code` | `level` | 内容 |

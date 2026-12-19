@@ -53,7 +53,8 @@ describe("onto-ts core", () => {
     const draftRes = draft.classify("latte", DairyFree);
     assert.equal(draftRes.status, "unknown");
     if (draftRes.status === "unknown") {
-      assert.match(draftRes.explain(), /:ingredients が未閉鎖です。/);
+      assert.match(draftRes.explain(), /values of :ingredients are not closed/);
+      assert.match(draftRes.explain({ lang: "ja" }), /:ingredients が未閉鎖です。/);
     }
 
     // Close property -> entailed

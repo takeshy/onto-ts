@@ -88,6 +88,7 @@ export type Consequence =
     };
 
 export interface Violation {
+  readonly messageJa?: string;
   readonly message: string;
   readonly evidence: Evidence;
 }
@@ -124,7 +125,7 @@ export interface Axiom {
   satisfied(ctx: ReasoningContext, id: string): boolean;
   evidence(ctx: ReasoningContext, id: string): Evidence;
   refutation(ctx: ReasoningContext, id: string): Evidence | null;
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[];
+  explainFailure(ctx: ReasoningContext, id: string, lang?: string | null): readonly string[];
   consequences?(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[];
   violations?(ctx: ReasoningContext, id: string): readonly Violation[];
   schemaKey?(): unknown;

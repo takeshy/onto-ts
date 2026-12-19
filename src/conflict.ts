@@ -1,3 +1,4 @@
+import type { LanguageOptions, Localized } from "./language.ts";
 import { Evidence, type EvidenceJSON } from "./evidence.ts";
 
 export class Conflict {
@@ -11,7 +12,7 @@ export class Conflict {
   static build(
     kind: string,
     subject: string,
-    message: string,
+    message: string | Localized<string>,
     premises: readonly Evidence[],
   ): Conflict {
     return new Conflict(new Evidence("conflict", subject, kind, message, premises));
@@ -29,15 +30,15 @@ export class Conflict {
     return String(this.evidence.object);
   }
 
-  toText(): string {
-    return this.evidence.toText();
+  toText(options: LanguageOptions = {}): string {
+    return this.evidence.toText(options);
   }
 
-  toMermaid(): string {
-    return this.evidence.toMermaid();
+  toMermaid(options: LanguageOptions = {}): string {
+    return this.evidence.toMermaid(options);
   }
 
-  toJSON(): {
+  toJSON(options: LanguageOptions = {}): {
     readonly kind: string;
     readonly subject: string;
     readonly message: string;
@@ -46,8 +47,8 @@ export class Conflict {
     return {
       kind: this.kind,
       subject: this.subject,
-      message: this.message,
-      evidence: this.evidence.toJSON(),
+      message: this.evidence.label(options),
+      evidence: this.evidence.toJSON(options),
     };
   }
 }

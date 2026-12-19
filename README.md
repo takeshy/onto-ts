@@ -12,6 +12,8 @@
 - **JSON-LD・JSON のスキーマと事実**：OWL 規則をオフラインの JSON-LD 1.1（`schemaToJSONLD` / `schemaFromJSONLD`）として保存・復元でき、LLM が出力した `onto-schema/1` の下書き JSON もそのまま使えます。
 - **規則の出典と足りない事実**：判定の根拠から条文などの出典をたどれます。未確定の判定には、何が分かれば決まるかを返します。
 
+判定理由・不足している事実・検証エラーの既定言語は英語です。日本語で表示するには、`validateOntology(note, { lang: "ja" })` と `evaluateOntologyTest(schema, facts, { lang: "ja" })` のように各呼び出しで指定します。
+
 ## クイックスタート
 
 ```ts

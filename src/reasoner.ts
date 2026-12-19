@@ -1,3 +1,4 @@
+import { localized } from "./language.ts";
 import { Conflict, InconsistencyError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
 import { Evidence } from "./evidence.ts";
@@ -13,7 +14,7 @@ import { collectRequiredRules, disjointScopes, isCounted, isUniversal, maximumOf
 import { deriveImplications, describeImplication } from "./cardinality-implications.ts";
 import { MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { PropertyBounds } from "./property-bounds.ts";
-import { closedBounds, fillerEvidence, fillerLabel, fillerMatches, minimumOf } from "./filler.ts";
+import { closedBounds, fillerEvidence, fillerText, fillerMatches, minimumOf } from "./filler.ts";
 import { excludeFiller } from "./axioms.ts";
 import type { Axiom, ReasoningContext } from "./types.ts";
 
@@ -576,7 +577,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
         for (const [rule, proof] of [...(this.restrictions.get(from)?.values() ?? [])]) {
           for (const to of members) {
             if (to === from) continue;
-            const shared = new Evidence("nested_requirement", to, "satisfies", (proof.object as string) ?? rule.kind, [
+            const shared = new Evidence("nested_requirement", to, "satisfies", proof.localizedObject() ?? rule.kind, [
               this.identityEvidence(to, from),
               proof,
             ]);
@@ -908,7 +909,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
         for (const rule of meta.axioms) {
           const facts = meta.deniedConditionFacts(this, id, rule);
           if (!facts) continue;
-          const reason = new Evidence("denied_definition", id, "not_a", fillerLabel(rule), facts);
+          const reason = new Evidence("denied_definition", id, "not_a", fillerText(rule), facts);
           for (const c of excludeFiller(id, rule, reason)) {
             if (c.kind === "exclude" && this.addExclusion(c.targetId, c.concept, c.evidence)) changed = true;
             else if (c.kind === "type" && this.addType(c.targetId, c.concept, c.evidence)) changed = true;
@@ -1185,7 +1186,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
           Conflict.build(
             "identity",
             left,
-            `:${left} と :${right} は別個体と明示されていますが、同一個体です。`,
+            localized(`:${left} と :${right} は別個体と明示されていますが、同一個体です。`, `:${left} and :${right} are asserted to be different but refer to the same individual.`),
             [this.identityEvidence(left, right), new Evidence("different", left, "different_from", right)],
           ),
         );
@@ -1198,7 +1199,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
           Conflict.build(
             "identity",
             left,
-            `:${left} と :${right} は別個体と推論されましたが、同一個体です。`,
+            localized(`:${left} と :${right} は別個体と推論されましたが、同一個体です。`, `:${left} and :${right} are inferred to be different but refer to the same individual.`),
             [this.identityEvidence(left, right), diffEv],
           ),
         );
@@ -1220,7 +1221,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
             Conflict.build(
               "functional",
               id,
-              `:${id} の :${spec.name} は functional ですが、異なる値 ${JSON.stringify(vals)} があります。`,
+              localized(`:${id} の :${spec.name} は functional ですが、異なる値 ${JSON.stringify(vals)} があります。`, `The functional property :${spec.name} has distinct values ${JSON.stringify(vals)} for :${id}.`),
               [
                 new Evidence("functional", id, spec.name, 1),
                 ...vals.map((v) => this.valueEvidence(id, spec.name, v)),
@@ -1261,7 +1262,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
                 Conflict.build(
                   "closure",
                   id,
-                  `:${id} の :${prop} は閉鎖済みで、推論された :${val} を含められません。`,
+                  localized(`:${id} の :${prop} は閉鎖済みで、推論された :${val} を含められません。`, `The closed set of :${prop} values for :${id} excludes the inferred value :${val}.`),
                   facts,
                 ),
               );
@@ -1277,7 +1278,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
             Conflict.build(
               "disjoint",
               id,
-              `:${id} に排他な型 :${a} と :${b} が共存しています。`,
+              localized(`:${id} に排他な型 :${a} と :${b} が共存しています。`, `:${id} belongs to disjoint classes :${a} and :${b}.`),
               [
                 new Evidence("disjoint", a, "disjoint_with", b),
                 this.typeEvidence(id, a),
@@ -1296,7 +1297,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
             Conflict.build(
               "exclusion",
               id,
-              `:${id} が :${type} に属することと矛盾します。${excl.label()}`,
+              localized(`:${id} が :${type} に属することと矛盾します。${excl.label({ lang: "ja" })}`, `Membership of :${id} in :${type} is inconsistent. ${excl.label()}`),
               [this.typeEvidence(id, type), excl],
             ),
           );
@@ -1309,7 +1310,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
               Conflict.build(
                 "requirement",
                 id,
-                `:${id} (:${type}) の ${v.message}`,
+                localized(`:${id} (:${type}) の ${v.messageJa ?? v.evidence.label({ lang: "ja" })}`, `For :${id} (:${type}), ${v.message}`),
                 [this.typeEvidence(id, type), v.evidence],
               ),
             );

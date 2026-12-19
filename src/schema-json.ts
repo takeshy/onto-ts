@@ -1,3 +1,4 @@
+import { english, errorText, localized, Localized, type LanguageOptions } from "./language.ts";
 /**
  * スキーマを JSON（データ）として読み書きする。
  *
@@ -138,13 +139,28 @@ export interface SchemaJSONIssue {
   readonly message: string;
 }
 
+export interface IssueInput {
+  readonly path: string;
+  readonly message: string | Localized<string>;
+}
+
 export class SchemaJSONError extends Error {
+  readonly #ja: readonly SchemaJSONIssue[];
   readonly issues: readonly SchemaJSONIssue[];
 
-  constructor(issues: readonly SchemaJSONIssue[]) {
-    super(issues.map((i) => `${i.path}: ${i.message}`).join("\n"));
+  constructor(issues: readonly IssueInput[]) {
+    const render = (lang: "en" | "ja") => Object.freeze(issues.map(({ path, message }) => ({
+      path, message: message instanceof Localized ? message[lang] : message,
+    })));
+    const en = render("en");
+    super(en.map((i) => `${i.path}: ${i.message}`).join("\n"));
     this.name = "SchemaJSONError";
-    this.issues = Object.freeze([...issues]);
+    this.issues = en;
+    this.#ja = render("ja");
+  }
+
+  issuesFor(options: LanguageOptions = {}): readonly SchemaJSONIssue[] {
+    return english(options.lang) ? this.issues : this.#ja;
   }
 }
 
@@ -156,22 +172,22 @@ const keyPath = (base: string, key: string): string =>
   /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? `${base}.${key}` : `${base}[${JSON.stringify(key)}]`;
 
 class Reader {
-  readonly issues: SchemaJSONIssue[] = [];
+  readonly issues: IssueInput[] = [];
 
-  fail(path: string, message: string): void {
+  fail(path: string, message: IssueInput["message"]): void {
     this.issues.push({ path, message });
   }
 
   /** 既知のキー以外があれば誤りにする（綴りの誤りを黙って無視しない）。 */
   keys(value: Obj, path: string, allowed: readonly string[]): void {
     for (const key of Object.keys(value)) {
-      if (!allowed.includes(key)) this.fail(keyPath(path, key), `未知のキーです（使えるキー: ${allowed.join(", ")}）`);
+      if (!allowed.includes(key)) this.fail(keyPath(path, key), localized(`未知のキーです（使えるキー: ${allowed.join(", ")}）`, `Unknown key. Allowed keys are ${allowed.join(", ")}.`));
     }
   }
 
   string(value: unknown, path: string): string | null {
     if (typeof value === "string" && value.trim() !== "") return value;
-    this.fail(path, "空でない文字列が必要です");
+    this.fail(path, localized("空でない文字列が必要です", "Expected a nonempty string."));
     return null;
   }
 
@@ -183,20 +199,20 @@ class Reader {
   bool(value: unknown, path: string): boolean | undefined {
     if (value === undefined) return undefined;
     if (typeof value === "boolean") return value;
-    this.fail(path, "true か false が必要です");
+    this.fail(path, localized("true か false が必要です", "Expected true or false."));
     return undefined;
   }
 
   count(value: unknown, path: string): number | null {
     if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
-    this.fail(path, "0 以上の整数が必要です");
+    this.fail(path, localized("0 以上の整数が必要です", "Expected a nonnegative integer."));
     return null;
   }
 
   strings(value: unknown, path: string): string[] {
     if (value === undefined) return [];
     if (!Array.isArray(value)) {
-      this.fail(path, "文字列の配列が必要です");
+      this.fail(path, localized("文字列の配列が必要です", "Expected an array of strings."));
       return [];
     }
     return value.flatMap((v, i) => this.string(v, `${path}[${i}]`) ?? []);
@@ -205,7 +221,7 @@ class Reader {
   record(value: unknown, path: string): [string, unknown][] {
     if (value === undefined) return [];
     if (!isObj(value)) {
-      this.fail(path, "オブジェクト（名前 → 定義）が必要です");
+      this.fail(path, localized("オブジェクト（名前 → 定義）が必要です", "Expected an object mapping names to definitions."));
       return [];
     }
     return Object.entries(value);
@@ -218,7 +234,7 @@ class Reader {
 
   axiom(value: unknown, path: string): Axiom | null {
     if (!isObj(value)) {
-      this.fail(path, "概念名（文字列）か、op を持つ制約のオブジェクトが必要です");
+      this.fail(path, localized("概念名（文字列）か、op を持つ制約のオブジェクトが必要です", "Expected a concept name or a restriction object with an op field."));
       return null;
     }
     const op = value.op;
@@ -227,7 +243,7 @@ class Reader {
       value[key] === undefined ? undefined : this.filler(value[key], `${path}.${key}`);
     const fillers = (min: number): Filler[] | null => {
       if (!Array.isArray(value.of) || value.of.length < min) {
-        this.fail(`${path}.of`, `${min} 個以上の概念名か制約の配列が必要です`);
+        this.fail(`${path}.of`, localized(`${min} 個以上の概念名か制約の配列が必要です`, `Expected an array of at least ${min} concept names or restrictions.`));
         return null;
       }
       const list = value.of.map((f, i) => this.filler(f, `${path}.of[${i}]`));
@@ -237,7 +253,7 @@ class Reader {
       try {
         return make();
       } catch (error) {
-        this.fail(path, error instanceof Error ? error.message : String(error));
+        this.fail(path, errorText(error));
         return null;
       }
     };
@@ -247,14 +263,14 @@ class Reader {
         this.keys(value, path, [...common, "property", "isA"]);
         const p = prop();
         const f = optFiller("isA");
-        if (f === undefined) this.fail(`${path}.isA`, "値の型（概念名か制約）が必要です");
+        if (f === undefined) this.fail(`${path}.isA`, localized("値の型（概念名か制約）が必要です", "Specify a concept name or restriction for the value type."));
         return p && f ? build(() => new SomeValuesFrom(p, f)) : null;
       }
       case "all": {
         this.keys(value, path, [...common, "property", "isA", "notA"]);
         const p = prop();
         if ((value.isA === undefined) === (value.notA === undefined)) {
-          this.fail(path, "isA と notA のどちらか一方が必要です");
+          this.fail(path, localized("isA と notA のどちらか一方が必要です", "Provide exactly one of isA or notA."));
           return null;
         }
         if (value.notA !== undefined) {
@@ -275,7 +291,7 @@ class Reader {
         const p = prop();
         const v = value.value;
         if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") {
-          this.fail(`${path}.value`, "文字列・数値・真偽値のいずれかが必要です");
+          this.fail(`${path}.value`, localized("文字列・数値・真偽値のいずれかが必要です", "Expected a string, a number or a boolean."));
           return null;
         }
         const narrower = this.bool(value.includeNarrower, `${path}.includeNarrower`);
@@ -314,7 +330,7 @@ class Reader {
         const p = prop();
         const range = value.range;
         if (!isObj(range)) {
-          this.fail(`${path}.range`, "gt / gte / lt / lte / minLength / maxLength / length を持つオブジェクトが必要です");
+          this.fail(`${path}.range`, localized("gt / gte / lt / lte / minLength / maxLength / length を持つオブジェクトが必要です", "Expected an object with gt, gte, lt, lte, minLength, maxLength or length."));
           return null;
         }
         this.keys(range, `${path}.range`, ["gt", "gte", "lt", "lte", "minLength", "maxLength", "length"]);
@@ -332,7 +348,7 @@ class Reader {
       default:
         this.fail(
           `${path}.op`,
-          "op は some / all / hasValue / union / intersection / not / min / max / exact / dataSome / dataAll / dataMin / dataMax / dataExact のいずれかです",
+          localized("op は some / all / hasValue / union / intersection / not / min / max / exact / dataSome / dataAll / dataMin / dataMax / dataExact のいずれかです", "Choose an op from some, all, hasValue, union, intersection, not, min, max, exact, dataSome, dataAll, dataMin, dataMax or dataExact."),
         );
         return null;
     }
@@ -346,14 +362,14 @@ class Reader {
     const def = this.optString(value.definition, `${path}.definition`);
     if (def) out.push(["definition", def, null]);
     if (value.annotations !== undefined) {
-      if (!Array.isArray(value.annotations)) this.fail(`${path}.annotations`, "配列が必要です");
+      if (!Array.isArray(value.annotations)) this.fail(`${path}.annotations`, localized("配列が必要です", "Expected an array."));
       else
         value.annotations.forEach((a, i) => {
           const p = `${path}.annotations[${i}]`;
-          if (!isObj(a)) return this.fail(p, "{ kind, text, lang } が必要です");
+          if (!isObj(a)) return this.fail(p, localized("{ kind, text, lang } が必要です", "Expected an object with kind, text and lang."));
           this.keys(a, p, ["kind", "text", "lang"]);
           if (a.kind !== "pref_label" && a.kind !== "alt_label" && a.kind !== "definition") {
-            return this.fail(`${p}.kind`, "pref_label / alt_label / definition のいずれかです");
+            return this.fail(`${p}.kind`, localized("pref_label / alt_label / definition のいずれかです", "Expected pref_label, alt_label or definition."));
           }
           const text = this.string(a.text, `${p}.text`);
           const lang = this.optString(a.lang, `${p}.lang`) ?? null;
@@ -422,11 +438,11 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     try {
       json = JSON.parse(input);
     } catch (error) {
-      throw new SchemaJSONError([{ path: "$", message: `JSON として読めません: ${(error as Error).message}` }]);
+      throw new SchemaJSONError([{ path: "$", message: localized(`JSON として読めません: ${(error as Error).message}`, `Cannot parse JSON. ${(error as Error).message}`) }]);
     }
   }
   const r = new Reader();
-  if (!isObj(json)) throw new SchemaJSONError([{ path: "$", message: "オブジェクトが必要です" }]);
+  if (!isObj(json)) throw new SchemaJSONError([{ path: "$", message: localized("オブジェクトが必要です", "Expected an object.") }]);
   r.keys(json, "$", [
     "$schema",
     "format",
@@ -441,9 +457,9 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     "propertyChains",
     "disjointProperties",
   ]);
-  if (json.format !== SCHEMA_JSON_FORMAT) r.fail("$.format", `"${SCHEMA_JSON_FORMAT}" が必要です`);
+  if (json.format !== SCHEMA_JSON_FORMAT) r.fail("$.format", localized(`"${SCHEMA_JSON_FORMAT}" が必要です`, `Expected "${SCHEMA_JSON_FORMAT}".`));
   const prefix = r.string(json.prefix, "$.prefix");
-  if (!isObj(json.concepts)) r.fail("$.concepts", "オブジェクト（概念名 → 定義）が必要です");
+  if (!isObj(json.concepts)) r.fail("$.concepts", localized("オブジェクト（概念名 → 定義）が必要です", "Expected an object mapping concept names to definitions."));
   if (r.issues.length > 0 || prefix === null) throw new SchemaJSONError(r.issues);
 
   // 先に構文を検査して制約を組み立てる。組み立てたものを DSL で登録する。
@@ -453,7 +469,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       try {
         step(s);
       } catch (error) {
-        r.fail(path, error instanceof Error ? error.message : String(error));
+        r.fail(path, errorText(error));
       }
     });
   };
@@ -468,7 +484,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
   for (const [id, raw] of r.record(json.sources, "$.sources")) {
     const path = keyPath("$.sources", id);
     if (!isObj(raw)) {
-      r.fail(path, "{ title, resource, revision, note } が必要です");
+      r.fail(path, localized("{ title, resource, revision, note } が必要です", "Expected a source object with title, resource, revision or note."));
       continue;
     }
     r.keys(raw, path, ["title", "resource", "revision", "note"]);
@@ -483,7 +499,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
   for (const [name, raw] of r.record(json.vocabularies, "$.vocabularies")) {
     const path = keyPath("$.vocabularies", name);
     if (!isObj(raw)) {
-      r.fail(path, "{ title, terms } が必要です");
+      r.fail(path, localized("{ title, terms } が必要です", "Expected a vocabulary object with title and terms."));
       continue;
     }
     r.keys(raw, path, ["title", "terms"]);
@@ -491,20 +507,20 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     const terms = r.record(raw.terms, `${path}.terms`).map(([termName, t]) => {
       const tpath = keyPath(`${path}.terms`, termName);
       if (!isObj(t)) {
-        r.fail(tpath, "語の定義（オブジェクト）が必要です");
+        r.fail(tpath, localized("語の定義（オブジェクト）が必要です", "Expected an object defining a term."));
         return null;
       }
       r.keys(t, tpath, TERM_KEYS);
       const matches = (key: "exactMatch" | "closeMatch"): [string, string][] => {
         if (t[key] === undefined) return [];
         if (!Array.isArray(t[key])) {
-          r.fail(`${tpath}.${key}`, "{ vocabulary, term } の配列が必要です");
+          r.fail(`${tpath}.${key}`, localized("{ vocabulary, term } の配列が必要です", "Expected an array of objects with vocabulary and term."));
           return [];
         }
         return (t[key] as unknown[]).flatMap((m, i) => {
           const mp = `${tpath}.${key}[${i}]`;
           if (!isObj(m)) {
-            r.fail(mp, "{ vocabulary, term } が必要です");
+            r.fail(mp, localized("{ vocabulary, term } が必要です", "Expected an object with vocabulary and term."));
             return [];
           }
           const v = r.string(m.vocabulary, `${mp}.vocabulary`);
@@ -554,13 +570,13 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
   for (const [name, raw] of r.record(json.properties, "$.properties")) {
     const path = keyPath("$.properties", name);
     if (!isObj(raw)) {
-      r.fail(path, "プロパティの定義（オブジェクト）が必要です");
+      r.fail(path, localized("プロパティの定義（オブジェクト）が必要です", "Expected an object defining a property."));
       continue;
     }
     r.keys(raw, path, PROPERTY_KEYS);
     const type = raw.type;
     if (type !== undefined && !["object", "integer", "string", "boolean", "date"].includes(type as string)) {
-      r.fail(`${path}.type`, "object / integer / string / boolean / date のいずれかです");
+      r.fail(`${path}.type`, localized("object / integer / string / boolean / date のいずれかです", "Expected object, integer, string, boolean or date."));
     }
     const flag = (key: string): boolean | undefined => r.bool(raw[key], `${path}.${key}`);
     const list = (key: string): string[] | undefined =>
@@ -593,7 +609,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
   for (const [name, raw] of r.record(json.concepts, "$.concepts")) {
     const path = keyPath("$.concepts", name);
     if (!isObj(raw)) {
-      r.fail(path, "概念の定義（オブジェクト）が必要です");
+      r.fail(path, localized("概念の定義（オブジェクト）が必要です", "Expected an object defining a concept."));
       continue;
     }
     r.keys(raw, path, CONCEPT_KEYS);
@@ -601,7 +617,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     const annotations = r.annotations(raw, path);
     const parents: [string, string[], string][] = [];
     const restrictions: [Axiom, string[], string][] = [];
-    if (raw.subClassOf !== undefined && !Array.isArray(raw.subClassOf)) r.fail(`${path}.subClassOf`, "配列が必要です");
+    if (raw.subClassOf !== undefined && !Array.isArray(raw.subClassOf)) r.fail(`${path}.subClassOf`, localized("配列が必要です", "Expected an array."));
     for (const [i, item] of (Array.isArray(raw.subClassOf) ? raw.subClassOf : []).entries()) {
       const ipath = `${path}.subClassOf[${i}]`;
       if (typeof item === "string") {
@@ -617,7 +633,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       }
     }
     const definitions: [Axiom, string[], string][] = [];
-    if (raw.equivalentTo !== undefined && !Array.isArray(raw.equivalentTo)) r.fail(`${path}.equivalentTo`, "配列が必要です");
+    if (raw.equivalentTo !== undefined && !Array.isArray(raw.equivalentTo)) r.fail(`${path}.equivalentTo`, localized("配列が必要です", "Expected an array."));
     for (const [i, item] of (Array.isArray(raw.equivalentTo) ? raw.equivalentTo : []).entries()) {
       const ipath = `${path}.equivalentTo[${i}]`;
       // 概念名だけの定義は、その概念と同じ集合を表す（交わりの一要素として扱う）。
@@ -625,7 +641,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       if (axiom) definitions.push([axiom, isObj(item) ? r.sourceIds(item.sources, `${ipath}.sources`) : [], ipath]);
     }
     const disjoints: [string, string[], string][] = [];
-    if (raw.disjointWith !== undefined && !Array.isArray(raw.disjointWith)) r.fail(`${path}.disjointWith`, "配列が必要です");
+    if (raw.disjointWith !== undefined && !Array.isArray(raw.disjointWith)) r.fail(`${path}.disjointWith`, localized("配列が必要です", "Expected an array."));
     for (const [i, item] of (Array.isArray(raw.disjointWith) ? raw.disjointWith : []).entries()) {
       const ipath = `${path}.disjointWith[${i}]`;
       if (isObj(item)) {
@@ -638,13 +654,13 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       }
     }
     const keys: string[][] = [];
-    if (raw.keys !== undefined && !Array.isArray(raw.keys)) r.fail(`${path}.keys`, "プロパティ名の配列の配列が必要です");
+    if (raw.keys !== undefined && !Array.isArray(raw.keys)) r.fail(`${path}.keys`, localized("プロパティ名の配列の配列が必要です", "Expected an array of arrays of property names."));
     for (const [i, key] of (Array.isArray(raw.keys) ? raw.keys : []).entries()) {
       keys.push(r.strings(key, `${path}.keys[${i}]`));
     }
     const props = r.strings(raw.properties, `${path}.properties`);
     props.forEach((p, i) => {
-      if (!propertyOptions.has(p)) r.fail(`${path}.properties[${i}]`, `プロパティ ${p} が $.properties にありません`);
+      if (!propertyOptions.has(p)) r.fail(`${path}.properties[${i}]`, localized(`プロパティ ${p} が $.properties にありません`, `Property ${p} is missing from $.properties.`));
       ownedProperties.add(p);
     });
     const cites = r.sourceIds(raw.sources, `${path}.sources`);
@@ -663,7 +679,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
           try {
             fn();
           } catch (error) {
-            r.fail(p, error instanceof Error ? error.message : String(error));
+            r.fail(p, errorText(error));
           }
         };
         for (const [parent, sources, p] of parents) step(p, () => c.subClassOf(parent, { sources }));
@@ -684,12 +700,12 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
   }
 
   if (json.propertyChains !== undefined && !Array.isArray(json.propertyChains)) {
-    r.fail("$.propertyChains", "{ path, implies } の配列が必要です");
+    r.fail("$.propertyChains", localized("{ path, implies } の配列が必要です", "Expected an array of objects with path and implies."));
   }
   for (const [i, chain] of (Array.isArray(json.propertyChains) ? json.propertyChains : []).entries()) {
     const path = `$.propertyChains[${i}]`;
     if (!isObj(chain)) {
-      r.fail(path, "{ path, implies } が必要です");
+      r.fail(path, localized("{ path, implies } が必要です", "Expected an object with path and implies."));
       continue;
     }
     r.keys(chain, path, ["path", "implies"]);
@@ -698,7 +714,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     if (implies) guarded(path, (s) => s.propertyChain(list, { implies }));
   }
   if (json.disjointProperties !== undefined && !Array.isArray(json.disjointProperties)) {
-    r.fail("$.disjointProperties", "プロパティ名の配列の配列が必要です");
+    r.fail("$.disjointProperties", localized("プロパティ名の配列の配列が必要です", "Expected an array of arrays of property names."));
   }
   for (const [i, group] of (Array.isArray(json.disjointProperties) ? json.disjointProperties : []).entries()) {
     const names = r.strings(group, `$.disjointProperties[${i}]`);
@@ -713,7 +729,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     });
   } catch (error) {
     // 概念をまたぐ検査（未定義の親、循環、型の不一致など）の誤り。場所は特定できない。
-    r.fail("$", error instanceof Error ? error.message : String(error));
+    r.fail("$", errorText(error));
   }
   if (r.issues.length > 0) throw new SchemaJSONError(r.issues);
   return schema!;

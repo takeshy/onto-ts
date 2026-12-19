@@ -1,3 +1,5 @@
+import { InputError } from "./language.ts";
+import { english } from "./language.ts";
 import { AnnotationStore, type Annotation } from "./annotation.ts";
 import { ParentAxiom } from "./axioms.ts";
 import { Evidence } from "./evidence.ts";
@@ -100,7 +102,7 @@ export class ConceptMeta<
 
   addKey(props: readonly string[]): void {
     if (props.length === 0) {
-      throw new TypeError("hasKey にプロパティを指定してください");
+      throw new InputError("hasKey にプロパティを指定してください", "Provide a property for hasKey.");
     }
     this.rawKeys.push(props.map((p) => assertName(p)));
   }
@@ -108,10 +110,10 @@ export class ConceptMeta<
   registerMethods(methods: MethodMap): void {
     for (const [key, fn] of Object.entries(methods)) {
       if (RESERVED_METHODS.has(key)) {
-        throw new TypeError(`概念 :${this.name} の ${key} は個体の予約名です`);
+        throw new InputError(`概念 :${this.name} の ${key} は個体の予約名です`, `${key} in :${this.name} is a reserved individual name.`);
       }
       if (typeof fn !== "function") {
-        throw new TypeError(`概念 :${this.name} の ${key} は関数で指定してください`);
+        throw new InputError(`概念 :${this.name} の ${key} は関数で指定してください`, `${key} in :${this.name} must be a function.`);
       }
       this.methods[key] = fn;
     }
@@ -191,10 +193,10 @@ export class ConceptMeta<
     return null;
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
-    const reasons = this._conditions.flatMap((c) => c.explainFailure(ctx, id));
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
+    const reasons = this._conditions.flatMap((c) => c.explainFailure(ctx, id, lang));
     if (this.axioms.length === 0) {
-      reasons.push(`:${this.name} には equivalentTo による定義がありません。`);
+      reasons.push(english(lang) ? `:${this.name} has no equivalentTo definition.` : `:${this.name} には equivalentTo による定義がありません。`);
     }
     return reasons;
   }

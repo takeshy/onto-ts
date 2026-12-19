@@ -1,3 +1,4 @@
+import { english, localized } from "./language.ts";
 import { Evidence } from "./evidence.ts";
 import { assertName } from "./name.ts";
 import {
@@ -54,11 +55,15 @@ export function fillerTurtle(f: Filler, schema?: SchemaLike): string {
 }
 
 /** 説明文で使う表記。概念名は :Name、式は「:prop に … の値が存在」などの文。 */
-export function fillerLabel(f: Filler | null): string {
-  if (f === null) return "任意の個体";
+export function fillerLabel(f: Filler | null, lang: string | null = null): string {
+  if (f === null) return english(lang) ? "any individual" : "任意の個体";
   if (typeof f === "string") return `:${f}`;
-  const described = (f as { describe?(): string }).describe?.();
+  const described = (f as { describe?(lang: string | null): string }).describe?.(lang);
   return described ?? JSON.stringify(fillerKey(f));
+}
+
+export function fillerText(f: Filler | null) {
+  return localized(fillerLabel(f, "ja"), fillerLabel(f, "en"));
 }
 
 /**
@@ -269,7 +274,7 @@ export function emptyFillerProof(schema: SchemaLike, f: Filler | null): Evidence
   if (f === null) return null;
   if (typeof f === "string") return schema.emptyConceptProof(f);
   const s = shape(f)!;
-  const label = (): string => fillerLabel(f);
+  const label = () => fillerText(f);
   switch (s.kind) {
     case "parent":
       return schema.emptyConceptProof(s.name!);
@@ -395,7 +400,7 @@ export function restrictTo(id: string, rule: Axiom, reason: Evidence): Consequen
     kind: "restrict",
     targetId: id,
     rule,
-    evidence: new Evidence("nested_requirement", id, "satisfies", fillerLabel(rule), [reason]),
+    evidence: new Evidence("nested_requirement", id, "satisfies", fillerText(rule), [reason]),
   };
 }
 

@@ -5,7 +5,7 @@ import {
   disjointScopes,
   fillerEvidence,
   fillerExclusion,
-  fillerLabel,
+  fillerText,
   fillerMatches,
   type Filler,
   isCounted,
@@ -89,7 +89,7 @@ export function requirementCover(ctx: ReasoningContext, id: string, axiom: Axiom
 }
 
 function covered(id: string, axiom: Axiom, premises: readonly Evidence[]): Evidence {
-  return new Evidence("required_rule", id, "satisfies", fillerLabel(axiom), premises);
+  return new Evidence("required_rule", id, "satisfies", fillerText(axiom), premises);
 }
 
 /** 必要条件のいずれかが axiom と両立しなければ、その反例を返す。 */
@@ -98,13 +98,13 @@ export function requirementConflict(ctx: ReasoningContext, id: string, axiom: Ax
   for (const [rule, proof] of ctx.requiredRules(id)) {
     if (rule === axiom) continue;
     if (disjointScopes(schema, rule, axiom)) {
-      return new Evidence("requirement_conflict", id, "conflicts", fillerLabel(axiom), [proof]);
+      return new Evidence("requirement_conflict", id, "conflicts", fillerText(axiom), [proof]);
     }
   }
   if (isCounted(axiom) && minimumOf(axiom) > 0) {
     const bound = unionUpperBound(ctx, id, propOf(axiom), scopeOf(axiom));
     if (bound && bound[0] < minimumOf(axiom)) {
-      return new Evidence("requirement_conflict", id, "conflicts", fillerLabel(axiom), bound[1]);
+      return new Evidence("requirement_conflict", id, "conflicts", fillerText(axiom), bound[1]);
     }
   }
   return null;
@@ -303,7 +303,7 @@ export function capacityConflict(ctx: ReasoningContext, id: string, universal: A
       limits.push(best[1]);
     }
     if (total < needed) {
-      return new Evidence("requirement_conflict", id, "conflicts", fillerLabel(universal), [proof, ...limits]);
+      return new Evidence("requirement_conflict", id, "conflicts", fillerText(universal), [proof, ...limits]);
     }
   }
   return null;

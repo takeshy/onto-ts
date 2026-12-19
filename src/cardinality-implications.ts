@@ -1,3 +1,4 @@
+import { localized } from "./language.ts";
 import { AllValuesFrom, ComplementOf, UnionOf } from "./axioms.ts";
 import { MaxCardinality, MinCardinality } from "./cardinality.ts";
 import {
@@ -34,25 +35,26 @@ export interface Implication {
   readonly reasons: readonly Axiom[];
 }
 
-export function describeImplication(kind: ImplicationKind, rule: Axiom): string {
-  const label = fillerLabel(rule);
+export function describeImplication(kind: ImplicationKind, rule: Axiom) {
+  const label = fillerLabel(rule, "ja");
+  const en = fillerLabel(rule, "en");
   switch (kind) {
     case "range_minimum":
-      return `値域（range）と必要数から、${label}が成立します。`;
+      return localized(`値域（range）と必要数から、${label}が成立します。`, `the range and the required count imply ${en}.`);
     case "property_minimum":
-      return `排他的な下位プロパティの必要数を合計すると、${label}が成立します。`;
+      return localized(`排他的な下位プロパティの必要数を合計すると、${label}が成立します。`, `the total required count of disjoint subproperties implies ${en}.`);
     case "property_maximum":
-      return `上位の上限から排他的なプロパティの必要数を引くと、${label}が成立します。`;
+      return localized(`上位の上限から排他的なプロパティの必要数を引くと、${label}が成立します。`, `subtracting the required count of disjoint properties from the parent limit gives ${en}.`);
     case "filled_total":
-      return `型の必要数が全体の上限に達するため、${label}が成立します。`;
+      return localized(`型の必要数が全体の上限に達するため、${label}が成立します。`, `the required count for the type fills the overall limit, implying ${en}.`);
     case "remaining_maximum":
-      return `全体の上限から型の必要数を引くと、${label}が成立します。`;
+      return localized(`全体の上限から型の必要数を引くと、${label}が成立します。`, `subtracting the required count for the type from the overall limit gives ${en}.`);
     case "remaining_minimum":
-      return `和集合の必要数から他の候補の上限を引くと、${label}が成立します。`;
+      return localized(`和集合の必要数から他の候補の上限を引くと、${label}が成立します。`, `subtracting the other alternatives’ limits from the required union count gives ${en}.`);
     case "filled_union":
-      return `排他的な型の必要数の合計が上限に達するため、${label}が成立します。`;
+      return localized(`排他的な型の必要数の合計が上限に達するため、${label}が成立します。`, `the required counts of disjoint types fill the limit, implying ${en}.`);
     case "combined_minimum":
-      return `排他的な型の個数を合計すると、${label}が成立します。`;
+      return localized(`排他的な型の個数を合計すると、${label}が成立します。`, `adding the counts of disjoint types gives ${en}.`);
   }
 }
 

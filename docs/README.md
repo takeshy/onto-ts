@@ -12,6 +12,8 @@ Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from onto
 - **OWL as JSON-LD & JSON drafts**: Store OWL rules as offline JSON-LD 1.1 (`schemaToJSONLD` / `schemaFromJSONLD`) or load concise `onto-schema/1` drafts from LLMs (`schemaFromJSON` / `SCHEMA_JSON_SCHEMA`) without executing code.
 - **Rule citations & missing facts**: Trace which source rules supported a decision (`citations`), and inspect structured missing facts (`missingFacts`) whenever a classification is `unknown`.
 
+Explanations, missing facts and validation messages default to English. For Japanese, pass `{ lang: "ja" }` to each call, for example `validateOntology(note, { lang: "ja" })` and `evaluateOntologyTest(schema, facts, { lang: "ja" })`.
+
 ## Quick Start
 
 ```ts

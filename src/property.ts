@@ -1,13 +1,14 @@
+import { InputError } from "./language.ts";
 import { assertName } from "./name.ts";
 import { assertAnnotationText as assertLabelText } from "./annotation.ts";
 
 /** 出典 id の並びを検査し、重複を除いて返す。 */
 export function normalizeSourceIds(value: readonly string[] | null | undefined): readonly string[] {
   if (value == null) return Object.freeze([]);
-  if (!Array.isArray(value)) throw new TypeError("sources は出典 id の配列で指定してください");
+  if (!Array.isArray(value)) throw new InputError("sources は出典 id の配列で指定してください", "Provide an array of source IDs for sources.");
   const out: string[] = [];
   for (const id of value) {
-    if (typeof id !== "string" || id.trim() === "") throw new TypeError("出典 id は空でない文字列で指定してください");
+    if (typeof id !== "string" || id.trim() === "") throw new InputError("出典 id は空でない文字列で指定してください", "Source IDs must be nonempty strings.");
     if (!out.includes(id)) out.push(id);
   }
   return Object.freeze(out);
@@ -95,24 +96,24 @@ export class Property {
   ) {
     const validName = assertName(name);
     if (RESERVED_PROP_NAMES.has(validName)) {
-      throw new TypeError(`プロパティ :${validName} は個体の既存メソッドと重複します`);
+      throw new InputError(`プロパティ :${validName} は個体の既存メソッドと重複します`, `Property :${validName} conflicts with an existing individual method.`);
     }
 
     const rawType = options.type ?? "object";
     if (!VALID_INPUT_TYPES.has(rawType)) {
-      throw new TypeError(`未対応の型: ${String(rawType)}`);
+      throw new InputError(`未対応の型: ${String(rawType)}`, `Unsupported type ${String(rawType)}.`);
     }
 
     const multiple = options.multiple ?? null;
     if (multiple !== null && typeof multiple !== "boolean") {
-      throw new TypeError("multiple は真偽値で指定してください");
+      throw new InputError("multiple は真偽値で指定してください", "multiple must be a boolean.");
     }
 
     let type: PropertyType = rawType;
     let vocabulary: string | null = null;
     if (options.vocabulary != null) {
       if (rawType !== "object") {
-        throw new TypeError("語彙とリテラル型は併用できません");
+        throw new InputError("語彙とリテラル型は併用できません", "A vocabulary cannot be combined with a literal type.");
       }
       type = "term";
       vocabulary = assertName(options.vocabulary);
@@ -134,7 +135,7 @@ export class Property {
       if (v == null) return Object.freeze([]);
       const arr = typeof v === "string" ? [v] : [...v];
       if (arr.length === 0) {
-        throw new TypeError("プロパティは空でない配列で指定してください");
+        throw new InputError("プロパティは空でない配列で指定してください", "Provide a nonempty array of properties.");
       }
       return Object.freeze([...new Set(arr.map((item) => assertName(item)))].sort());
     };
@@ -145,7 +146,7 @@ export class Property {
     const isObject = type === "object";
     const isLiteral = !isObject && vocabulary === null;
     if (range !== null && !isObject) {
-      throw new TypeError("range にはオブジェクトプロパティが必要です");
+      throw new InputError("range にはオブジェクトプロパティが必要です", "range requires an object property.");
     }
     if (
       !isObject &&
@@ -159,7 +160,7 @@ export class Property {
         asymmetric ||
         superProperties.length > 0)
     ) {
-      throw new TypeError(`:${validName} の関係推論にはオブジェクトプロパティが必要です`);
+      throw new InputError(`:${validName} の関係推論にはオブジェクトプロパティが必要です`, `Relation inference for :${validName} requires an object property.`);
     }
 
     this.name = validName;
@@ -220,7 +221,7 @@ export class Property {
     if (raw === null || raw === undefined) return null;
     if (Array.isArray(raw)) {
       if (this.multiple === false) {
-        throw new TypeError(`:${this.name} は単一値です`);
+        throw new InputError(`:${this.name} は単一値です`, `Property :${this.name} allows only one value.`);
       }
       return Object.freeze(raw.map((item) => this.normalizeOne(item)));
     }
@@ -232,7 +233,7 @@ export class Property {
     switch (this.type) {
       case "term": {
         if (!this.vocabLookup || !this.vocabulary) {
-          throw new TypeError(`:${this.name} の語彙が解決できません`);
+          throw new InputError(`:${this.name} の語彙が解決できません`, `Cannot resolve the vocabulary for :${this.name}.`);
         }
         const vocab = this.vocabLookup.vocabulary(this.vocabulary);
         if (raw instanceof Term && raw.vocabulary === vocab && vocab.get(raw.name) === raw) {
@@ -262,9 +263,9 @@ export class Property {
         break;
       case "date":
         if (dateToDay(raw) !== null) return raw as string;
-        throw new TypeError(`:${this.name} の値には YYYY-MM-DD 形式の日付が必要です`);
+        throw new InputError(`:${this.name} の値には YYYY-MM-DD 形式の日付が必要です`, `Property :${this.name} requires a date in YYYY-MM-DD format.`);
     }
-    throw new TypeError(`:${this.name} の値には :${this.type} が必要です`);
+    throw new InputError(`:${this.name} の値には :${this.type} が必要です`, `Property :${this.name} requires a value of type ${this.type}.`);
   }
 
   toTurtle(): string {

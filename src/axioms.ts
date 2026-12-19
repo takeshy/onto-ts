@@ -1,9 +1,11 @@
+import { english, InputError, localized, type Localized } from "./language.ts";
 import { Evidence } from "./evidence.ts";
 import {
   fillerEvidence,
   fillerExclusion,
   fillerKey,
   fillerLabel,
+  fillerText,
   fillerMatches,
   fillerTurtle,
   normalizeFiller,
@@ -64,8 +66,8 @@ export class ParentAxiom implements Axiom {
     return ctx.exclusionEvidence(id, this.name);
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
-    return this.satisfied(ctx, id) ? [] : [`親概念 :${this.name} への所属が未確定です。`];
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
+    return this.satisfied(ctx, id) ? [] : [english(lang) ? `Membership in the parent class :${this.name} is unknown.` : `親概念 :${this.name} への所属が未確定です。`];
   }
 }
 
@@ -96,12 +98,12 @@ export class AllValuesFrom implements Axiom {
     return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom ${fillerTurtle(this.target, schema)} ]`;
   }
 
-  describe(): string {
-    return `（:${this.prop} の全値が ${fillerLabel(this.target)}）`;
+  describe(lang: string | null = null): string {
+    return english(lang) ? `(all :${this.prop} values belong to ${fillerLabel(this.target, lang)})` : `（:${this.prop} の全値が ${fillerLabel(this.target, lang)}）`;
   }
 
-  private get targetLabel(): string {
-    return typeof this.target === "string" ? this.target : this.describe();
+  private get targetLabel() {
+    return typeof this.target === "string" ? this.target : localized(this.describe("ja"), this.describe("en"));
   }
 
   private rangeGuarantee(ctx: ReasoningContext): string | null {
@@ -213,22 +215,22 @@ export class AllValuesFrom implements Axiom {
     return out;
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     const reasons: string[] = [];
     const owner = ctx.closureOwner(id, this.prop);
     if (!owner) {
-      reasons.push(`:${this.prop} が未閉鎖です。`);
+      reasons.push(english(lang) ? `The values of :${this.prop} are not closed.` : `:${this.prop} が未閉鎖です。`);
     }
     for (const v of ctx.propertyValues(owner ?? id, this.prop)) {
       if (typeof v !== "string" || !ctx.hasRecord(v)) {
-        reasons.push(`:${this.prop} の値 :${String(v)} は未登録です。`);
+        reasons.push(english(lang) ? `The :${this.prop} value :${String(v)} is not registered.` : `:${this.prop} の値 :${String(v)} は未登録です。`);
         continue;
       }
       if (fillerMatches(ctx, v, this.target)) continue;
       if (fillerExclusion(ctx, v, this.target)) {
-        reasons.push(`反例: :${v} は ${fillerLabel(this.target)} に属しません。`);
+        reasons.push(english(lang) ? `:${v} does not belong to ${fillerLabel(this.target, lang)}.` : `反例: :${v} は ${fillerLabel(this.target, lang)} に属しません。`);
       } else {
-        reasons.push(`:${v} の ${fillerLabel(this.target)} への所属が未確定です。`);
+        reasons.push(english(lang) ? `It is unknown whether :${v} belongs to ${fillerLabel(this.target, lang)}.` : `:${v} の ${fillerLabel(this.target, lang)} への所属が未確定です。`);
       }
     }
     return reasons;
@@ -342,7 +344,8 @@ export class AllValuesFromNot implements Axiom {
           ctx.typeEvidence(v, this.target),
         ]);
         out.push({
-          message: `:${this.prop} の値 :${v} が禁止された :${this.target} に属します。`,
+          message: `The :${this.prop} value :${v} belongs to the prohibited class :${this.target}.`,
+          messageJa: `:${this.prop} の値 :${v} が禁止された :${this.target} に属します。`,
           evidence: proof,
         });
       }
@@ -350,22 +353,22 @@ export class AllValuesFromNot implements Axiom {
     return out;
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     const reasons: string[] = [];
     const owner = ctx.closureOwner(id, this.prop);
     if (!owner) {
-      reasons.push(`:${this.prop} が未閉鎖です。`);
+      reasons.push(english(lang) ? `The values of :${this.prop} are not closed.` : `:${this.prop} が未閉鎖です。`);
     }
     for (const v of ctx.propertyValues(owner ?? id, this.prop)) {
       if (typeof v !== "string" || !ctx.hasRecord(v)) {
-        reasons.push(`:${this.prop} の値 :${String(v)} は未登録です。`);
+        reasons.push(english(lang) ? `The :${this.prop} value :${String(v)} is not registered.` : `:${this.prop} の値 :${String(v)} は未登録です。`);
         continue;
       }
       if (ctx.disjointFrom(v, this.target)) continue;
       if (ctx.instanceOf(v, this.target)) {
-        reasons.push(`反例: :${v} は :${this.target} に属します。`);
+        reasons.push(english(lang) ? `:${v} belongs to :${this.target}.` : `反例: :${v} は :${this.target} に属します。`);
       } else {
-        reasons.push(`:${v} と :${this.target} の排他性が未確定です。`);
+        reasons.push(english(lang) ? `It is unknown whether :${v} is excluded from :${this.target}.` : `:${v} と :${this.target} の排他性が未確定です。`);
       }
     }
     return reasons;
@@ -399,12 +402,12 @@ export class SomeValuesFrom implements Axiom {
     return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:someValuesFrom ${fillerTurtle(this.target, schema)} ]`;
   }
 
-  describe(): string {
-    return `（:${this.prop} に ${fillerLabel(this.target)} の値が存在）`;
+  describe(lang: string | null = null): string {
+    return english(lang) ? `(some :${this.prop} value belongs to ${fillerLabel(this.target, lang)})` : `（:${this.prop} に ${fillerLabel(this.target, lang)} の値が存在）`;
   }
 
-  private get targetLabel(): string {
-    return typeof this.target === "string" ? this.target : this.describe();
+  private get targetLabel() {
+    return typeof this.target === "string" ? this.target : localized(this.describe("ja"), this.describe("en"));
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
@@ -478,7 +481,7 @@ export class SomeValuesFrom implements Axiom {
           evidence: new Evidence("common_value", v, "type", target.target, facts),
         });
       } else {
-        out.push(restrictTo(v, target.target, new Evidence("common_value", v, "type", fillerLabel(target.target), facts)));
+        out.push(restrictTo(v, target.target, new Evidence("common_value", v, "type", fillerText(target.target), facts)));
       }
     }
     return out;
@@ -544,11 +547,11 @@ export class SomeValuesFrom implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     const ref = this.refutation(ctx, id);
-    if (ref) return [ref.label()];
-    return [`:${this.prop} に ${fillerLabel(this.target)} に属する既知の値がありません。`];
+    if (ref) return [ref.label({ lang })];
+    return [english(lang) ? `No known :${this.prop} value belongs to ${fillerLabel(this.target, lang)}.` : `:${this.prop} に ${fillerLabel(this.target, lang)} に属する既知の値がありません。`];
   }
 }
 
@@ -571,7 +574,7 @@ export class HasValue implements Axiom {
     const spec = schema.property(this.prop);
     spec.normalizeOne(this.value);
     if (this.includeNarrower && !spec.vocabulary) {
-      throw new TypeError("includeNarrower は語彙プロパティにのみ指定できます");
+      throw new InputError("includeNarrower は語彙プロパティにのみ指定できます", "includeNarrower requires a vocabulary property.");
     }
   }
 
@@ -657,7 +660,7 @@ export class HasValue implements Axiom {
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
     if (ctx.isNegatedValue(id, this.prop, this.value)) {
-      return new Evidence("reason", id, this.prop, `:${id} の :${this.prop} に ${JSON.stringify(this.value)} は含まれません。`);
+      return new Evidence("reason", id, this.prop, localized(`:${id} の :${this.prop} に ${JSON.stringify(this.value)} は含まれません。`, `The :${this.prop} values of :${id} exclude ${JSON.stringify(this.value)}.`));
     }
     const spec = ctx.schema.property(this.prop);
     if (spec.isLiteral() && spec.functional) {
@@ -688,7 +691,7 @@ export class HasValue implements Axiom {
           premises.push(ctx.valueEvidence(owner, this.prop, v), diff);
         }
         if (allDiff) {
-          return new Evidence("reason", id, this.prop, `反例: 閉鎖された :${this.prop} に :${this.value} が含まれません。`, premises);
+          return new Evidence("reason", id, this.prop, localized(`反例: 閉鎖された :${this.prop} に :${this.value} が含まれません。`, `The closed set of :${this.prop} values excludes :${this.value}.`), premises);
         }
       }
     }
@@ -700,11 +703,11 @@ export class HasValue implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     const ref = this.refutation(ctx, id);
-    if (ref) return [ref.label()];
-    return [`:${this.prop} に ${JSON.stringify(this.value)} が設定されていません。`];
+    if (ref) return [ref.label({ lang })];
+    return [english(lang) ? `There is no recorded value of ${JSON.stringify(this.value)} for :${this.prop}.` : `:${this.prop} に ${JSON.stringify(this.value)} が設定されていません。`];
   }
 }
 
@@ -717,7 +720,7 @@ export class UnionOf implements Axiom {
 
   constructor(members: readonly FillerInput[]) {
     if (members.length < 2) {
-      throw new TypeError("unionOf には 2 個以上の概念を指定してください");
+      throw new InputError("unionOf には 2 個以上の概念を指定してください", "Provide at least two concepts for unionOf.");
     }
     const seen = new Set<string>();
     const list: Filler[] = [];
@@ -747,12 +750,13 @@ export class UnionOf implements Axiom {
     return `[ a owl:Class ; owl:unionOf ( ${this.members.map((m) => fillerTurtle(m, schema)).join(" ")} ) ]`;
   }
 
-  describe(): string {
-    return this.members.map((m) => fillerLabel(m)).join(" または ");
+  describe(lang: string | null = null): string {
+    return this.members.map((m) => fillerLabel(m, lang)).join(english(lang) ? " or " : " または ");
   }
 
-  private get labels(): readonly string[] {
-    return this.members.map((m) => (typeof m === "string" ? m : fillerLabel(m)));
+  private get labels() {
+    const names = (lang: string) => this.members.map((m) => typeof m === "string" ? m : fillerLabel(m, lang));
+    return localized(names("ja"), names("en"));
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
@@ -767,7 +771,7 @@ export class UnionOf implements Axiom {
     }
     const only = remaining.length === 1 ? remaining[0]! : null;
     if (only !== null && !fillerMatches(ctx, id, only)) {
-      const label = typeof only === "string" ? only : fillerLabel(only);
+      const label = typeof only === "string" ? only : fillerText(only);
       const reason = new Evidence("union_member", id, "type", label, [membership, ...exclusions]);
       if (typeof only === "string") {
         out.push({ kind: "type", targetId: id, concept: only, evidence: reason });
@@ -864,9 +868,9 @@ export class UnionOf implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
-    return [`和集合 (${this.members.map((m) => fillerLabel(m)).join(" | ")}) のいずれにも所属が確定していません。`];
+    return [english(lang) ? `Membership in the union (${this.members.map((m) => fillerLabel(m, lang)).join(" | ")}) is unknown.` : `和集合 (${this.members.map((m) => fillerLabel(m, lang)).join(" | ")}) のいずれにも所属が確定していません。`];
   }
 }
 
@@ -876,7 +880,7 @@ export class IntersectionOf implements Axiom {
 
   constructor(parts: readonly (ConceptRef | Axiom)[]) {
     if (parts.length < 2) {
-      throw new TypeError("intersectionOf には 2 個以上の条件を指定してください");
+      throw new InputError("intersectionOf には 2 個以上の条件を指定してください", "Provide at least two conditions for intersectionOf.");
     }
     this.parts = Object.freeze(
       parts.map((p) =>
@@ -955,8 +959,8 @@ export class IntersectionOf implements Axiom {
     return out;
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
-    return this.parts.flatMap((p) => p.explainFailure(ctx, id));
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
+    return this.parts.flatMap((p) => p.explainFailure(ctx, id, lang));
   }
 }
 
@@ -982,12 +986,12 @@ export class ComplementOf implements Axiom {
     return `[ a owl:Class ; owl:complementOf ${fillerTurtle(this.target, schema)} ]`;
   }
 
-  describe(): string {
-    return `${fillerLabel(this.target)} の補集合`;
+  describe(lang: string | null = null): string {
+    return english(lang) ? `the complement of ${fillerLabel(this.target, lang)}` : `${fillerLabel(this.target, lang)} の補集合`;
   }
 
-  private get targetLabel(): string {
-    return typeof this.target === "string" ? this.target : fillerLabel(this.target);
+  private get targetLabel() {
+    return typeof this.target === "string" ? this.target : fillerText(this.target);
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {
@@ -1026,12 +1030,12 @@ export class ComplementOf implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     if (fillerMatches(ctx, id, this.target)) {
-      return [`反例: :${id} は ${fillerLabel(this.target)} に属します。`];
+      return [english(lang) ? `:${id} belongs to ${fillerLabel(this.target, lang)}.` : `反例: :${id} は ${fillerLabel(this.target, lang)} に属します。`];
     }
-    return [`:${id} と ${fillerLabel(this.target)} の排他性が未確定です。`];
+    return [english(lang) ? `It is unknown whether :${id} is excluded from ${fillerLabel(this.target, lang)}.` : `:${id} と ${fillerLabel(this.target, lang)} の排他性が未確定です。`];
   }
 }
 
@@ -1091,6 +1095,7 @@ export class DataRange {
   readonly lower: number | null;
   readonly upper: number | null;
   readonly description: string;
+  readonly text: Localized<string>;
   /** 指定どおりの条件。JSON への書き出しに使う。 */
   readonly options: Readonly<DataRangeOptions>;
 
@@ -1098,31 +1103,31 @@ export class DataRange {
     this.options = Object.freeze({ ...options });
     const keys = Object.keys(options) as (keyof DataRangeOptions)[];
     if (keys.length === 0) {
-      throw new TypeError("範囲の条件が必要です");
+      throw new InputError("範囲の条件が必要です", "Provide a range restriction.");
     }
     const isNum = keys.some((k) => k === "gt" || k === "gte" || k === "lt" || k === "lte");
     const isDate = isNum && keys.every((k) => typeof options[k] === "string");
     for (const k of keys) {
       const v = options[k];
       if (isDate) {
-        if (dateToDay(v) === null) throw new TypeError("日付の境界は YYYY-MM-DD 形式で指定してください");
+        if (dateToDay(v) === null) throw new InputError("日付の境界は YYYY-MM-DD 形式で指定してください", "Specify date bounds in YYYY-MM-DD format.");
       } else if (typeof v !== "number" || !Number.isInteger(v)) {
-        throw new TypeError("範囲の境界は整数で指定してください（日付なら全境界を YYYY-MM-DD で）");
+        throw new InputError("範囲の境界は整数で指定してください（日付なら全境界を YYYY-MM-DD で）", "Use integer bounds or specify all date bounds in YYYY-MM-DD format.");
       }
     }
     const bound = (v: number | string | undefined): number | undefined =>
       v === undefined ? undefined : typeof v === "string" ? dateToDay(v)! : v;
     const isStr = keys.some((k) => k === "minLength" || k === "maxLength" || k === "length");
     if (isNum && isStr) {
-      throw new TypeError("数値と文字数の条件は併用できません");
+      throw new InputError("数値と文字数の条件は併用できません", "Numeric and length restrictions cannot be combined.");
     }
 
     if (isNum) {
       if (options.gt !== undefined && options.gte !== undefined) {
-        throw new TypeError("下限は一つだけ指定してください");
+        throw new InputError("下限は一つだけ指定してください", "Specify only one lower bound.");
       }
       if (options.lt !== undefined && options.lte !== undefined) {
-        throw new TypeError("上限は一つだけ指定してください");
+        throw new InputError("上限は一つだけ指定してください", "Specify only one upper bound.");
       }
       this.type = isDate ? "date" : "integer";
       const gt = bound(options.gt);
@@ -1132,11 +1137,11 @@ export class DataRange {
     } else {
       for (const k of keys) {
         if ((options[k] as number) < 0) {
-          throw new TypeError("文字数は 0 以上で指定してください");
+          throw new InputError("文字数は 0 以上で指定してください", "Character counts must be nonnegative.");
         }
       }
       if (options.length !== undefined && keys.length > 1) {
-        throw new TypeError("length は単独で指定してください");
+        throw new InputError("length は単独で指定してください", "Use length on its own.");
       }
       this.type = "string";
       this.lower = options.length ?? options.minLength ?? 0;
@@ -1144,7 +1149,7 @@ export class DataRange {
     }
 
     if (this.lower !== null && this.upper !== null && this.lower > this.upper) {
-      throw new TypeError("値が存在しない範囲です");
+      throw new InputError("値が存在しない範囲です", "The range contains no possible values.");
     }
 
     const parts: string[] = [];
@@ -1155,8 +1160,21 @@ export class DataRange {
     if (options.minLength !== undefined) parts.push(`${options.minLength} 文字以上`);
     if (options.maxLength !== undefined) parts.push(`${options.maxLength} 文字以下`);
     if (options.length !== undefined) parts.push(`ちょうど ${options.length} 文字`);
-    this.description = parts.join("かつ");
+    const en: string[] = [];
+    if (options.gt !== undefined) en.push(`greater than ${options.gt}`);
+    if (options.gte !== undefined) en.push(`at least ${options.gte}`);
+    if (options.lt !== undefined) en.push(`less than ${options.lt}`);
+    if (options.lte !== undefined) en.push(`at most ${options.lte}`);
+    if (options.minLength !== undefined) en.push(`at least ${options.minLength} characters`);
+    if (options.maxLength !== undefined) en.push(`at most ${options.maxLength} characters`);
+    if (options.length !== undefined) en.push(`exactly ${options.length} characters`);
+    this.text = localized(parts.join("かつ"), en.join(" and "));
+    this.description = this.text.en;
     Object.freeze(this);
+  }
+
+  describe(lang: string | null = null): string {
+    return english(lang) ? this.text.en : this.text.ja;
   }
 
   /** 全範囲に共通する値（文字列なら文字数）が存在するか。 */
@@ -1199,12 +1217,19 @@ export class DataValuesFrom implements Axiom {
   validate(schema: SchemaLike): void {
     const spec = schema.property(this.prop);
     if (spec.type !== this.range.type) {
-      throw new TypeError(`:${this.prop} の型 (${spec.type}) と範囲条件の型 (${this.range.type}) が一致しません`);
+      throw new InputError(`:${this.prop} の型 (${spec.type}) と範囲条件の型 (${this.range.type}) が一致しません`, `The type of :${this.prop} (${spec.type}) differs from the range type (${this.range.type}).`);
     }
   }
 
   schemaKey(): unknown {
-    return [this.kind, this.prop, this.range.description];
+    // The structural key predates localization. Keep it stable across locales and upgrades.
+    return [this.kind, this.prop, this.range.text.ja];
+  }
+
+  describe(lang: string | null = null): string {
+    return english(lang)
+      ? `(${this.mode === "some" ? "some" : "all"} :${this.prop} values satisfy ${this.range.describe(lang)})`
+      : `（:${this.prop} の${this.mode === "some" ? "いずれかの値" : "全値"}が ${this.range.describe(lang)}）`;
   }
 
   toTurtleExpr(): string {
@@ -1237,7 +1262,7 @@ export class DataValuesFrom implements Axiom {
       this.kind,
       id,
       this.prop,
-      this.range.description,
+      this.range.text,
       matched.map((v) => ctx.valueEvidence(id, this.prop, v)),
     );
   }
@@ -1261,16 +1286,16 @@ export class DataValuesFrom implements Axiom {
     const alls = this.requiredRanges(ctx, id, "all");
     const premisesOf = (rules: readonly [DataValuesFrom, Evidence][]): Evidence[] =>
       rules.map(([rule, membership]) =>
-        new Evidence(rule.kind, id, rule.prop, rule.range.description, [membership]),
+        new Evidence(rule.kind, id, rule.prop, rule.range.text, [membership]),
       );
     if (this.mode === "some") {
       if (alls.length === 0 || DataRange.overlap([this.range, ...alls.map(([r]) => r.range)])) return null;
-      return new Evidence("data_range_conflict", id, this.prop, this.range.description, premisesOf(alls));
+      return new Evidence("data_range_conflict", id, this.prop, this.range.text, premisesOf(alls));
     }
     for (const some of this.requiredRanges(ctx, id, "some")) {
       const ranges = [some[0].range, this.range, ...alls.map(([r]) => r.range)];
       if (DataRange.overlap(ranges)) continue;
-      return new Evidence("data_range_conflict", id, this.prop, some[0].range.description, premisesOf([some, ...alls]));
+      return new Evidence("data_range_conflict", id, this.prop, some[0].range.text, premisesOf([some, ...alls]));
     }
     return null;
   }
@@ -1278,7 +1303,7 @@ export class DataValuesFrom implements Axiom {
   private outsideValue(ctx: ReasoningContext, id: string): Evidence | null {
     const bad = ctx.propertyValues(id, this.prop).find((v) => !this.range.includes(v));
     if (bad === undefined) return null;
-    return new Evidence("outside_range", id, this.prop, this.range.description, [
+    return new Evidence("outside_range", id, this.prop, this.range.text, [
       ctx.valueEvidence(id, this.prop, bad),
     ]);
   }
@@ -1296,7 +1321,7 @@ export class DataValuesFrom implements Axiom {
         "outside_range",
         id,
         this.prop,
-        this.range.description,
+        this.range.text,
         vals.map((v) => ctx.valueEvidence(id, this.prop, v)),
       );
     }
@@ -1309,11 +1334,11 @@ export class DataValuesFrom implements Axiom {
     return ref ? [{ message: ref.label(), evidence: ref }] : [];
   }
 
-  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+  explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
     const ref = this.refutation(ctx, id);
-    if (ref) return [ref.label()];
-    return [`:${this.prop} に「${this.range.description}」を満たす値が確認されていません。`];
+    if (ref) return [ref.label({ lang })];
+    return [english(lang) ? `No known :${this.prop} value satisfies the condition ${this.range.describe(lang)}.` : `:${this.prop} に「${this.range.describe(lang)}」を満たす値が確認されていません。`];
   }
 }
 
@@ -1334,7 +1359,7 @@ export function allValuesFrom(
   if ("notA" in options && options.notA !== undefined) {
     return new AllValuesFromNot(prop, options.notA);
   }
-  throw new TypeError("allValuesFrom には isA または notA の一方を指定してください");
+  throw new InputError("allValuesFrom には isA または notA の一方を指定してください", "Specify exactly one of isA or notA for allValuesFrom.");
 }
 
 export function someValuesFrom(prop: string, options: { readonly isA: FillerInput }): SomeValuesFrom {
