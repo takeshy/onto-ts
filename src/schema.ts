@@ -1,0 +1,693 @@
+import { assertAnnotationText, normalizeLanguage } from "./annotation.ts";
+import { ConceptMeta } from "./concept.ts";
+import { Evidence } from "./evidence.ts";
+import { assertName, pairKey, sortedPair } from "./name.ts";
+import { Property, type PropertyOptions } from "./property.ts";
+import { sha256Hex } from "./sha256.ts";
+import {
+  conceptName,
+  type Axiom,
+  type ConceptRef,
+  type ConceptToken,
+  type MethodMap,
+  type SchemaLike,
+} from "./types.ts";
+import { Vocabulary, type TermOptions, type TermBuilder } from "./vocabulary.ts";
+import { FactDiff } from "./fact-diff.ts";
+import { SchemaDiff, SemanticDiff } from "./schema-diff.ts";
+import { loadWorld, worldFromJSON } from "./storage.ts";
+import { Taxonomy, type RedundantAxiom } from "./taxonomy.ts";
+import { Timeline } from "./timeline.ts";
+import { schemaToTurtle, taxonomyToMermaid, worldFromTurtle } from "./turtle.ts";
+import { World } from "./world.ts";
+
+export interface VocabularyBuilder {
+  title(value: string): string;
+  term(name: string, options?: TermOptions, setup?: (t: TermBuilder) => void): void;
+}
+
+export interface ConceptBuilder {
+  prefLabel(text: string, options?: { readonly lang?: string | null }): void;
+  altLabel(text: string, options?: { readonly lang?: string | null }): void;
+  definition(text: string, options?: { readonly lang?: string | null }): void;
+  subClassOf(parentOrRestriction: ConceptRef | Axiom): void;
+  disjointWith(other: ConceptRef): void;
+  equivalentTo(axiom: Axiom): void;
+  hasKey(...properties: string[]): void;
+  property(name: string, options?: PropertyOptions): void;
+}
+
+export class Fragment {
+  readonly name: string;
+  private readonly setupFn: (schema: SchemaBuilder) => void;
+
+  constructor(name: string, setup: (schema: SchemaBuilder) => void) {
+    this.name = assertName(name);
+    this.setupFn = setup;
+    Object.freeze(this);
+  }
+
+  apply(builder: SchemaBuilder): void {
+    this.setupFn(builder);
+  }
+}
+
+export function fragment(name: string, setup: (schema: SchemaBuilder) => void): Fragment {
+  return new Fragment(name, setup);
+}
+
+export class SchemaBuilder {
+  readonly prefix: string;
+  readonly conceptMap = new Map<string, ConceptMeta>();
+  readonly propertyMap = new Map<string, Property>();
+  readonly vocabularyMap = new Map<string, Vocabulary>();
+  readonly fragmentMap = new Map<string, Fragment>();
+  readonly disjointPairKeys = new Set<string>();
+  readonly disjointPairs: [string, string][] = [];
+  readonly disjointPropertyPairKeys = new Set<string>();
+  readonly disjointPropertyPairs: [string, string][] = [];
+  readonly propertyChains: [readonly string[], string][] = [];
+
+  private _title: string | null = null;
+  private _version: string | null = null;
+  private readonly importing: string[] = [];
+
+  constructor(prefix: string) {
+    this.prefix = prefix;
+  }
+
+  get titleValue(): string | null {
+    return this._title;
+  }
+
+  get versionValue(): string | null {
+    return this._version;
+  }
+
+  title(value: string): string {
+    if (this.importing.length > 0) {
+      throw new TypeError("title は合成先で指定してください");
+    }
+    this._title = assertAnnotationText(value);
+    return this._title;
+  }
+
+  version(value: string): string {
+    if (this.importing.length > 0) {
+      throw new TypeError("version は合成先で指定してください");
+    }
+    this._version = assertAnnotationText(value);
+    return this._version;
+  }
+
+  import(...parts: Fragment[]): this {
+    for (const part of parts) {
+      if (!(part instanceof Fragment)) {
+        throw new TypeError("fragment() の定義が必要です");
+      }
+      const name = part.name;
+      if (this.importing.includes(name)) {
+        throw new TypeError(`循環 import: ${[...this.importing, name].join(" → ")}`);
+      }
+      const existing = this.fragmentMap.get(name);
+      if (existing === part) continue;
+      if (existing) {
+        throw new TypeError(`異なる fragment が同名です: ${name}`);
+      }
+      this.importing.push(name);
+      try {
+        part.apply(this);
+        this.fragmentMap.set(name, part);
+      } finally {
+        this.importing.pop();
+      }
+    }
+    return this;
+  }
+
+  vocabulary(name: string, setup: (v: VocabularyBuilder) => void): Vocabulary {
+    const validName = assertName(name);
+    if (this.vocabularyMap.has(validName)) {
+      throw new TypeError(`語彙の重複: ${validName}`);
+    }
+    const vocab = new Vocabulary(this.prefix, validName);
+    const vBuilder: VocabularyBuilder = {
+      title: (val) => vocab.title(val),
+      term: (tName, opts, tSetup) => {
+        vocab.term(tName, opts, tSetup);
+      },
+    };
+    setup(vBuilder);
+    this.vocabularyMap.set(validName, vocab);
+    return vocab;
+  }
+
+  propertyChain(path: readonly string[], options: { readonly implies: string }): void {
+    if (!Array.isArray(path) || path.length < 2) {
+      throw new TypeError("propertyChain には 2 個以上のプロパティを配列で指定してください");
+    }
+    this.propertyChains.push([
+      Object.freeze(path.map((p) => assertName(p))),
+      assertName(options.implies),
+    ]);
+  }
+
+  concept<Name extends string, Methods extends MethodMap = Record<never, never>>(
+    name: Name,
+    setup?: (c: ConceptBuilder) => Methods | void,
+  ): ConceptToken<Name, Methods> {
+    assertName(name);
+    if (this.conceptMap.has(name)) {
+      throw new TypeError(`概念の重複: ${name}`);
+    }
+    const meta = new ConceptMeta<Name, Methods>(name);
+    this.conceptMap.set(name, meta as unknown as ConceptMeta);
+
+    const vocabLookup = {
+      vocabulary: (vName: string): Vocabulary => {
+        const v = this.vocabularyMap.get(vName);
+        if (!v) throw new TypeError(`未定義の語彙 :${vName}`);
+        return v;
+      },
+    };
+
+    const builder: ConceptBuilder = {
+      prefLabel: (text, opts) => meta.annotate("pref_label", text, opts?.lang ?? null),
+      altLabel: (text, opts) => meta.annotate("alt_label", text, opts?.lang ?? null),
+      definition: (text, opts) => meta.annotate("definition", text, opts?.lang ?? null),
+      subClassOf: (parentOrRestriction) => {
+        if (
+          typeof parentOrRestriction === "string" ||
+          ("kind" in parentOrRestriction && parentOrRestriction.kind === "concept")
+        ) {
+          meta.parents.push(assertName(conceptName(parentOrRestriction as ConceptRef)));
+        } else {
+          meta.restrictions.push(parentOrRestriction as Axiom);
+        }
+      },
+      disjointWith: (other) => {
+        const otherName = assertName(conceptName(other));
+        const key = pairKey(name, otherName);
+        if (!this.disjointPairKeys.has(key)) {
+          this.disjointPairKeys.add(key);
+          const [a, b] = sortedPair(name, otherName);
+          this.disjointPairs.push([a, b]);
+        }
+      },
+      equivalentTo: (axiom) => {
+        meta.axioms.push(axiom);
+      },
+      hasKey: (...properties) => {
+        meta.addKey(properties);
+      },
+      property: (propName, options) => {
+        const spec = new Property(propName, options, vocabLookup);
+        const existing = this.propertyMap.get(spec.name);
+        if (existing && existing.signature() !== spec.signature()) {
+          throw new TypeError(`プロパティ :${spec.name} の宣言が一致しません`);
+        }
+        this.propertyMap.set(spec.name, spec);
+        for (const other of spec.disjointProperties) {
+          this.disjointProperties(spec.name, other);
+        }
+        meta.registerPropertyReader(spec.name);
+      },
+    };
+
+    if (setup) {
+      const methods = setup(builder);
+      if (methods && typeof methods === "object") {
+        meta.registerMethods(methods);
+      }
+    }
+
+    return meta.token;
+  }
+
+  disjointProperties(...names: string[]): void {
+    if (names.length < 2) {
+      throw new TypeError("排他なプロパティを二つ以上指定してください");
+    }
+    const valid = names.map((n) => assertName(n));
+    for (let i = 0; i < valid.length; i++) {
+      for (let j = i + 1; j < valid.length; j++) {
+        const [a, b] = sortedPair(valid[i]!, valid[j]!);
+        const key = pairKey(a, b);
+        if (!this.disjointPropertyPairKeys.has(key)) {
+          this.disjointPropertyPairKeys.add(key);
+          this.disjointPropertyPairs.push([a, b]);
+        }
+      }
+    }
+  }
+}
+
+export class Schema<
+  Tokens extends Record<string, ConceptToken<string, MethodMap>> = Record<
+    string,
+    ConceptToken<string, MethodMap>
+  >,
+> implements SchemaLike
+{
+  readonly prefix: string;
+  readonly title: string | null;
+  readonly version: string | null;
+  readonly tokens: Readonly<Tokens>;
+  readonly concepts: ReadonlyMap<string, ConceptMeta>;
+  readonly properties: ReadonlyMap<string, Property>;
+  readonly vocabularies: ReadonlyMap<string, Vocabulary>;
+  readonly fragments: ReadonlyMap<string, Fragment>;
+  readonly disjointPairs: readonly (readonly [string, string])[];
+  readonly disjointPropertyPairs: readonly (readonly [string, string])[];
+  readonly propertyChains: readonly (readonly [readonly string[], string])[];
+  readonly inverses: ReadonlyMap<string, string>;
+
+  private readonly emptyProperties = new Map<string, Evidence>();
+  private readonly ancestorsCache = new Map<string, ReadonlySet<string>>();
+  private readonly descendantsCache = new Map<string, readonly string[]>();
+  private readonly superPropertiesCache = new Map<string, ReadonlySet<string>>();
+  private readonly _fingerprint: string;
+
+  constructor(builder: SchemaBuilder, tokens: Tokens) {
+    this.prefix = builder.prefix;
+    this.title = builder.titleValue;
+    this.version = builder.versionValue;
+    this.tokens = Object.freeze({ ...tokens });
+    this.concepts = new Map(builder.conceptMap);
+    this.properties = new Map(builder.propertyMap);
+    this.vocabularies = new Map(builder.vocabularyMap);
+    this.fragments = new Map(builder.fragmentMap);
+    this.disjointPairs = Object.freeze(
+      builder.disjointPairs.map(([a, b]) => Object.freeze([a, b] as const)),
+    );
+    this.disjointPropertyPairs = Object.freeze(
+      builder.disjointPropertyPairs.map(([a, b]) => Object.freeze([a, b] as const)),
+    );
+
+    // Link & finalize vocabularies
+    for (const vocab of this.vocabularies.values()) {
+      vocab.link(this);
+    }
+    for (const vocab of this.vocabularies.values()) {
+      vocab.finalize();
+    }
+
+    // Wire inverses
+    const inverses = new Map<string, string>();
+    for (const spec of this.properties.values()) {
+      if (!spec.inverseOf) continue;
+      const other = this.objectProperty(spec.inverseOf);
+      const register = (from: string, to: string): void => {
+        const existing = inverses.get(from);
+        if (existing && existing !== to) {
+          throw new TypeError(`:${from} に複数の逆プロパティが指定されています`);
+        }
+        inverses.set(from, to);
+      };
+      register(spec.name, other.name);
+      register(other.name, spec.name);
+    }
+    this.inverses = inverses;
+
+    // Dedupe & validate property chains
+    const seenChains = new Set<string>();
+    const chains: (readonly [readonly string[], string])[] = [];
+    for (const [path, result] of builder.propertyChains) {
+      for (const p of path) this.objectProperty(p);
+      this.objectProperty(result);
+      const sig = JSON.stringify([path, result]);
+      if (!seenChains.has(sig)) {
+        seenChains.add(sig);
+        chains.push(Object.freeze([path, result] as const));
+      }
+    }
+    chains.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    this.propertyChains = Object.freeze(chains);
+
+    // Wire concept inheritance (cycle check + ancestor closure)
+    for (const name of this.concepts.keys()) {
+      this.wireInheritance(name, new Set());
+    }
+
+    // Validate property references
+    for (const spec of this.properties.values()) {
+      for (const sup of spec.superProperties) {
+        this.objectProperty(sup);
+      }
+      if (spec.vocabulary) this.vocabulary(spec.vocabulary);
+      if (spec.domain) this.ancestorsOf(spec.domain);
+      if (spec.range) this.ancestorsOf(spec.range);
+    }
+
+    // Wire property hierarchy
+    for (const spec of this.properties.values()) {
+      if (!spec.isObject()) continue;
+      const seen = new Set<string>([spec.name]);
+      const queue = [spec.name];
+      for (let i = 0; i < queue.length; i++) {
+        const cur = queue[i]!;
+        for (const parent of this.property(cur).superProperties) {
+          if (!seen.has(parent)) {
+            seen.add(parent);
+            queue.push(parent);
+          }
+        }
+      }
+      this.superPropertiesCache.set(spec.name, seen);
+    }
+
+    // Validate disjoint property pairs & detect empty properties
+    for (const [left, right] of this.disjointPropertyPairs) {
+      const a = this.property(left);
+      const b = this.property(right);
+      if (a.type !== b.type || a.vocabulary !== b.vocabulary) {
+        throw new TypeError(`排他なプロパティ :${left} と :${right} の値の型が一致しません`);
+      }
+    }
+    for (const [prop, supers] of this.superPropertiesCache) {
+      for (const pair of this.disjointPropertyPairs) {
+        if (supers.has(pair[0]) && supers.has(pair[1])) {
+          this.emptyProperties.set(prop, new Evidence("empty_property", prop, "disjoint_with", pair));
+          break;
+        }
+      }
+    }
+
+    // Validate disjoint pairs
+    for (const [a, b] of this.disjointPairs) {
+      this.ancestorsOf(a);
+      this.ancestorsOf(b);
+    }
+
+    // Finalize concepts (validates axioms & keys)
+    for (const meta of this.concepts.values()) {
+      meta.finalize(this);
+    }
+
+    // Build descendants cache
+    const desc = new Map<string, string[]>();
+    for (const [child, ancestors] of this.ancestorsCache) {
+      for (const parent of ancestors) {
+        if (child === parent) continue;
+        let list = desc.get(parent);
+        if (!list) {
+          list = [];
+          desc.set(parent, list);
+        }
+        list.push(child);
+      }
+    }
+    for (const [parent, list] of desc) {
+      list.sort();
+      this.descendantsCache.set(parent, Object.freeze(list));
+    }
+
+    this._fingerprint = this.computeFingerprint();
+    Object.freeze(this);
+  }
+
+  private wireInheritance(name: string, visiting: Set<string>): void {
+    if (this.ancestorsCache.has(name)) return;
+    if (visiting.has(name)) {
+      throw new TypeError(`循環継承: :${name}`);
+    }
+    const meta = this.concepts.get(name);
+    if (!meta) {
+      throw new TypeError(`未定義の親概念 :${name}`);
+    }
+    visiting.add(name);
+    const ancestors = new Set<string>([name]);
+    for (const parent of meta.parents) {
+      this.wireInheritance(parent, visiting);
+      for (const anc of this.ancestorsOf(parent)) {
+        ancestors.add(anc);
+      }
+    }
+    this.ancestorsCache.set(name, ancestors);
+    visiting.delete(name);
+  }
+
+  private computeFingerprint(): string {
+    const concepts = [...this.concepts.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, meta]) => [
+        name,
+        [...new Set(meta.parents)].sort(),
+        meta.axioms
+          .map((r) => (r.schemaKey ? r.schemaKey() : r.kind))
+          .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+        meta.restrictions
+          .map((r) => (r.schemaKey ? r.schemaKey() : r.kind))
+          .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+        meta.keys,
+      ]);
+    const properties = [...this.properties.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, prop]) => [
+        name,
+        prop.type,
+        prop.multiple,
+        prop.vocabulary,
+        this.inverses.get(name) ?? null,
+        prop.superProperties,
+        prop.domain,
+        prop.range,
+        prop.functional,
+        prop.inverseFunctional,
+        prop.symmetric,
+        prop.transitive,
+        prop.asymmetric,
+        prop.reflexive,
+        prop.irreflexive,
+      ]);
+    const vocabularies = [...this.vocabularies.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, vocab]) => [
+        name,
+        [...vocab.terms.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, term]) => [
+            key,
+            term.broader
+              .map((other) => [other.vocabulary.name, other.name])
+              .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+          ]),
+      ]);
+    const payload = [
+      this.prefix,
+      this.version,
+      concepts,
+      properties,
+      vocabularies,
+      [...this.disjointPairs].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+      [...this.disjointPropertyPairs].sort((a, b) =>
+        JSON.stringify(a).localeCompare(JSON.stringify(b)),
+      ),
+      this.propertyChains,
+    ];
+    return sha256Hex(JSON.stringify(payload));
+  }
+
+  get fingerprint(): string {
+    return this._fingerprint;
+  }
+
+  vocabulary(name: string): Vocabulary {
+    const vocab = this.vocabularies.get(name);
+    if (!vocab) throw new TypeError(`未定義の語彙 :${name}`);
+    return vocab;
+  }
+
+  lookup(text: string, options: { readonly lang?: string | null } = {}): readonly ConceptMeta[] {
+    const tag = normalizeLanguage(options.lang ?? null);
+    return Object.freeze(
+      [...this.concepts.values()].filter((meta) => meta.matchesLabel(text, tag)),
+    );
+  }
+
+  conceptMeta(ref: ConceptRef): ConceptMeta {
+    const name = conceptName(ref);
+    const meta = this.concepts.get(name);
+    if (!meta) throw new TypeError(`未定義の概念 :${name}`);
+    return meta;
+  }
+
+  property(name: string): Property {
+    const spec = this.properties.get(name);
+    if (!spec) throw new TypeError(`未定義のプロパティ :${name}`);
+    return spec;
+  }
+
+  objectProperty(name: string): Property {
+    const spec = this.property(name);
+    if (!spec.isObject()) {
+      throw new TypeError(`:${name} はオブジェクトプロパティではありません`);
+    }
+    return spec;
+  }
+
+  superPropertiesOf(name: string): ReadonlySet<string> {
+    this.objectProperty(name);
+    return this.superPropertiesCache.get(name)!;
+  }
+
+  emptyPropertyProof(name: string): Evidence | undefined {
+    return this.emptyProperties.get(name);
+  }
+
+  ancestorsOf(ref: ConceptRef): ReadonlySet<string> {
+    const name = conceptName(ref);
+    const set = this.ancestorsCache.get(name);
+    if (!set) throw new TypeError(`未定義の概念 :${name}`);
+    return set;
+  }
+
+  childrenOf(ref: ConceptRef): readonly string[] {
+    const name = conceptName(ref);
+    this.ancestorsOf(name);
+    return Object.freeze(
+      [...this.concepts.values()]
+        .filter((meta) => meta.parents.includes(name))
+        .map((meta) => meta.name)
+        .sort(),
+    );
+  }
+
+  descendantsOf(ref: ConceptRef): readonly string[] {
+    const name = conceptName(ref);
+    this.ancestorsOf(name);
+    return this.descendantsCache.get(name) ?? Object.freeze([]);
+  }
+
+  conceptsDisjoint(a: ConceptRef, b: ConceptRef): boolean {
+    const left = this.ancestorsOf(a);
+    const right = this.ancestorsOf(b);
+    for (const [x, y] of this.disjointPairs) {
+      if ((left.has(x) && right.has(y)) || (left.has(y) && right.has(x))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  newWorld(): World {
+    return new World(this);
+  }
+
+  taxonomy(): Taxonomy {
+    return new Taxonomy(this);
+  }
+
+  unsatisfiableConcepts(): readonly string[] {
+    return this.taxonomy().unsatisfiableConcepts();
+  }
+
+  explainUnsatisfiable(ref: ConceptRef): string | null {
+    return this.taxonomy().explainUnsatisfiable(ref);
+  }
+
+  subsumption(child: ConceptRef, parent: ConceptRef): "entailed" | "unknown" {
+    return this.taxonomy().subsumption(child, parent);
+  }
+
+  explainSubsumption(child: ConceptRef, parent: ConceptRef): string | null {
+    return this.taxonomy().explainSubsumption(child, parent);
+  }
+
+  inferredParentsOf(child: ConceptRef): readonly string[] {
+    return this.taxonomy().inferredParentsOf(child);
+  }
+
+  equivalentConcepts(ref: ConceptRef): readonly string[] {
+    return this.taxonomy().equivalentConcepts(ref);
+  }
+
+  explainEquivalence(a: ConceptRef, b: ConceptRef): string | null {
+    return this.taxonomy().explainEquivalence(a, b);
+  }
+
+  disjointness(a: ConceptRef, b: ConceptRef): "entailed" | "unknown" {
+    return this.taxonomy().disjointness(a, b);
+  }
+
+  inferredDisjointWith(ref: ConceptRef): readonly string[] {
+    return this.taxonomy().inferredDisjointWith(ref);
+  }
+
+  explainDisjointness(a: ConceptRef, b: ConceptRef): string | null {
+    return this.taxonomy().explainDisjointness(a, b);
+  }
+
+  redundantAxioms(): readonly RedundantAxiom[] {
+    return this.taxonomy().redundantAxioms();
+  }
+
+  inferredAxiomsToTurtle(): string {
+    return this.taxonomy().toTurtle();
+  }
+
+  taxonomyToMermaid(options?: { readonly inferred?: boolean }): string {
+    return taxonomyToMermaid(this, options);
+  }
+
+  diff(other: Schema): SchemaDiff {
+    return new SchemaDiff(this, other);
+  }
+
+  semanticDiff(other: Schema): SemanticDiff {
+    return new SemanticDiff(this, other);
+  }
+
+  toTurtle(): string {
+    return schemaToTurtle(this);
+  }
+
+  worldFromTurtle(text: string): World {
+    return worldFromTurtle(this, text);
+  }
+
+  loadWorld(path: string, options?: { readonly ignoreFingerprint?: boolean }): World {
+    return loadWorld(this, path, options);
+  }
+
+  worldFromJSON(
+    raw: Record<string, unknown>,
+    options?: { readonly ignoreFingerprint?: boolean },
+  ): World {
+    return worldFromJSON(this, raw, options);
+  }
+
+  loadFactDiff(path: string, options?: { readonly base?: World | null }): FactDiff {
+    return FactDiff.load(this, path, options);
+  }
+
+  loadTimeline(path: string): Timeline {
+    return Timeline.load(this, path);
+  }
+}
+
+export interface DefineOptions {
+  readonly prefix: string;
+  readonly fragments?: readonly Fragment[];
+}
+
+export function define<
+  Tokens extends Record<string, ConceptToken<string, MethodMap>> = Record<
+    string,
+    ConceptToken<string, MethodMap>
+  >,
+>(
+  options: DefineOptions,
+  setup?: (schema: SchemaBuilder) => Tokens | void,
+): Schema<Tokens> {
+  const builder = new SchemaBuilder(options.prefix);
+  if (options.fragments) {
+    builder.import(...options.fragments);
+  }
+  const returned = setup ? setup(builder) : undefined;
+  const tokens = (returned ??
+    Object.fromEntries(
+      [...builder.conceptMap.entries()].map(([k, v]) => [k, v.token]),
+    )) as Tokens;
+  return new Schema<Tokens>(builder, tokens);
+}

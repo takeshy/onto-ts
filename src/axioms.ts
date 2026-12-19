@@ -1,0 +1,1119 @@
+import { Evidence } from "./evidence.ts";
+import {
+  fillerEvidence,
+  fillerExclusion,
+  fillerKey,
+  fillerLabel,
+  fillerMatches,
+  fillerTurtle,
+  normalizeFiller,
+  validateFiller,
+  type Filler,
+  type FillerInput,
+} from "./filler.ts";
+import { assertName } from "./name.ts";
+import type { PropertyScalar } from "./property.ts";
+import {
+  conceptName,
+  type Axiom,
+  type ConceptRef,
+  type Consequence,
+  type ReasoningContext,
+  type SchemaLike,
+  type Violation,
+} from "./types.ts";
+
+// ---------- Parent ----------
+
+export class ParentAxiom implements Axiom {
+  readonly kind = "parent";
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = assertName(name);
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    schema.ancestorsOf(this.name);
+  }
+
+  schemaKey(): unknown {
+    return ["parent", this.name];
+  }
+
+  toTurtleExpr(): string {
+    return `:${this.name}`;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    return ctx.instanceOf(id, this.name);
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    return ctx.typeEvidence(id, this.name);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    return ctx.exclusionEvidence(id, this.name);
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    return this.satisfied(ctx, id) ? [] : [`親概念 :${this.name} への所属が未確定です。`];
+  }
+}
+
+// ---------- AllValuesFrom / AllValuesFromNot ----------
+
+export class AllValuesFrom implements Axiom {
+  readonly kind = "all_values_from";
+  readonly prop: string;
+  readonly target: string;
+
+  constructor(prop: string, target: ConceptRef) {
+    this.prop = assertName(prop);
+    this.target = assertName(conceptName(target));
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    schema.objectProperty(this.prop);
+    schema.ancestorsOf(this.target);
+  }
+
+  schemaKey(): unknown {
+    return ["all_values_from", this.prop, this.target];
+  }
+
+  toTurtleExpr(): string {
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom :${this.target} ]`;
+  }
+
+  private rangeGuarantee(ctx: ReasoningContext): string | null {
+    for (const sup of ctx.schema.superPropertiesOf(this.prop)) {
+      const range = ctx.schema.property(sup).range;
+      if (range && ctx.schema.ancestorsOf(range).has(this.target)) {
+        return range;
+      }
+    }
+    return null;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    if (ctx.schema.emptyPropertyProof(this.prop)) return true;
+    if (this.rangeGuarantee(ctx) !== null) return true;
+    const owner = ctx.closureOwner(id, this.prop);
+    if (!owner) return false;
+    const values = ctx.propertyValues(owner, this.prop);
+    for (const v of values) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) return false;
+      if (!ctx.instanceOf(v, this.target)) return false;
+    }
+    return true;
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const emptyProof = ctx.schema.emptyPropertyProof(this.prop);
+    if (emptyProof) {
+      return new Evidence("all_values_from", id, this.prop, this.target, [emptyProof]);
+    }
+    const range = this.rangeGuarantee(ctx);
+    if (range !== null) {
+      return new Evidence("all_values_from", id, this.prop, this.target, [
+        new Evidence("property_range", this.prop, "range", range),
+      ]);
+    }
+    const owner = ctx.closureOwner(id, this.prop);
+    const premises: Evidence[] = [];
+    if (owner) {
+      premises.push(ctx.closureEvidence(owner, this.prop));
+      if (owner !== id) premises.push(ctx.identityEvidence(id, owner));
+    }
+    const seen = new Set<string>();
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || seen.has(v)) continue;
+      seen.add(v);
+      if (ctx.hasRecord(v) && ctx.instanceOf(v, this.target)) {
+        premises.push(ctx.valueEvidence(id, this.prop, v, [ctx.typeEvidence(v, this.target)]));
+      }
+    }
+    return new Evidence("all_values_from", id, this.prop, this.target, premises);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
+      const excl = ctx.exclusionEvidence(v, this.target);
+      if (excl) {
+        return new Evidence("impossible_all", id, this.prop, this.target, [
+          ctx.valueEvidence(id, this.prop, v),
+          excl,
+        ]);
+      }
+    }
+    return null;
+  }
+
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    const out: Consequence[] = [];
+    const seen = new Set<string>();
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || seen.has(v) || !ctx.hasRecord(v)) continue;
+      seen.add(v);
+      const edge = ctx.valueEvidence(id, this.prop, v);
+      out.push({
+        kind: "type",
+        targetId: v,
+        concept: this.target,
+        evidence: new Evidence("universal_type", v, "type", this.target, [membership, edge]),
+      });
+    }
+    return out;
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    const reasons: string[] = [];
+    const owner = ctx.closureOwner(id, this.prop);
+    if (!owner) {
+      reasons.push(`:${this.prop} が未閉鎖です。`);
+    }
+    for (const v of ctx.propertyValues(owner ?? id, this.prop)) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) {
+        reasons.push(`:${this.prop} の値 :${String(v)} は未登録です。`);
+        continue;
+      }
+      if (ctx.instanceOf(v, this.target)) continue;
+      if (ctx.disjointFrom(v, this.target)) {
+        reasons.push(`反例: :${v} は :${this.target} に属しません。`);
+      } else {
+        reasons.push(`:${v} の :${this.target} への所属が未確定です。`);
+      }
+    }
+    return reasons;
+  }
+}
+
+export class AllValuesFromNot implements Axiom {
+  readonly kind = "all_values_from_not";
+  readonly prop: string;
+  readonly target: string;
+
+  constructor(prop: string, target: ConceptRef) {
+    this.prop = assertName(prop);
+    this.target = assertName(conceptName(target));
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    schema.objectProperty(this.prop);
+    schema.ancestorsOf(this.target);
+  }
+
+  schemaKey(): unknown {
+    return ["all_values_from_not", this.prop, this.target];
+  }
+
+  toTurtleExpr(): string {
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom [ a owl:Class ; owl:complementOf :${this.target} ] ]`;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    if (ctx.schema.emptyPropertyProof(this.prop)) return true;
+    for (const sup of ctx.schema.superPropertiesOf(this.prop)) {
+      const range = ctx.schema.property(sup).range;
+      if (range && ctx.schema.conceptsDisjoint(range, this.target)) return true;
+    }
+    const owner = ctx.closureOwner(id, this.prop);
+    if (!owner) return false;
+    const values = ctx.propertyValues(owner, this.prop);
+    for (const v of values) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) return false;
+      if (!ctx.disjointFrom(v, this.target)) return false;
+    }
+    return true;
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const owner = ctx.closureOwner(id, this.prop);
+    const premises: Evidence[] = [];
+    if (owner) {
+      premises.push(ctx.closureEvidence(owner, this.prop));
+      if (owner !== id) premises.push(ctx.identityEvidence(id, owner));
+    }
+    const seen = new Set<string>();
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || seen.has(v)) continue;
+      seen.add(v);
+      const excl = ctx.hasRecord(v) ? ctx.exclusionEvidence(v, this.target) : null;
+      if (excl) {
+        premises.push(ctx.valueEvidence(id, this.prop, v, [excl]));
+      }
+    }
+    return new Evidence("all_values_from_not", id, this.prop, this.target, premises);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
+      if (ctx.instanceOf(v, this.target)) {
+        return new Evidence("impossible_all", id, this.prop, this.target, [
+          ctx.valueEvidence(id, this.prop, v),
+          ctx.typeEvidence(v, this.target),
+        ]);
+      }
+    }
+    return null;
+  }
+
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    const out: Consequence[] = [];
+    const seen = new Set<string>();
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || seen.has(v) || !ctx.hasRecord(v)) continue;
+      seen.add(v);
+      const edge = ctx.valueEvidence(id, this.prop, v);
+      out.push({
+        kind: "exclude",
+        targetId: v,
+        concept: this.target,
+        evidence: new Evidence("excluded", v, "not_a", this.target, [membership, edge]),
+      });
+    }
+    return out;
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    const out: Violation[] = [];
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
+      if (ctx.instanceOf(v, this.target)) {
+        const proof = new Evidence("impossible_all", id, this.prop, this.target, [
+          ctx.valueEvidence(id, this.prop, v),
+          ctx.typeEvidence(v, this.target),
+        ]);
+        out.push({
+          message: `:${this.prop} の値 :${v} が禁止された :${this.target} に属します。`,
+          evidence: proof,
+        });
+      }
+    }
+    return out;
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    const reasons: string[] = [];
+    const owner = ctx.closureOwner(id, this.prop);
+    if (!owner) {
+      reasons.push(`:${this.prop} が未閉鎖です。`);
+    }
+    for (const v of ctx.propertyValues(owner ?? id, this.prop)) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) {
+        reasons.push(`:${this.prop} の値 :${String(v)} は未登録です。`);
+        continue;
+      }
+      if (ctx.disjointFrom(v, this.target)) continue;
+      if (ctx.instanceOf(v, this.target)) {
+        reasons.push(`反例: :${v} は :${this.target} に属します。`);
+      } else {
+        reasons.push(`:${v} と :${this.target} の排他性が未確定です。`);
+      }
+    }
+    return reasons;
+  }
+}
+
+// ---------- SomeValuesFrom ----------
+
+export class SomeValuesFrom implements Axiom {
+  readonly kind = "some_values_from";
+  readonly prop: string;
+  /** 値が属するべき概念名、または入れ子のクラス式。 */
+  readonly target: Filler;
+
+  constructor(prop: string, target: FillerInput) {
+    this.prop = assertName(prop);
+    this.target = normalizeFiller(target);
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    schema.objectProperty(this.prop);
+    validateFiller(schema, this.target);
+  }
+
+  schemaKey(): unknown {
+    return ["some_values_from", this.prop, fillerKey(this.target)];
+  }
+
+  toTurtleExpr(): string {
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:someValuesFrom ${fillerTurtle(this.target)} ]`;
+  }
+
+  describe(): string {
+    return `（:${this.prop} に ${fillerLabel(this.target)} の値が存在）`;
+  }
+
+  private get targetLabel(): string {
+    return typeof this.target === "string" ? this.target : this.describe();
+  }
+
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    const out: Consequence[] = [];
+    const spec = ctx.schema.property(this.prop);
+    if (spec.domain) {
+      out.push({
+        kind: "type",
+        targetId: id,
+        concept: spec.domain,
+        evidence: new Evidence("domain", id, this.prop, spec.domain, [membership]),
+      });
+    }
+    const owner = ctx.closureOwner(id, this.prop);
+    if (owner) {
+      const remaining: string[] = [];
+      for (const v of ctx.propertyValues(owner, this.prop)) {
+        if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
+        if (fillerExclusion(ctx, v, this.target)) continue;
+        if (!remaining.some((r) => ctx.sameAs(r, v))) remaining.push(v);
+      }
+      const only = remaining.length === 1 ? remaining[0]! : null;
+      if (only !== null && !fillerMatches(ctx, only, this.target)) {
+        // 閉鎖された値のうち候補が一つなら、その値が対象を満たす。
+        const reason = new Evidence("inferred", only, "type", this.targetLabel, [
+          membership,
+          ctx.closureEvidence(owner, this.prop),
+          ctx.valueEvidence(owner, this.prop, only),
+        ]);
+        if (typeof this.target === "string") {
+          out.push({ kind: "type", targetId: only, concept: this.target, evidence: reason });
+        } else if (this.target.consequences) {
+          out.push(...this.target.consequences(ctx, only, reason));
+        }
+      }
+    }
+    return out;
+  }
+
+  private findWitness(ctx: ReasoningContext, id: string): string | null {
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v === "string" && fillerMatches(ctx, v, this.target)) return v;
+    }
+    return null;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    return this.findWitness(ctx, id) !== null;
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const w = this.findWitness(ctx, id);
+    const premises = w
+      ? [ctx.valueEvidence(id, this.prop, w, [fillerEvidence(ctx, w, this.target)])]
+      : [];
+    return new Evidence("some_values_from", id, this.prop, this.targetLabel, premises);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    const owner = ctx.closureOwner(id, this.prop);
+    if (!owner) return null;
+    const values = ctx.propertyValues(owner, this.prop);
+    const premises: Evidence[] = [ctx.closureEvidence(owner, this.prop)];
+    if (owner !== id) premises.push(ctx.identityEvidence(id, owner));
+    for (const v of values) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) return null;
+      const excl = fillerExclusion(ctx, v, this.target);
+      if (!excl) return null;
+      premises.push(ctx.valueEvidence(owner, this.prop, v, [excl]));
+    }
+    return new Evidence("impossible_some", id, this.prop, this.targetLabel, premises);
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    const ref = this.refutation(ctx, id);
+    return ref ? [{ message: ref.label(), evidence: ref }] : [];
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    if (this.satisfied(ctx, id)) return [];
+    const ref = this.refutation(ctx, id);
+    if (ref) return [ref.label()];
+    return [`:${this.prop} に ${fillerLabel(this.target)} に属する既知の値がありません。`];
+  }
+}
+
+// ---------- HasValue ----------
+
+export class HasValue implements Axiom {
+  readonly kind = "has_value";
+  readonly prop: string;
+  readonly value: PropertyScalar;
+  readonly includeNarrower: boolean;
+
+  constructor(prop: string, value: PropertyScalar, options: { readonly includeNarrower?: boolean } = {}) {
+    this.prop = assertName(prop);
+    this.value = value;
+    this.includeNarrower = options.includeNarrower ?? false;
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    const spec = schema.property(this.prop);
+    spec.normalizeOne(this.value);
+    if (this.includeNarrower && !spec.vocabulary) {
+      throw new TypeError("includeNarrower は語彙プロパティにのみ指定できます");
+    }
+  }
+
+  schemaKey(): unknown {
+    return this.includeNarrower
+      ? ["has_value", this.prop, this.value, true]
+      : ["has_value", this.prop, this.value];
+  }
+
+  toTurtleExpr(): string {
+    const val = typeof this.value === "string" ? `:${this.value}` : JSON.stringify(this.value);
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:hasValue ${val} ]`;
+  }
+
+  private matchesTerm(ctx: ReasoningContext, v: PropertyScalar): boolean {
+    if (!this.includeNarrower || typeof v !== "string" || typeof this.value !== "string") return false;
+    const spec = ctx.schema.property(this.prop);
+    if (!spec.vocabulary) return false;
+    const vocab = ctx.schema.vocabulary(spec.vocabulary);
+    const term = vocab.has(v) ? vocab.get(v) : null;
+    if (!term) return false;
+    return term.ancestors().some((anc) => anc.name === this.value);
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    const values = ctx.propertyValues(id, this.prop);
+    const isObj = ctx.schema.property(this.prop).isObject();
+    for (const v of values) {
+      if (v === this.value) return true;
+      if (this.matchesTerm(ctx, v)) return true;
+      if (isObj && typeof v === "string" && typeof this.value === "string" && ctx.sameAs(v, this.value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const values = ctx.propertyValues(id, this.prop);
+    const isObj = ctx.schema.property(this.prop).isObject();
+    for (const v of values) {
+      if (v === this.value) {
+        return new Evidence("has_value", id, this.prop, this.value, [
+          ctx.valueEvidence(id, this.prop, v),
+        ]);
+      }
+      if (this.matchesTerm(ctx, v)) {
+        return new Evidence("has_value", id, this.prop, this.value, [
+          ctx.valueEvidence(id, this.prop, v),
+          new Evidence("broader", String(v), "broader", this.value),
+        ]);
+      }
+      if (isObj && typeof v === "string" && typeof this.value === "string" && ctx.sameAs(v, this.value)) {
+        return new Evidence("has_value", id, this.prop, this.value, [
+          ctx.valueEvidence(id, this.prop, v),
+          ctx.identityEvidence(v, this.value),
+        ]);
+      }
+    }
+    return new Evidence("has_value", id, this.prop, this.value, []);
+  }
+
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    if (this.includeNarrower) return [];
+    const vals = ctx.propertyValues(id, this.prop);
+    if (vals.includes(this.value)) return [];
+    return [
+      {
+        kind: "value",
+        targetId: id,
+        prop: this.prop,
+        value: this.value,
+        evidence: new Evidence("required_value", id, this.prop, this.value, [membership]),
+      },
+    ];
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    if (ctx.isNegatedValue(id, this.prop, this.value)) {
+      return new Evidence("reason", id, this.prop, `:${id} の :${this.prop} に ${JSON.stringify(this.value)} は含まれません。`);
+    }
+    const spec = ctx.schema.property(this.prop);
+    if (spec.isLiteral() && spec.functional) {
+      const vals = ctx.propertyValues(id, this.prop);
+      const other = vals.find((v) => v !== this.value);
+      if (other !== undefined) {
+        return new Evidence("functional", id, this.prop, this.value, [
+          ctx.valueEvidence(id, this.prop, other),
+        ]);
+      }
+    }
+    if (spec.isObject() && typeof this.value === "string") {
+      const owner = ctx.closureOwner(id, this.prop);
+      if (owner) {
+        const vals = ctx.propertyValues(owner, this.prop);
+        const premises: Evidence[] = [ctx.closureEvidence(owner, this.prop)];
+        let allDiff = true;
+        for (const v of vals) {
+          if (typeof v !== "string") {
+            allDiff = false;
+            break;
+          }
+          const diff = ctx.differenceEvidence(v, this.value);
+          if (!diff) {
+            allDiff = false;
+            break;
+          }
+          premises.push(ctx.valueEvidence(owner, this.prop, v), diff);
+        }
+        if (allDiff) {
+          return new Evidence("reason", id, this.prop, `反例: 閉鎖された :${this.prop} に :${this.value} が含まれません。`, premises);
+        }
+      }
+    }
+    return null;
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    const ref = this.refutation(ctx, id);
+    return ref ? [{ message: ref.label(), evidence: ref }] : [];
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    if (this.satisfied(ctx, id)) return [];
+    const ref = this.refutation(ctx, id);
+    if (ref) return [ref.label()];
+    return [`:${this.prop} に ${JSON.stringify(this.value)} が設定されていません。`];
+  }
+}
+
+// ---------- Class Expressions: UnionOf, IntersectionOf, ComplementOf ----------
+
+export class UnionOf implements Axiom {
+  readonly kind = "union_of";
+  readonly members: readonly string[];
+
+  constructor(members: readonly ConceptRef[]) {
+    if (members.length < 2) {
+      throw new TypeError("unionOf には 2 個以上の概念を指定してください");
+    }
+    this.members = Object.freeze([...new Set(members.map((m) => assertName(conceptName(m))))]);
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    for (const m of this.members) schema.ancestorsOf(m);
+  }
+
+  schemaKey(): unknown {
+    return ["union_of", [...this.members].sort()];
+  }
+
+  toTurtleExpr(): string {
+    return `[ a owl:Class ; owl:unionOf ( ${this.members.map((m) => `:${m}`).join(" ")} ) ]`;
+  }
+
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    const out: Consequence[] = [];
+    // Candidate narrowing: if all members except one are excluded, infer the remaining member
+    const remaining: string[] = [];
+    const exclusions: Evidence[] = [];
+    for (const m of this.members) {
+      const excl = ctx.exclusionEvidence(id, m);
+      if (excl) {
+        exclusions.push(excl);
+      } else {
+        remaining.push(m);
+      }
+    }
+    if (remaining.length === 1 && !ctx.instanceOf(id, remaining[0]!)) {
+      out.push({
+        kind: "type",
+        targetId: id,
+        concept: remaining[0]!,
+        evidence: new Evidence("union_member", id, "type", remaining[0]!, [
+          membership,
+          ...exclusions,
+        ]),
+      });
+    }
+    // Common ancestors of all union members
+    let common = new Set<string>(ctx.schema.ancestorsOf(this.members[0]!));
+    for (let i = 1; i < this.members.length; i++) {
+      const ancs = ctx.schema.ancestorsOf(this.members[i]!);
+      common = new Set([...common].filter((c) => ancs.has(c)));
+    }
+    for (const anc of common) {
+      if (!ctx.instanceOf(id, anc)) {
+        out.push({
+          kind: "type",
+          targetId: id,
+          concept: anc,
+          evidence: new Evidence("union_ancestor", id, "type", anc, [membership]),
+        });
+      }
+    }
+    return out;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    return this.members.some((m) => ctx.instanceOf(id, m));
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const matched = this.members.find((m) => ctx.instanceOf(id, m));
+    const premises = matched ? [ctx.typeEvidence(id, matched)] : [];
+    return new Evidence("union_of", id, "type", this.members, premises);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    const premises: Evidence[] = [];
+    for (const m of this.members) {
+      const excl = ctx.exclusionEvidence(id, m);
+      if (!excl) return null;
+      premises.push(excl);
+    }
+    return new Evidence("not_union", id, "not_a", this.members, premises);
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    const ref = this.refutation(ctx, id);
+    return ref ? [{ message: ref.label(), evidence: ref }] : [];
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    if (this.satisfied(ctx, id)) return [];
+    return [`和集合 (${this.members.map((m) => `:${m}`).join(" | ")}) のいずれにも所属が確定していません。`];
+  }
+}
+
+export class IntersectionOf implements Axiom {
+  readonly kind = "intersection_of";
+  readonly parts: readonly Axiom[];
+
+  constructor(parts: readonly (ConceptRef | Axiom)[]) {
+    if (parts.length < 2) {
+      throw new TypeError("intersectionOf には 2 個以上の条件を指定してください");
+    }
+    this.parts = Object.freeze(
+      parts.map((p) =>
+        typeof p === "string" || ("kind" in p && p.kind === "concept")
+          ? new ParentAxiom(conceptName(p as ConceptRef))
+          : (p as Axiom),
+      ),
+    );
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    for (const part of this.parts) part.validate(schema);
+  }
+
+  schemaKey(): unknown {
+    return [
+      "intersection_of",
+      this.parts
+        .map((p) => (p.schemaKey ? p.schemaKey() : p.kind))
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    ];
+  }
+
+  toTurtleExpr(): string {
+    const parts = this.parts.map((p) => (p.toTurtleExpr ? p.toTurtleExpr() : "owl:Thing"));
+    return `[ a owl:Class ; owl:intersectionOf ( ${parts.join(" ")} ) ]`;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    return this.parts.every((p) => p.satisfied(ctx, id));
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    return new Evidence(
+      "intersection_of",
+      id,
+      "type",
+      this.parts.map((p) => p.kind),
+      this.parts.map((p) => p.evidence(ctx, id)),
+    );
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    for (const p of this.parts) {
+      const ref = p.refutation(ctx, id);
+      if (ref) {
+        return new Evidence("not_intersection", id, "not_a", this.parts.map((x) => x.kind), [ref]);
+      }
+    }
+    return null;
+  }
+
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    const out: Consequence[] = [];
+    for (const p of this.parts) {
+      if (p instanceof ParentAxiom) {
+        out.push({
+          kind: "type",
+          targetId: id,
+          concept: p.name,
+          evidence: new Evidence("inherited", id, "type", p.name, [membership]),
+        });
+      } else if (p.consequences) {
+        out.push(...p.consequences(ctx, id, membership));
+      }
+    }
+    return out;
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    const out: Violation[] = [];
+    for (const p of this.parts) {
+      if (p.violations) out.push(...p.violations(ctx, id));
+    }
+    return out;
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    return this.parts.flatMap((p) => p.explainFailure(ctx, id));
+  }
+}
+
+export class ComplementOf implements Axiom {
+  readonly kind = "complement_of";
+  readonly target: string;
+
+  constructor(target: ConceptRef) {
+    this.target = assertName(conceptName(target));
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    schema.ancestorsOf(this.target);
+  }
+
+  schemaKey(): unknown {
+    return ["complement_of", this.target];
+  }
+
+  toTurtleExpr(): string {
+    return `[ a owl:Class ; owl:complementOf :${this.target} ]`;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    return ctx.disjointFrom(id, this.target);
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const excl = ctx.exclusionEvidence(id, this.target);
+    return new Evidence("complement_of", id, "not_a", this.target, excl ? [excl] : []);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    if (ctx.instanceOf(id, this.target)) {
+      return new Evidence("not_complement", id, "type", this.target, [
+        ctx.typeEvidence(id, this.target),
+      ]);
+    }
+    return null;
+  }
+
+  consequences(_ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    return [
+      {
+        kind: "exclude",
+        targetId: id,
+        concept: this.target,
+        evidence: new Evidence("excluded", id, "not_a", this.target, [membership]),
+      },
+    ];
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    const ref = this.refutation(ctx, id);
+    return ref ? [{ message: ref.label(), evidence: ref }] : [];
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    if (this.satisfied(ctx, id)) return [];
+    if (ctx.instanceOf(id, this.target)) {
+      return [`反例: :${id} は :${this.target} に属します。`];
+    }
+    return [`:${id} と :${this.target} の排他性が未確定です。`];
+  }
+}
+
+// ---------- DataRange & DataValuesFrom ----------
+
+export interface DataRangeOptions {
+  readonly gt?: number;
+  readonly gte?: number;
+  readonly lt?: number;
+  readonly lte?: number;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly length?: number;
+}
+
+export class DataRange {
+  readonly type: "integer" | "string";
+  readonly lower: number | null;
+  readonly upper: number | null;
+  readonly description: string;
+
+  constructor(options: DataRangeOptions) {
+    const keys = Object.keys(options) as (keyof DataRangeOptions)[];
+    if (keys.length === 0) {
+      throw new TypeError("範囲の条件が必要です");
+    }
+    for (const k of keys) {
+      const v = options[k];
+      if (typeof v !== "number" || !Number.isInteger(v)) {
+        throw new TypeError("範囲の境界は整数で指定してください");
+      }
+    }
+    const isNum = keys.some((k) => k === "gt" || k === "gte" || k === "lt" || k === "lte");
+    const isStr = keys.some((k) => k === "minLength" || k === "maxLength" || k === "length");
+    if (isNum && isStr) {
+      throw new TypeError("数値と文字数の条件は併用できません");
+    }
+
+    if (isNum) {
+      if (options.gt !== undefined && options.gte !== undefined) {
+        throw new TypeError("下限は一つだけ指定してください");
+      }
+      if (options.lt !== undefined && options.lte !== undefined) {
+        throw new TypeError("上限は一つだけ指定してください");
+      }
+      this.type = "integer";
+      this.lower = options.gte ?? (options.gt !== undefined ? options.gt + 1 : null);
+      this.upper = options.lte ?? (options.lt !== undefined ? options.lt - 1 : null);
+    } else {
+      for (const k of keys) {
+        if ((options[k] as number) < 0) {
+          throw new TypeError("文字数は 0 以上で指定してください");
+        }
+      }
+      if (options.length !== undefined && keys.length > 1) {
+        throw new TypeError("length は単独で指定してください");
+      }
+      this.type = "string";
+      this.lower = options.length ?? options.minLength ?? 0;
+      this.upper = options.length ?? options.maxLength ?? null;
+    }
+
+    if (this.lower !== null && this.upper !== null && this.lower > this.upper) {
+      throw new TypeError("値が存在しない範囲です");
+    }
+
+    const parts: string[] = [];
+    if (options.gt !== undefined) parts.push(`${options.gt} より大きい`);
+    if (options.gte !== undefined) parts.push(`${options.gte} 以上`);
+    if (options.lt !== undefined) parts.push(`${options.lt} 未満`);
+    if (options.lte !== undefined) parts.push(`${options.lte} 以下`);
+    if (options.minLength !== undefined) parts.push(`${options.minLength} 文字以上`);
+    if (options.maxLength !== undefined) parts.push(`${options.maxLength} 文字以下`);
+    if (options.length !== undefined) parts.push(`ちょうど ${options.length} 文字`);
+    this.description = parts.join("かつ");
+    Object.freeze(this);
+  }
+
+  /** 全範囲に共通する値（文字列なら文字数）が存在するか。 */
+  static overlap(ranges: readonly DataRange[]): boolean {
+    let lower: number | null = null;
+    let upper: number | null = null;
+    for (const r of ranges) {
+      if (r.lower !== null) lower = lower === null ? r.lower : Math.max(lower, r.lower);
+      if (r.upper !== null) upper = upper === null ? r.upper : Math.min(upper, r.upper);
+    }
+    return lower === null || upper === null || lower <= upper;
+  }
+
+  includes(value: PropertyScalar): boolean {
+    if (this.type === "integer") {
+      if (typeof value !== "number" || !Number.isInteger(value)) return false;
+      return (this.lower === null || value >= this.lower) && (this.upper === null || value <= this.upper);
+    }
+    if (typeof value !== "string") return false;
+    const len = value.length;
+    return (this.lower === null || len >= this.lower) && (this.upper === null || len <= this.upper);
+  }
+}
+
+export class DataValuesFrom implements Axiom {
+  readonly kind: "data_some_values_from" | "data_all_values_from";
+  readonly mode: "some" | "all";
+  readonly prop: string;
+  readonly range: DataRange;
+
+  constructor(mode: "some" | "all", prop: string, options: DataRangeOptions) {
+    this.mode = mode;
+    this.kind = mode === "some" ? "data_some_values_from" : "data_all_values_from";
+    this.prop = assertName(prop);
+    this.range = new DataRange(options);
+    Object.freeze(this);
+  }
+
+  validate(schema: SchemaLike): void {
+    const spec = schema.property(this.prop);
+    if (spec.type !== this.range.type) {
+      throw new TypeError(`:${this.prop} の型 (${spec.type}) と範囲条件の型 (${this.range.type}) が一致しません`);
+    }
+  }
+
+  schemaKey(): unknown {
+    return [this.kind, this.prop, this.range.description];
+  }
+
+  toTurtleExpr(): string {
+    const pred = this.mode === "some" ? "someValuesFrom" : "allValuesFrom";
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:${pred} xsd:${this.range.type} ]`;
+  }
+
+  satisfied(ctx: ReasoningContext, id: string): boolean {
+    const vals = ctx.propertyValues(id, this.prop);
+    if (this.mode === "some") {
+      return vals.some((v) => this.range.includes(v));
+    }
+    const spec = ctx.schema.property(this.prop);
+    if (!spec.functional && spec.multiple !== false) {
+      return false;
+    }
+    return vals.length > 0 && vals.every((v) => this.range.includes(v));
+  }
+
+  evidence(ctx: ReasoningContext, id: string): Evidence {
+    const vals = ctx.propertyValues(id, this.prop);
+    const matched = vals.filter((v) => this.range.includes(v));
+    return new Evidence(
+      this.kind,
+      id,
+      this.prop,
+      this.range.description,
+      matched.map((v) => ctx.valueEvidence(id, this.prop, v)),
+    );
+  }
+
+  /** 型の必要条件にある同じプロパティの範囲条件を、所属の証拠と組にして返す。 */
+  private requiredRanges(ctx: ReasoningContext, id: string, mode: "some" | "all"): [DataValuesFrom, Evidence][] {
+    const out: [DataValuesFrom, Evidence][] = [];
+    for (const [rule, membership] of ctx.requiredRules(id)) {
+      if (rule instanceof DataValuesFrom && rule !== this && rule.mode === mode && rule.prop === this.prop) {
+        out.push([rule, membership]);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 存在が必要な範囲 some と、全値が従う範囲 alls に共通部分がなければ反例を返す。
+   * this が some なら他の all 全部と、this が all なら必要条件の各 some と他の all 全部とで調べる。
+   */
+  private rangeConflict(ctx: ReasoningContext, id: string): Evidence | null {
+    const alls = this.requiredRanges(ctx, id, "all");
+    const premisesOf = (rules: readonly [DataValuesFrom, Evidence][]): Evidence[] =>
+      rules.map(([rule, membership]) =>
+        new Evidence(rule.kind, id, rule.prop, rule.range.description, [membership]),
+      );
+    if (this.mode === "some") {
+      if (alls.length === 0 || DataRange.overlap([this.range, ...alls.map(([r]) => r.range)])) return null;
+      return new Evidence("data_range_conflict", id, this.prop, this.range.description, premisesOf(alls));
+    }
+    for (const some of this.requiredRanges(ctx, id, "some")) {
+      const ranges = [some[0].range, this.range, ...alls.map(([r]) => r.range)];
+      if (DataRange.overlap(ranges)) continue;
+      return new Evidence("data_range_conflict", id, this.prop, some[0].range.description, premisesOf([some, ...alls]));
+    }
+    return null;
+  }
+
+  private outsideValue(ctx: ReasoningContext, id: string): Evidence | null {
+    const bad = ctx.propertyValues(id, this.prop).find((v) => !this.range.includes(v));
+    if (bad === undefined) return null;
+    return new Evidence("outside_range", id, this.prop, this.range.description, [
+      ctx.valueEvidence(id, this.prop, bad),
+    ]);
+  }
+
+  refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    const vals = ctx.propertyValues(id, this.prop);
+    if (this.mode === "all") {
+      return this.outsideValue(ctx, id) ?? this.rangeConflict(ctx, id);
+    }
+    const conflict = this.rangeConflict(ctx, id);
+    if (conflict) return conflict;
+    const spec = ctx.schema.property(this.prop);
+    if (spec.functional && vals.length > 0 && vals.every((v) => !this.range.includes(v))) {
+      return new Evidence(
+        "outside_range",
+        id,
+        this.prop,
+        this.range.description,
+        vals.map((v) => ctx.valueEvidence(id, this.prop, v)),
+      );
+    }
+    return null;
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    // 範囲同士の衝突は some 側だけが報告し、同じ矛盾を二重に数えない。
+    const ref = this.mode === "all" ? this.outsideValue(ctx, id) : this.refutation(ctx, id);
+    return ref ? [{ message: ref.label(), evidence: ref }] : [];
+  }
+
+  explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
+    if (this.satisfied(ctx, id)) return [];
+    const ref = this.refutation(ctx, id);
+    if (ref) return [ref.label()];
+    return [`:${this.prop} に「${this.range.description}」を満たす値が確認されていません。`];
+  }
+}
+
+// ---------- DSL helper functions ----------
+
+export function allValuesFrom(
+  prop: string,
+  options: { readonly isA: ConceptRef; readonly notA?: never } | { readonly notA: ConceptRef; readonly isA?: never },
+): AllValuesFrom | AllValuesFromNot {
+  if ("isA" in options && options.isA !== undefined) {
+    return new AllValuesFrom(prop, options.isA);
+  }
+  if ("notA" in options && options.notA !== undefined) {
+    return new AllValuesFromNot(prop, options.notA);
+  }
+  throw new TypeError("allValuesFrom には isA または notA の一方を指定してください");
+}
+
+export function someValuesFrom(prop: string, options: { readonly isA: FillerInput }): SomeValuesFrom {
+  return new SomeValuesFrom(prop, options.isA);
+}
+
+export function hasValue(
+  prop: string,
+  value: PropertyScalar,
+  options?: { readonly includeNarrower?: boolean },
+): HasValue {
+  return new HasValue(prop, value, options);
+}
+
+export function unionOf(...members: ConceptRef[]): UnionOf {
+  return new UnionOf(members);
+}
+
+export function intersectionOf(...parts: (ConceptRef | Axiom)[]): IntersectionOf {
+  return new IntersectionOf(parts);
+}
+
+export function complementOf(target: ConceptRef): ComplementOf {
+  return new ComplementOf(target);
+}
+
+export function dataSomeValuesFrom(prop: string, options: DataRangeOptions): DataValuesFrom {
+  return new DataValuesFrom("some", prop, options);
+}
+
+export function dataAllValuesFrom(prop: string, options: DataRangeOptions): DataValuesFrom {
+  return new DataValuesFrom("all", prop, options);
+}
