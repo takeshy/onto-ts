@@ -73,4 +73,6 @@ npm run example:latte
 
 ## ライセンス
 
-Apache License 2.0
+Copyright 2026 takeshi morita
+
+Apache License 2.0 で公開しています。全文は [LICENSE](LICENSE)、著作権表示は [NOTICE](NOTICE) を参照してください。
