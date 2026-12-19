@@ -4,7 +4,7 @@ import { it } from "node:test";
 import jsonld from "jsonld";
 import { Parser, type Quad } from "n3";
 import {
-  evaluateFacts, extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaFromJSONLD,
+  evaluateFacts, evaluateOntologyTest, extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaFromJSONLD,
   schemaToJSON, schemaToJSONLD, schemaToTurtle, validateOntology, SchemaJSONError,
 } from "../src/index.ts";
 
@@ -27,6 +27,22 @@ it("stores only frontmatter, the graph and optional test facts and reads either 
   assert.deepEqual(JSON.parse(extractOntologyFacts(before)!), facts);
   assert.equal(extractOntologyJSON(before), extractOntologyJSON(bare));
   assert.equal(extractOntologyFacts('```json\n{"individuals":\n```'), '{"individuals":');
+});
+
+it("compares an explicit subset without using expectations as facts or accepting typos", () => {
+  const schema = schemaFromJSON(draft);
+  const test = { ...facts, expected: { below: { FreeShipping: "refuted" }, missing: { FreeShipping: "entailed" } } } as const;
+  const saved = extractOntologyFacts(ontologyDocument(schema, { facts: test }));
+  const result = evaluateOntologyTest(schema, saved);
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.checks?.map(c => [c.expected, c.actual]), [["refuted", "refuted"], ["entailed", "unknown"]]);
+  assert.deepEqual(evaluateOntologyTest(schema, facts), evaluateFacts(schema, facts));
+  assert.equal(evaluateFacts(schema, test).status, "invalid_facts");
+  for (const expected of [null, {}, [], { guest: { FreeShipping: "unknown" } }, { exact: {} }, { exact: { Typo: "entailed" } }, { exact: { FreeShipping: "yes" } }]) {
+    const bad = evaluateOntologyTest(schema, { ...facts, expected });
+    assert.equal(bad.status, "invalid_facts");
+    assert.match(bad.issues[0]!.path, /^\$\.expected/);
+  }
 });
 
 it("writes one editable OWL rule and uses its edited threshold when reading Markdown", () => {

@@ -11,6 +11,7 @@ import { worldFromFacts, type FactsJSON } from "./facts-json.ts";
 import { lintSchema, type LintIssue } from "./lint.ts";
 import type { IndividualReport, ReportOptions } from "./report.ts";
 import type { Schema } from "./schema.ts";
+import type { ClassificationStatus } from "./snapshot.ts";
 import { checkPrefix, schemaToJSONLD } from "./jsonld.ts";
 import { schemaFromJSONLD } from "./jsonld-reader.ts";
 import { SCHEMA_JSON_FORMAT, SchemaJSONError, schemaFromJSON, type SchemaJSON, type SchemaJSONIssue } from "./schema-json.ts";
@@ -45,10 +46,15 @@ export function extractOntologyFacts(markdown: string): string | null {
   return null;
 }
 
+export interface OntologyTestJSON extends FactsJSON {
+  /** 個体 ID → 概念名 → 期待する判定。判定の入力には含めない。 */
+  readonly expected?: Readonly<Record<string, Readonly<Record<string, ClassificationStatus>>>>;
+}
+
 /** 定義と任意のテスト用事実を別々のコードブロックに保存する。 */
 export function ontologyDocument(
   schema: Schema | SchemaJSON,
-  options: { readonly title?: string; readonly description?: string; readonly body?: string; readonly facts?: FactsJSON } = {},
+  options: { readonly title?: string; readonly description?: string; readonly body?: string; readonly facts?: OntologyTestJSON } = {},
 ): string {
   const title = options.title ?? schema.title ?? "Ontology";
   const lines = ["---", `type: ${ONTOLOGY_DOCUMENT_TYPE}`, `title: ${JSON.stringify(title)}`];
@@ -164,4 +170,49 @@ export function evaluateFacts(schema: Schema, facts: unknown, options: EvaluateO
     ...(options.lang !== undefined ? { lang: options.lang } : {}),
   };
   return { status: "ok", individuals: ids.map((id) => snapshot.report(id, reportOptions)) };
+}
+
+export interface OntologyCheck {
+  readonly individual: string;
+  readonly concept: string;
+  readonly label: string;
+  readonly expected: ClassificationStatus;
+  readonly actual: ClassificationStatus;
+}
+
+/** 期待値を分離してから推論し、指定された個体と概念の組だけを照合する。 */
+export function evaluateOntologyTest(
+  schema: Schema, input: unknown, options: ReportOptions = {},
+): EvaluationResult & { readonly checks?: readonly OntologyCheck[] } {
+  if (typeof input === "string") {
+    try { input = JSON.parse(input); }
+    catch (error) { return { status: "invalid_facts", issues: [{ path: "$", message: String(error) }] }; }
+  }
+  if (!input || typeof input !== "object" || !Object.hasOwn(input, "expected")) return evaluateFacts(schema, input, options);
+  const { expected, ...facts } = input as Record<string, unknown>;
+  const result = evaluateFacts(schema, facts, options);
+  if (result.status !== "ok") return result;
+  const invalid = (path: string, message: string) => ({ status: "invalid_facts" as const, issues: [{ path, message }] });
+  if (!expected || typeof expected !== "object" || Array.isArray(expected) || !Object.keys(expected).length) {
+    return invalid("$.expected", "個体 ID ごとに期待する判定を指定してください");
+  }
+  const reports = new Map(result.individuals.map(i => [i.individual, i.concepts]));
+  const checks: OntologyCheck[] = [];
+  for (const [individual, entries] of Object.entries(expected)) {
+    const path = "$.expected." + individual;
+    const concepts = reports.get(individual);
+    if (!concepts) return invalid(path, "事実にない個体です");
+    if (!entries || typeof entries !== "object" || Array.isArray(entries) || !Object.keys(entries).length) {
+      return invalid(path, "概念名ごとに期待する判定を指定してください");
+    }
+    for (const [concept, status] of Object.entries(entries)) {
+      const report = concepts.find(c => c.concept === concept);
+      if (!report) return invalid(path + "." + concept, "判定対象にない概念です");
+      if (status !== "entailed" && status !== "refuted" && status !== "unknown") {
+        return invalid(path + "." + concept, "entailed / refuted / unknown のいずれかを指定してください");
+      }
+      checks.push({ individual, concept, label: report.label ?? concept, expected: status, actual: report.status });
+    }
+  }
+  return { ...result, checks };
 }

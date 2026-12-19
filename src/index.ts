@@ -144,6 +144,7 @@ export {
   ONTOLOGY_DOCUMENT_PATH,
   ONTOLOGY_DOCUMENT_TYPE,
   evaluateFacts,
+  evaluateOntologyTest,
   extractOntologyFacts,
   extractOntologyJSON,
   ontologyDocument,
@@ -151,6 +152,8 @@ export {
   validateOntology,
   type EvaluateOptions,
   type EvaluationResult,
+  type OntologyCheck,
+  type OntologyTestJSON,
   type OntologySummary,
   type OntologyValidation,
 } from "./okf.ts";
