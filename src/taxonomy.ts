@@ -43,12 +43,13 @@ export class Taxonomy {
         this.subsumptions.set(name, entailed);
       } catch (err) {
         if (err instanceof InconsistencyError) {
-          this.unsatisfiableMap.set(name, err.message);
+          const reason = err.conflicts.map((c) => c.toText()).join("\n");
+          this.unsatisfiableMap.set(name, reason);
           // Unsatisfiable concept is subsumed by every concept (ex falso)
           const allMap = new Map<string, string>();
           for (const other of names) {
             if (other !== name) {
-              allMap.set(other, `:${name} は所属不能のため :${other} に包含されます。\n${err.message}`);
+              allMap.set(other, `:${name} は所属不能のため :${other} に包含されます。\n${reason}`);
             }
           }
           this.subsumptions.set(name, allMap);

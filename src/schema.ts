@@ -1,5 +1,6 @@
 import { assertAnnotationText, normalizeLanguage } from "./annotation.ts";
 import { ConceptMeta } from "./concept.ts";
+import { InconsistencyError } from "./conflict.ts";
 import { Evidence } from "./evidence.ts";
 import { assertName, pairKey, sortedPair } from "./name.ts";
 import { Property, type PropertyOptions } from "./property.ts";
@@ -266,6 +267,8 @@ export class Schema<
   private readonly ancestorsCache = new Map<string, ReadonlySet<string>>();
   private readonly descendantsCache = new Map<string, readonly string[]>();
   private readonly superPropertiesCache = new Map<string, ReadonlySet<string>>();
+  private readonly emptyConcepts = new Map<string, Evidence | null>();
+  private readonly emptyInProgress = new Set<string>();
   private readonly _fingerprint: string;
 
   constructor(builder: SchemaBuilder, tokens: Tokens) {
@@ -568,6 +571,48 @@ export class Schema<
       }
     }
     return false;
+  }
+
+  /**
+   * 概念 name に属する個体が存在し得ないことの証拠。合成した個体で推論して確かめ、結果を保持する。
+   * 循環して問い合わせた場合は、存在し得ると仮定する（推論が不完全になるだけで誤りにはならない）。
+   */
+  emptyConceptProof(ref: ConceptRef): Evidence | null {
+    const name = conceptName(ref);
+    const cached = this.emptyConcepts.get(name);
+    if (cached !== undefined) return cached;
+    if (this.emptyInProgress.has(name)) return null;
+    if (this.triviallySatisfiable(name)) {
+      this.emptyConcepts.set(name, null);
+      return null;
+    }
+    this.emptyInProgress.add(name);
+    let proof: Evidence | null = null;
+    try {
+      const world = this.newWorld();
+      world.individual("__witness__", { type: name });
+      world.reason();
+    } catch (error) {
+      if (!(error instanceof InconsistencyError)) throw error;
+      const reason = error.conflicts.map((c) => c.toText()).join("\n");
+      proof = new Evidence("empty_class", name, "empty", reason);
+    } finally {
+      this.emptyInProgress.delete(name);
+    }
+    this.emptyConcepts.set(name, proof);
+    return proof;
+  }
+
+  // 祖先を含めて必要条件も排他も持たない概念は、推論するまでもなく所属し得る。
+  private triviallySatisfiable(name: string): boolean {
+    const ancestors = this.ancestorsOf(name);
+    for (const anc of ancestors) {
+      if (this.conceptMeta(anc).requirements.length > 0) return false;
+    }
+    for (const [x, y] of this.disjointPairs) {
+      if (ancestors.has(x) && ancestors.has(y)) return false;
+    }
+    return true;
   }
 
   newWorld(): World {

@@ -1,14 +1,20 @@
 import { Evidence } from "./evidence.ts";
 import {
+  closedBounds,
+  emptyFillerProof,
+  rangeConflict,
+  fillerLabel,
+  restrictTo,
   fillerEvidence,
   fillerExclusion,
   fillerKey,
   fillerMatches,
-  fillerSubsumes,
   fillerTurtle,
   normalizeFiller,
   validateFiller,
 } from "./filler.ts";
+import { requirementConflict, requirementCover } from "./requirements.ts";
+import { excludeFiller } from "./axioms.ts";
 import { assertName } from "./name.ts";
 import {
   type Axiom,
@@ -35,81 +41,6 @@ const qualifierEvidence = fillerEvidence;
 const qualifierExclusion = fillerExclusion;
 const qualifierKey = fillerKey;
 const qualifierTurtle = fillerTurtle;
-
-// ---------- 型の必要条件から導く個数の保証 ----------
-
-interface CountRule {
-  readonly prop: string;
-  readonly count: number;
-  readonly qualifier: string | Axiom | null;
-}
-
-function lowerBoundOf(rule: Axiom): CountRule | null {
-  if (rule instanceof MinCardinality) {
-    return { prop: rule.prop, count: rule.minimum, qualifier: rule.qualifier };
-  }
-  if (rule instanceof ExactCardinality) {
-    return { prop: rule.prop, count: rule.count, qualifier: rule.qualifier };
-  }
-  // 存在制約は対象を満たす値が 1 個以上あることを保証する。
-  const some = rule as { kind: string; prop?: string; target?: string | Axiom };
-  if (some.kind === "some_values_from" && some.prop !== undefined && some.target !== undefined) {
-    return { prop: some.prop, count: 1, qualifier: some.target };
-  }
-  return null;
-}
-
-function upperBoundOf(rule: Axiom): CountRule | null {
-  if (rule instanceof MaxCardinality) {
-    return { prop: rule.prop, count: rule.maximum, qualifier: rule.qualifier };
-  }
-  if (rule instanceof ExactCardinality) {
-    return { prop: rule.prop, count: rule.count, qualifier: rule.qualifier };
-  }
-  return null;
-}
-
-/**
- * 個体の型の必要条件から、prop に qualifier を満たす値が minimum 個以上あることを証明する。
- * 下位プロパティの下限や、より狭い対象への下限も上位の下限になる。
- */
-export function guaranteedMinimum(
-  ctx: ReasoningContext,
-  id: string,
-  prop: string,
-  minimum: number,
-  qualifier: string | Axiom | null,
-): Evidence | null {
-  for (const [rule, membership] of ctx.requiredRules(id)) {
-    const bound = lowerBoundOf(rule);
-    if (!bound || bound.count < minimum) continue;
-    if (!ctx.schema.superPropertiesOf(bound.prop).has(prop)) continue;
-    if (!fillerSubsumes(ctx.schema, bound.qualifier, qualifier)) continue;
-    return new Evidence("required_minimum", id, prop, minimum, [membership]);
-  }
-  return null;
-}
-
-/**
- * 個体の型の必要条件から、prop に qualifier を満たす値が maximum 個以下であることを証明する。
- * 上位プロパティの上限や、より広い対象への上限も下位の上限になる。
- */
-export function guaranteedMaximum(
-  ctx: ReasoningContext,
-  id: string,
-  prop: string,
-  maximum: number,
-  qualifier: string | Axiom | null,
-): Evidence | null {
-  for (const [rule, membership] of ctx.requiredRules(id)) {
-    const bound = upperBoundOf(rule);
-    if (!bound || bound.count > maximum) continue;
-    if (!ctx.schema.superPropertiesOf(prop).has(bound.prop)) continue;
-    if (!fillerSubsumes(ctx.schema, qualifier, bound.qualifier)) continue;
-    return new Evidence("required_maximum", id, prop, maximum, [membership]);
-  }
-  return null;
-}
 
 function dedupeBySameAs(ctx: ReasoningContext, values: readonly string[]): string[] {
   const reps: string[] = [];
@@ -171,21 +102,6 @@ function matchingObjectValues(
     if (matchesQualifier(ctx, v, q)) out.push(v);
   }
   return out;
-}
-
-function possibleObjectCandidates(
-  ctx: ReasoningContext,
-  owner: string,
-  prop: string,
-  q: string | Axiom | null,
-): string[] {
-  const raw: string[] = [];
-  for (const v of ctx.propertyValues(owner, prop)) {
-    if (typeof v !== "string") continue;
-    if (qualifierExclusion(ctx, v, q)) continue;
-    raw.push(v);
-  }
-  return dedupeBySameAs(ctx, raw);
 }
 
 function distinctPremises(
@@ -256,7 +172,7 @@ export class MinCardinality implements Axiom {
     if (this.minimum === 0) return true;
     const matches = matchingObjectValues(ctx, id, this.prop, this.qualifier);
     if (findDistinctSubset(ctx, matches, this.minimum) !== null) return true;
-    return guaranteedMinimum(ctx, id, this.prop, this.minimum, this.qualifier) !== null;
+    return requirementCover(ctx, id, this) !== null;
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
@@ -266,8 +182,7 @@ export class MinCardinality implements Axiom {
       this.qualifier === null
         ? this.minimum
         : Object.freeze({ count: this.minimum, isA: qualifierKey(this.qualifier) });
-    const guarantee =
-      chosen === null ? guaranteedMinimum(ctx, id, this.prop, this.minimum, this.qualifier) : null;
+    const guarantee = chosen === null ? requirementCover(ctx, id, this) : null;
     return new Evidence(
       "min_cardinality",
       id,
@@ -283,22 +198,18 @@ export class MinCardinality implements Axiom {
     if (emptyProof) {
       return new Evidence("cardinality_shortage", id, this.prop, this.minimum, [emptyProof]);
     }
-    const limit = guaranteedMaximum(ctx, id, this.prop, this.minimum - 1, this.qualifier);
+    const empty = emptyFillerProof(ctx.schema, this.qualifier) ?? rangeConflict(ctx.schema, this.prop, this.qualifier);
+    if (empty) return new Evidence("cardinality_shortage", id, this.prop, this.minimum, [empty]);
+    const limit = requirementConflict(ctx, id, this);
     if (limit) {
       return new Evidence("cardinality_shortage", id, this.prop, this.minimum, [limit]);
     }
-    const owner = ctx.closureOwner(id, this.prop);
-    if (!owner) return null;
-    const candidates = possibleObjectCandidates(ctx, owner, this.prop, this.qualifier);
-    if (candidates.length >= this.minimum) return null;
-    const premises: Evidence[] = [ctx.closureEvidence(owner, this.prop)];
-    if (owner !== id) premises.push(ctx.identityEvidence(id, owner));
-    for (const v of ctx.propertyValues(owner, this.prop)) {
-      if (typeof v !== "string") continue;
-      const excl = qualifierExclusion(ctx, v, this.qualifier);
-      if (excl) premises.push(ctx.valueEvidence(owner, this.prop, v), excl);
+    for (const bound of closedBounds(ctx, id, this.prop, this.qualifier)) {
+      if (bound.candidates.length < this.minimum) {
+        return new Evidence("cardinality_shortage", id, this.prop, this.minimum, bound.facts);
+      }
     }
-    return new Evidence("cardinality_shortage", id, this.prop, this.minimum, premises);
+    return null;
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
@@ -313,24 +224,29 @@ export class MinCardinality implements Axiom {
         evidence: new Evidence("domain", id, this.prop, spec.domain, [membership]),
       });
     }
-    const owner = ctx.closureOwner(id, this.prop);
-    if (!owner) return out;
-    const candidates = possibleObjectCandidates(ctx, owner, this.prop, this.qualifier);
-    if (candidates.length === this.minimum) {
-      const basePremises: Evidence[] = [membership, ctx.closureEvidence(owner, this.prop)];
-      if (owner !== id) basePremises.push(ctx.identityEvidence(id, owner));
+    for (const bound of closedBounds(ctx, id, this.prop, this.qualifier)) {
+      const candidates = bound.candidates;
+      if (candidates.length !== this.minimum) continue;
+      const basePremises: Evidence[] = [membership, ...bound.facts];
+      const known = new Set(ctx.propertyValues(id, this.prop));
       for (let i = 0; i < candidates.length; i++) {
         const a = candidates[i]!;
-        if (typeof this.qualifier === "string" && ctx.hasRecord(a) && !ctx.instanceOf(a, this.qualifier)) {
+        if (!known.has(a)) {
           out.push({
-            kind: "type",
-            targetId: a,
-            concept: this.qualifier,
-            evidence: new Evidence("count_type", a, "type", this.qualifier, [
-              ...basePremises,
-              ctx.valueEvidence(owner, this.prop, a),
-            ]),
+            kind: "value",
+            targetId: id,
+            prop: this.prop,
+            value: a,
+            evidence: new Evidence("required_reference", id, this.prop, a, basePremises),
           });
+        }
+        if (this.qualifier !== null && ctx.hasRecord(a) && !matchesQualifier(ctx, a, this.qualifier)) {
+          const reason = new Evidence("count_type", a, "type", fillerLabel(this.qualifier), basePremises);
+          out.push(
+            typeof this.qualifier === "string"
+              ? { kind: "type", targetId: a, concept: this.qualifier, evidence: reason }
+              : restrictTo(a, this.qualifier, reason),
+          );
         }
         for (let j = i + 1; j < candidates.length; j++) {
           const b = candidates[j]!;
@@ -339,11 +255,7 @@ export class MinCardinality implements Axiom {
               kind: "different",
               leftId: a,
               rightId: b,
-              evidence: new Evidence("count_difference", a, "different_from", b, [
-                ...basePremises,
-                ctx.valueEvidence(owner, this.prop, a),
-                ctx.valueEvidence(owner, this.prop, b),
-              ]),
+              evidence: new Evidence("count_difference", a, "different_from", b, basePremises),
             });
           }
         }
@@ -399,11 +311,8 @@ export class MaxCardinality implements Axiom {
     if (ctx.schema.emptyPropertyProof(this.prop)) return true;
     const spec = ctx.schema.property(this.prop);
     if (spec.functional && this.maximum >= 1) return true;
-    if (guaranteedMaximum(ctx, id, this.prop, this.maximum, this.qualifier)) return true;
-    const owner = ctx.closureOwner(id, this.prop);
-    if (!owner) return false;
-    const candidates = possibleObjectCandidates(ctx, owner, this.prop, this.qualifier);
-    return candidates.length <= this.maximum;
+    if (requirementCover(ctx, id, this)) return true;
+    return closedBounds(ctx, id, this.prop, this.qualifier).some((b) => b.candidates.length <= this.maximum);
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
@@ -421,24 +330,21 @@ export class MaxCardinality implements Axiom {
         new Evidence("functional", id, this.prop, 1),
       ]);
     }
-    const limit = guaranteedMaximum(ctx, id, this.prop, this.maximum, this.qualifier);
+    const limit = requirementCover(ctx, id, this);
     if (limit) {
       return new Evidence("max_cardinality", id, this.prop, obj, [limit]);
     }
-    const owner = ctx.closureOwner(id, this.prop);
-    const premises: Evidence[] = [];
-    if (owner) {
-      premises.push(ctx.closureEvidence(owner, this.prop));
-      if (owner !== id) premises.push(ctx.identityEvidence(id, owner));
-    }
-    return new Evidence("max_cardinality", id, this.prop, obj, premises);
+    const bound = closedBounds(ctx, id, this.prop, this.qualifier).find(
+      (b) => b.candidates.length <= this.maximum,
+    );
+    return new Evidence("max_cardinality", id, this.prop, obj, bound ? bound.facts : []);
   }
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
     const matches = matchingObjectValues(ctx, id, this.prop, this.qualifier);
     const excess = findDistinctSubset(ctx, matches, this.maximum + 1);
     if (!excess) {
-      const required = guaranteedMinimum(ctx, id, this.prop, this.maximum + 1, this.qualifier);
+      const required = requirementConflict(ctx, id, this);
       return required
         ? new Evidence("cardinality_excess", id, this.prop, this.maximum, [required])
         : null;
@@ -458,19 +364,14 @@ export class MaxCardinality implements Axiom {
     if (values.length === 0) return out;
 
     if (this.maximum === 0) {
-      if (typeof this.qualifier === "string") {
+      if (this.qualifier !== null) {
         for (const v of values) {
-          if (ctx.hasRecord(v)) {
-            out.push({
-              kind: "exclude",
-              targetId: v,
-              concept: this.qualifier,
-              evidence: new Evidence("limit_exclusion", v, "not_a", this.qualifier, [
-                membership,
-                ctx.valueEvidence(id, this.prop, v),
-              ]),
-            });
-          }
+          if (!ctx.hasRecord(v) || qualifierExclusion(ctx, v, this.qualifier)) continue;
+          const reason = new Evidence("limit_exclusion", v, "not_a", fillerLabel(this.qualifier), [
+            membership,
+            ctx.valueEvidence(id, this.prop, v),
+          ]);
+          out.push(...excludeFiller(v, this.qualifier, reason));
         }
       }
       return out;
@@ -500,17 +401,18 @@ export class MaxCardinality implements Axiom {
           nonDiffTarget = f;
         }
       }
-      if (diffCount === full.length && typeof this.qualifier === "string" && ctx.hasRecord(v)) {
-        out.push({
-          kind: "exclude",
-          targetId: v,
-          concept: this.qualifier,
-          evidence: new Evidence("limit_exclusion", v, "not_a", this.qualifier, [
-            ...fullPremises,
-            ctx.valueEvidence(id, this.prop, v),
-            ...diffsFromAll,
-          ]),
-        });
+      if (
+        diffCount === full.length &&
+        this.qualifier !== null &&
+        ctx.hasRecord(v) &&
+        !qualifierExclusion(ctx, v, this.qualifier)
+      ) {
+        const reason = new Evidence("limit_exclusion", v, "not_a", fillerLabel(this.qualifier), [
+          ...fullPremises,
+          ctx.valueEvidence(id, this.prop, v),
+          ...diffsFromAll,
+        ]);
+        out.push(...excludeFiller(v, this.qualifier, reason));
       } else if (
         diffCount === full.length - 1 &&
         nonDiffTarget !== null &&

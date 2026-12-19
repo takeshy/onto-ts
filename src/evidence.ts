@@ -81,7 +81,20 @@ export type EvidenceKind =
   | "required_minimum"
   | "required_maximum"
   | "functional_difference"
-  | "data_range_conflict";
+  | "data_range_conflict"
+  | "required_rule"
+  | "requirement_conflict"
+  | "nested_requirement"
+  | "derived_bound"
+  | "required_reference"
+  | "value_refutation"
+  | "property_partition"
+  | "partition_exclusion"
+  | "common_value"
+  | "empty_class"
+  | "empty_scope"
+  | "denied_definition"
+  | "case_split";
 
 // 概念名なら :Name、入れ子の式などはそのままの文で表示する。
 function termLabel(o: unknown): string {
@@ -233,7 +246,9 @@ export class Evidence {
       case "disjoint_property":
         return `排他プロパティにより :${s} の :${p} に ${JSON.stringify(o)} は含まれません。`;
       case "empty_property":
-        return `:${s} は排他な上位プロパティを継承しているため値を持てません。`;
+        return Array.isArray(o)
+          ? `:${s} は排他な上位プロパティ ${(o as unknown[]).map((x) => `:${String(x)}`).join(" と ")} を継承しているため値を持てません。`
+          : `:${s} は排他な上位プロパティを継承しているため値を持てません。`;
       case "negative_property":
       case "negative_assertion":
         return `:${s} の :${p} に ${JSON.stringify(o)} は含まれないと明示されています。`;
@@ -291,6 +306,34 @@ export class Evidence {
         return `型の必要条件により :${s} の :${p} の値は ${String(o)} 個以下です。`;
       case "functional_difference":
         return `機能性 :${p} の値が異なるため :${s} と :${String(o)} は別個体です。`;
+      case "required_rule":
+        return `:${s} の必要条件から ${String(o)} が成り立ちます。`;
+      case "requirement_conflict":
+        return `反例: :${s} の必要条件は ${String(o)} と両立しません。`;
+      case "nested_requirement":
+        return `:${s} は ${String(o)} を満たす必要があります。`;
+      case "empty_class":
+        return p === "not_a"
+          ? `:${String(o)} は所属不能なので、:${s} は :${String(o)} に属しません。`
+          : `:${s} に属する個体は存在し得ません。`;
+      case "case_split":
+        return `:${s} が :${String(o)} に属する場合も属さない場合も、和集合のいずれかが成り立ちます（場合分け）。`;
+      case "denied_definition":
+        return `定義された概念に属さないため、:${s} は ${termLabel(o)} を満たしません。`;
+      case "empty_scope":
+        return `${termLabel(s)} を満たす個体は存在し得ません。`;
+      case "common_value":
+        return `残る全候補に共通する値なので :${s} は ${termLabel(o)} の条件を受けます。`;
+      case "property_partition":
+        return `上位の枠と排他的な下位プロパティの必要数から :${s} の :${p} に :${String(o)} があります。`;
+      case "partition_exclusion":
+        return `型付きの枠が埋まっているため :${s} は :${String(o)} に属しません。`;
+      case "value_refutation":
+        return `必要条件により :${s} の :${p} に :${String(o)} は含まれません。`;
+      case "required_reference":
+        return `必要数と閉鎖した候補から :${s} の :${p} に :${String(o)} があります。`;
+      case "derived_bound":
+        return `:${s} について、${String(o)}`;
       case "data_range_conflict":
         return `反例: :${s} の :${p} に範囲条件（${String(o)}）を満たす値は存在できません。`;
     }

@@ -1,4 +1,5 @@
 import { Conflict, InconsistencyError } from "./conflict.ts";
+import { requirementDenial } from "./requirements.ts";
 import { Evidence } from "./evidence.ts";
 import type { SourceInfo } from "./fact-sources.ts";
 import { IdentityGraph } from "./identity.ts";
@@ -8,7 +9,12 @@ import type { PropertyScalar } from "./property.ts";
 import type { RecordSnapshotData } from "./record.ts";
 import type { Schema } from "./schema.ts";
 import { Snapshot } from "./snapshot.ts";
-import { collectRequiredRules } from "./filler.ts";
+import { collectRequiredRules, disjointScopes, isCounted, isUniversal, maximumOf, ruleKey, scopeOf } from "./filler.ts";
+import { deriveImplications, describeImplication } from "./cardinality-implications.ts";
+import { MaxCardinality, MinCardinality } from "./cardinality.ts";
+import { PropertyBounds } from "./property-bounds.ts";
+import { closedBounds, fillerEvidence, fillerLabel, fillerMatches, minimumOf } from "./filler.ts";
+import { excludeFiller } from "./axioms.ts";
 import type { Axiom, ReasoningContext } from "./types.ts";
 
 export interface RelationGraph {
@@ -29,6 +35,8 @@ export class Reasoner implements ReasoningContext {
   private readonly identity: IdentityGraph;
   private readonly derivedDifferences = new Map<string, Evidence>();
   private readonly derivedValues = new Map<string, [string, string, PropertyScalar, Evidence]>();
+  /** 個体ごとの匿名の制約。値を特定せずに、入れ子の条件や導出した上下限を保持する。 */
+  private readonly restrictions = new Map<string, Map<string, readonly [Axiom, Evidence]>>();
   private relations: RelationGraph;
   private negativeRelations: NegativeRelations;
 
@@ -99,6 +107,10 @@ export class Reasoner implements ReasoningContext {
       if (this.inferDifferences()) changed = true;
       if (this.inferDomainAndRange()) changed = true;
       if (this.propagateConsequences()) changed = true;
+      if (this.inferCardinalityRestrictions()) changed = true;
+      if (this.inferPartitions()) changed = true;
+      if (this.inferRestrictionDifferences()) changed = true;
+      if (this.applyDeniedDefinitions()) changed = true;
       if (this.classifyConcepts()) changed = true;
       if (this.propagateExclusions()) changed = true;
       if (this.shareTypes()) changed = true;
@@ -132,6 +144,7 @@ export class Reasoner implements ReasoningContext {
       this.sources,
       options.incremental ?? false,
       options.recomputedIds ?? [...this.records.keys()],
+      this.restrictions,
     );
   }
 
@@ -183,6 +196,15 @@ export class Reasoner implements ReasoningContext {
       }
     }
 
+    const empty = this.schema.emptyConceptProof(concept);
+    if (empty) return new Evidence("empty_class", id, "not_a", concept, [empty]);
+    // 匿名の必要条件（和集合・補集合など）と両立しない概念には属せない。
+    for (const [rule, proof] of this.requiredRules(id)) {
+      if (rule.kind === "parent" || isCounted(rule) || isUniversal(rule)) continue;
+      if (disjointScopes(this.schema, rule, concept)) {
+        return new Evidence("requirement_conflict", id, "conflicts", concept, [proof]);
+      }
+    }
     const meta = this.schema.conceptMeta(concept);
     return meta.refutation(this, id);
   }
@@ -273,7 +295,25 @@ export class Reasoner implements ReasoningContext {
 requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
     const types = this.typesMap.get(id);
     if (!types) return [];
-    return collectRequiredRules(this.schema, types, (type) => this.typeEvidence(id, type));
+    return collectRequiredRules(
+      this.schema,
+      types,
+      (type) => this.typeEvidence(id, type),
+      this.restrictions.get(id),
+    );
+  }
+
+  private addRestriction(id: string, rule: Axiom, ev: Evidence): boolean {
+    if (!this.records.has(id)) return false;
+    let map = this.restrictions.get(id);
+    if (!map) {
+      map = new Map();
+      this.restrictions.set(id, map);
+    }
+    const key = ruleKey(rule);
+    if (map.has(key)) return false;
+    map.set(key, Object.freeze([rule, ev] as const));
+    return true;
   }
 
   isNegatedValue(id: string, prop: string, value: PropertyScalar): boolean {
@@ -301,7 +341,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
       }
     }
 
-    return null;
+    return requirementDenial(this, id, prop, value);
   }
 
   // ---------- Internal inference steps ----------
@@ -533,6 +573,16 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
             }
           }
         }
+        for (const [rule, proof] of [...(this.restrictions.get(from)?.values() ?? [])]) {
+          for (const to of members) {
+            if (to === from) continue;
+            const shared = new Evidence("nested_requirement", to, "satisfies", (proof.object as string) ?? rule.kind, [
+              this.identityEvidence(to, from),
+              proof,
+            ]);
+            if (this.addRestriction(to, rule, shared)) changed = true;
+          }
+        }
         for (const [exclType, exclProof] of [...fromExcls]) {
           for (const to of members) {
             if (to === from) continue;
@@ -750,14 +800,21 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
 
   private propagateConsequences(): boolean {
     let changed = false;
-    for (const [id, types] of this.typesMap) {
-      for (const type of [...types]) {
-        const meta = this.schema.conceptMeta(type);
-        const membership = this.typeEvidence(id, type);
-        for (const rule of meta.requirements) {
+    for (const id of this.typesMap.keys()) {
+      for (const [rule, membership] of this.requiredRules(id)) {
+        if (rule.kind === "parent") {
+          const name = (rule as unknown as { name: string }).name;
+          const ev = new Evidence("inherited", id, "type", name, [membership]);
+          if (this.addType(id, name, ev)) changed = true;
+          continue;
+        }
+        {
           if (!rule.consequences) continue;
           for (const c of rule.consequences(this, id, membership)) {
             switch (c.kind) {
+              case "restrict":
+                if (this.addRestriction(c.targetId, c.rule, c.evidence)) changed = true;
+                break;
               case "type":
                 if (this.addType(c.targetId, c.concept, c.evidence)) changed = true;
                 break;
@@ -789,6 +846,304 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
       }
     }
     return changed;
+  }
+
+  /** 型の個数制約・全称制約と観測した値の個数から、新しい匿名の制約を導く。 */
+  private inferCardinalityRestrictions(): boolean {
+    let changed = false;
+    for (const id of this.records.keys()) {
+      const sources = new Map<Axiom, Evidence>();
+      for (const [rule, proof] of this.requiredRules(id)) {
+        if ((isCounted(rule) || isUniversal(rule)) && !sources.has(rule)) sources.set(rule, proof);
+      }
+      if (sources.size === 0) continue;
+      const props = new Set<string>();
+      for (const rule of sources.keys()) {
+        if (isCounted(rule) && maximumOf(rule) !== null && scopeOf(rule) === null) {
+          props.add((rule as unknown as { prop: string }).prop);
+        }
+      }
+      for (const prop of props) this.observedMinima(id, prop, sources);
+      if (this.schema.disjointPropertyPairs.length > 0) {
+        // 下位プロパティの既知の値の個数も、排他的な下位との合算に使う。
+        for (const prop of this.relations.values.get(id)?.keys() ?? []) {
+          const spec = this.schema.property(prop);
+          if (spec.isObject() && spec.superProperties.length > 0) this.observedMinima(id, prop, sources);
+        }
+        // 閉鎖と機能性による上限も、明示した上限と同じ計算に渡す。
+        const parents = new Set<string>();
+        for (const rule of sources.keys()) {
+          if (!isCounted(rule) || minimumOf(rule) === 0) continue;
+          const prop = (rule as unknown as { prop: string }).prop;
+          if (this.schema.property(prop).superProperties.length === 0) continue;
+          for (const sup of this.schema.superPropertiesOf(prop)) parents.add(sup);
+        }
+        for (const prop of parents) {
+          const bound = this.upperBound(id, prop, Number.POSITIVE_INFINITY);
+          if (bound && bound.evidence.kind !== "required_rule") {
+            sources.set(new MaxCardinality(prop, bound.count), bound.evidence);
+          }
+        }
+      }
+      for (const imp of deriveImplications(this.schema, [...sources.keys()])) {
+        const facts = imp.reasons.map((r) => sources.get(r)!).filter((e) => e !== undefined);
+        const prop = (imp.rule as unknown as { prop: string }).prop;
+        const ev = new Evidence("derived_bound", id, prop, describeImplication(imp.kind, imp.rule), facts);
+        sources.set(imp.rule, ev);
+        if (this.addRestriction(id, imp.rule, ev)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * 定義された概念に属さないと分かり、定義の他の条件がすべて成り立つなら、残る条件は成り立たない。
+   * 否定を表せる条件（制約・和集合・補集合・概念名）だけを個体の制約として引き継ぐ。
+   */
+  private applyDeniedDefinitions(): boolean {
+    let changed = false;
+    for (const [id, excluded] of this.exclusions) {
+      for (const name of [...excluded.keys()]) {
+        const meta = this.schema.conceptMeta(name);
+        for (const rule of meta.axioms) {
+          const facts = meta.deniedConditionFacts(this, id, rule);
+          if (!facts) continue;
+          const reason = new Evidence("denied_definition", id, "not_a", fillerLabel(rule), facts);
+          for (const c of excludeFiller(id, rule, reason)) {
+            if (c.kind === "exclude" && this.addExclusion(c.targetId, c.concept, c.evidence)) changed = true;
+            else if (c.kind === "type" && this.addType(c.targetId, c.concept, c.evidence)) changed = true;
+            else if (c.kind === "restrict" && this.addRestriction(c.targetId, c.rule, c.evidence)) changed = true;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  /** 片方に課された条件をもう片方が満たせないなら、二者は別個体。 */
+  private inferRestrictionDifferences(): boolean {
+    let changed = false;
+    const ids = [...this.records.keys()];
+    const record = (a: string, b: string, ev: Evidence): void => {
+      const key = pairKey(a, b);
+      if (this.differentPairs.has(key) || this.derivedDifferences.has(key)) return;
+      this.derivedDifferences.set(key, ev);
+      changed = true;
+    };
+    for (const a of ids) {
+      const rules = [...(this.restrictions.get(a)?.values() ?? [])];
+      const types = this.typesMap.get(a)!;
+      for (const b of ids) {
+        if (a === b || this.identity.same(a, b)) continue;
+        const key = pairKey(a, b);
+        if (this.differentPairs.has(key) || this.derivedDifferences.has(key)) continue;
+        let found: Evidence | null = null;
+        for (const [type, excl] of this.exclusions.get(b) ?? []) {
+          if (types.has(type)) {
+            found = new Evidence("different", a, "different_from", b, [this.typeEvidence(a, type), excl]);
+            break;
+          }
+        }
+        for (const [rule, proof] of rules) {
+          if (found) break;
+          const ref = rule.refutation(this, b);
+          if (ref) found = new Evidence("different", a, "different_from", b, [proof, ref]);
+        }
+        if (found) record(a, b, found);
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * prop の値の個数の上限。機能性、閉鎖した一覧、必要条件の上限のうち最小のもの。
+   * threshold を超える上限は返さない。
+   */
+  private upperBound(id: string, prop: string, threshold: number): { count: number; evidence: Evidence } | null {
+    let best: { count: number; evidence: Evidence } | null = null;
+    const offer = (count: number, evidence: Evidence): void => {
+      if (count <= threshold && (!best || count < best.count)) best = { count, evidence };
+    };
+    for (const sup of this.schema.superPropertiesOf(prop)) {
+      if (this.schema.property(sup).functional) offer(1, new Evidence("functional", id, sup, 1));
+    }
+    for (const bound of closedBounds(this, id, prop, null)) {
+      offer(bound.candidates.length, new Evidence("max_cardinality", id, prop, bound.candidates.length, bound.facts));
+    }
+    const supers = this.schema.superPropertiesOf(prop);
+    for (const [rule, proof] of this.requiredRules(id)) {
+      if (!isCounted(rule) || scopeOf(rule) !== null) continue;
+      const max = maximumOf(rule);
+      if (max === null || !supers.has((rule as unknown as { prop: string }).prop)) continue;
+      offer(max, proof);
+    }
+    return best;
+  }
+
+  /**
+   * 上位プロパティの枠を排他的な下位プロパティの必要数が占めるとき、
+   * どの下位にも入れない値を除いて、残る一つの下位プロパティの辺を補う。
+   */
+  private inferPartitions(): boolean {
+    if (this.schema.disjointPropertyPairs.length === 0) return false;
+    let changed = false;
+    for (const id of this.records.keys()) {
+      const sources = new Map<Axiom, Evidence>();
+      const limits: [Axiom, Evidence][] = [];
+      for (const [rule, proof] of this.requiredRules(id)) {
+        if (!isCounted(rule)) continue;
+        const prop = (rule as unknown as { prop: string }).prop;
+        if (minimumOf(rule) > 0 && this.schema.property(prop).superProperties.length > 0 && !sources.has(rule)) {
+          sources.set(rule, proof);
+        }
+        const max = maximumOf(rule);
+        if (max !== null && max > 0 && scopeOf(rule) !== null) limits.push([rule, proof]);
+      }
+      const propMap = this.relations.values.get(id);
+      for (const prop of propMap?.keys() ?? []) {
+        const spec = this.schema.property(prop);
+        if (spec.isObject() && spec.superProperties.length > 0) this.observedMinima(id, prop, sources);
+      }
+      if (sources.size === 0) continue;
+      const bounds = new PropertyBounds(this.schema, [...sources.keys()]);
+      const results: Evidence[] = [];
+      bounds.eachGroup((parent, parts, total) => {
+        const values = this.objectValues(id, parent);
+        if (values.length === 0) return;
+        let limit = this.upperBound(id, parent, total);
+        if (!limit && parts.length === 1 && values.length > 1) {
+          limit = this.upperBound(id, parent, total + values.length - 1);
+        }
+        if (!limit || limit.count < total) return;
+        this.partitionValues(id, parent, parts, sources, values, limit.evidence, limit.count - total, null, results);
+      });
+      for (const [rule, proof] of limits) {
+        const q = scopeOf(rule)!;
+        const prop = (rule as unknown as { prop: string }).prop;
+        const values = this.objectValues(id, prop).filter((v) => this.records.has(v));
+        if (values.length === 0) continue;
+        bounds.forScope(q)?.eachGroup((parent, parts, total) => {
+          if (parent !== prop || total !== maximumOf(rule)) return;
+          this.partitionValues(id, parent, parts, sources, values, proof, 0, q, results);
+        });
+      }
+      for (const ev of results) {
+        if (ev.kind === "partition_exclusion") {
+          if (this.addExclusion(ev.subject, String(ev.object), ev)) changed = true;
+        } else {
+          const key = negEdgeKey(ev.subject, ev.predicate, ev.object as string);
+          if (!this.derivedValues.has(key) && !this.propertyValues(ev.subject, ev.predicate).includes(ev.object as string)) {
+            this.derivedValues.set(key, [ev.subject, ev.predicate, ev.object as string, ev]);
+            changed = true;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  private objectValues(id: string, prop: string): string[] {
+    return [...new Set(this.propertyValues(id, prop))].filter((v): v is string => typeof v === "string");
+  }
+
+  private partitionValues(
+    id: string,
+    parent: string,
+    parts: readonly Axiom[],
+    sources: ReadonlyMap<Axiom, Evidence>,
+    values: readonly string[],
+    limit: Evidence,
+    remaining: number,
+    qualifier: string | Axiom | null,
+    out: Evidence[],
+  ): void {
+    const partProp = (r: Axiom): string => (r as unknown as { prop: string }).prop;
+    const known = new Set(parts.flatMap((r) => this.propertyValues(id, partProp(r))));
+    for (const value of values) {
+      if (known.has(value)) continue;
+      let outside: Evidence[] = [];
+      if (remaining > 0) {
+        const found = this.outsideMinimum(id, parent, remaining, partProp(parts[0]!), value);
+        if (!found) continue;
+        outside = found;
+      }
+      const denials = new Map<Axiom, Evidence>();
+      for (const r of parts) {
+        const proof = this.negativeEvidence(id, partProp(r), value);
+        if (proof) denials.set(r, proof);
+      }
+      const possible = parts.filter((r) => !denials.has(r));
+      if (possible.length > 1) continue;
+      const facts = [this.valueEvidence(id, parent, value), limit, ...outside];
+      if (qualifier !== null && fillerMatches(this, value, qualifier)) facts.push(fillerEvidence(this, value, qualifier));
+      for (const r of parts) facts.push(sources.get(r)!);
+      // 型付きの全枠が埋まり、そのどれにも入れない値は対象の型に属せない。
+      if (qualifier !== null && !fillerMatches(this, value, qualifier)) {
+        if (possible.length > 0 || typeof qualifier !== "string" || this.disjointFrom(value, qualifier)) continue;
+        out.push(new Evidence("partition_exclusion", value, "not_a", qualifier, [...facts, ...denials.values()]));
+        continue;
+      }
+      // 全枝が否定された場合も、他の枝の否定から最後の辺が必須になる。衝突は不動点で検査する。
+      const chosen = possible[0] ?? parts[0]!;
+      for (const [r, d] of denials) if (r !== chosen) facts.push(d);
+      out.push(new Evidence("property_partition", id, partProp(chosen), value, facts));
+    }
+  }
+
+  // 下位の辺が否定された既知の値は、その下位の必須数と重ならない。値同士の相異性も必要。
+  private outsideMinimum(id: string, parent: string, needed: number, child: string, distinctFrom: string): Evidence[] | null {
+    const denied: [string, Evidence[]][] = [];
+    for (const v of this.objectValues(id, parent)) {
+      if (v === distinctFrom) continue;
+      const proof = this.negativeEvidence(id, child, v);
+      if (!proof) continue;
+      const diff = this.differenceEvidence(v, distinctFrom);
+      if (!diff) continue;
+      denied.push([v, [this.valueEvidence(id, parent, v), proof, diff]]);
+    }
+    const chosen: [string, Evidence[]][] = [];
+    const search = (start: number): boolean => {
+      if (chosen.length === needed) return true;
+      for (let i = start; i < denied.length; i++) {
+        const cand = denied[i]!;
+        if (!chosen.every(([c]) => this.differentFrom(c, cand[0]))) continue;
+        chosen.push(cand);
+        if (search(i + 1)) return true;
+        chosen.pop();
+      }
+      return false;
+    };
+    if (!search(0)) return null;
+    const facts = chosen.flatMap(([, f]) => f);
+    for (let i = 0; i < chosen.length; i++) {
+      for (let j = i + 1; j < chosen.length; j++) facts.push(this.differenceEvidence(chosen[i]![0], chosen[j]![0])!);
+    }
+    return facts;
+  }
+
+  // 確認できた値の個数（相異性の証明できた数）を、型の下限と同じく上限との比較に使う。
+  private observedMinima(id: string, prop: string, sources: Map<Axiom, Evidence>): void {
+    const values = [...new Set(this.propertyValues(id, prop))].filter((v): v is string => typeof v === "string");
+    if (values.length === 0) return;
+    const groups = new Map<string | null, string[]>([[null, values]]);
+    for (const v of values) {
+      for (const type of this.typesMap.get(v) ?? []) {
+        const list = groups.get(type) ?? [];
+        list.push(v);
+        groups.set(type, list);
+      }
+    }
+    for (const [type, targets] of groups) {
+      let best: MinCardinality | null = null;
+      for (let n = targets.length; n >= 1; n--) {
+        const rule = type === null ? new MinCardinality(prop, n) : new MinCardinality(prop, n, { isA: type });
+        if (rule.satisfied(this, id)) {
+          best = rule;
+          break;
+        }
+      }
+      if (best) sources.set(best, best.evidence(this, id));
+    }
   }
 
   private classifyConcepts(): boolean {

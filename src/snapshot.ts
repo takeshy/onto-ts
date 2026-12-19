@@ -1,4 +1,5 @@
 import { MethodConflictError } from "./conflict.ts";
+import { requirementDenial } from "./requirements.ts";
 import { SnapshotDiff } from "./diff.ts";
 import { Evidence } from "./evidence.ts";
 import type { SourceInfo } from "./fact-sources.ts";
@@ -32,7 +33,7 @@ import {
   type Axiom,
   type ReasoningContext,
 } from "./types.ts";
-import { collectRequiredRules } from "./filler.ts";
+import { collectRequiredRules, disjointScopes, isCounted, isUniversal } from "./filler.ts";
 import { World } from "./world.ts";
 
 export type ClassificationStatus = "entailed" | "refuted" | "unknown";
@@ -101,6 +102,7 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
   private readonly negativeRelations: NegativeRelations;
   private readonly identity: IdentityGraph;
   private readonly derivedDifferences: ReadonlyMap<string, Evidence>;
+  private readonly restrictions: ReadonlyMap<string, ReadonlyMap<string, readonly [Axiom, Evidence]>>;
 
   constructor(
     schema: Schema,
@@ -117,7 +119,9 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     sources: ReadonlyMap<string, SourceInfo> = new Map(),
     incremental = false,
     recomputedIds: readonly string[] = [],
+    restrictions: ReadonlyMap<string, ReadonlyMap<string, readonly [Axiom, Evidence]>> = new Map(),
   ) {
+    this.restrictions = restrictions;
     this.schema = schema;
     this.records = records;
     this.typesMap = typesMap;
@@ -647,6 +651,15 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
         }
       }
     }
+    const empty = this.schema.emptyConceptProof(concept);
+    if (empty) return new Evidence("empty_class", id, "not_a", concept, [empty]);
+    // 匿名の必要条件（和集合・補集合など）と両立しない概念には属せない。
+    for (const [rule, proof] of this.requiredRules(id)) {
+      if (rule.kind === "parent" || isCounted(rule) || isUniversal(rule)) continue;
+      if (disjointScopes(this.schema, rule, concept)) {
+        return new Evidence("requirement_conflict", id, "conflicts", concept, [proof]);
+      }
+    }
     return this.schema.conceptMeta(concept).refutation(this, id);
   }
 
@@ -736,7 +749,12 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
   requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
     const types = this.typesMap.get(id);
     if (!types) return [];
-    return collectRequiredRules(this.schema, types, (type) => this.typeEvidence(id, type));
+    return collectRequiredRules(
+      this.schema,
+      types,
+      (type) => this.typeEvidence(id, type),
+      this.restrictions.get(id),
+    );
   }
 
   isNegatedValue(id: string, prop: string, value: PropertyScalar): boolean {
@@ -761,6 +779,6 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
         }
       }
     }
-    return null;
+    return requirementDenial(this, id, prop, value);
   }
 }

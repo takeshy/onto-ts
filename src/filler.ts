@@ -1,6 +1,13 @@
 import { Evidence } from "./evidence.ts";
 import { assertName } from "./name.ts";
-import { conceptName, type Axiom, type ConceptRef, type ReasoningContext, type SchemaLike } from "./types.ts";
+import {
+  conceptName,
+  type Axiom,
+  type ConceptRef,
+  type Consequence,
+  type ReasoningContext,
+  type SchemaLike,
+} from "./types.ts";
 
 // 存在制約・個数制約の対象（filler）。概念名か、入れ子のクラス式を取る。
 export type Filler = string | Axiom;
@@ -59,19 +66,20 @@ export function fillerLabel(f: Filler | null): string {
  * right が null なら任意の個体を表し、常に成り立つ。
  */
 export function fillerSubsumes(schema: SchemaLike, left: Filler | null, right: Filler | null): boolean {
-  if (right === null) return true;
-  if (left === null) return false;
-  if (typeof left === "string" && typeof right === "string") {
-    return schema.ancestorsOf(left).has(right);
-  }
-  return JSON.stringify(fillerKey(left)) === JSON.stringify(fillerKey(right));
+  return covers(schema, right, left);
 }
 
-/** 個体の型が課す必要条件を、積集合を展開して所属の証拠と組にして返す。 */
+/** 構造の同じ制約を一つにまとめるための鍵。 */
+export function ruleKey(rule: Axiom): string {
+  return JSON.stringify(fillerKey(rule));
+}
+
+/** 個体の型が課す必要条件と匿名の制約を、積集合を展開して根拠と組にして返す。 */
 export function collectRequiredRules(
   schema: { conceptMeta(name: string): { readonly requirements: readonly Axiom[] } },
   types: Iterable<string>,
   membership: (concept: string) => Evidence,
+  restrictions?: ReadonlyMap<string, readonly [Axiom, Evidence]>,
 ): readonly (readonly [Axiom, Evidence])[] {
   const out: (readonly [Axiom, Evidence])[] = [];
   const visit = (rule: Axiom, proof: Evidence): void => {
@@ -88,5 +96,316 @@ export function collectRequiredRules(
     const proof = membership(type);
     for (const rule of rules) visit(rule, proof);
   }
+  if (restrictions) for (const [rule, proof] of restrictions.values()) visit(rule, proof);
   return out;
+}
+
+// ---------- 制約同士の包含と排他（Ruby 版 Filler.covers? / disjoint?） ----------
+
+/** 個数として扱える制約。存在制約は同じ対象への下限 1 とみなす。 */
+const COUNTED = new Set(["min_cardinality", "max_cardinality", "exact_cardinality", "some_values_from"]);
+const UNIVERSAL = new Set(["all_values_from", "all_values_from_not"]);
+
+interface Shaped {
+  readonly kind: string;
+  readonly prop?: string;
+  readonly target?: Filler;
+  readonly qualifier?: Filler | null;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly count?: number;
+  readonly members?: readonly Filler[];
+  readonly parts?: readonly Axiom[];
+  readonly name?: string;
+}
+
+/** 補集合を表す軽量な式。AllValuesFromNot の対象に使う。 */
+interface ComplementScope {
+  readonly kind: "complement_of";
+  readonly target: Filler;
+}
+type Scope = Filler | ComplementScope;
+
+function shape(f: unknown): Shaped | null {
+  return typeof f === "object" && f !== null ? (f as Shaped) : null;
+}
+
+export function isCounted(rule: unknown): boolean {
+  const s = shape(rule);
+  return s !== null && COUNTED.has(s.kind);
+}
+
+export function isUniversal(rule: unknown): boolean {
+  const s = shape(rule);
+  return s !== null && UNIVERSAL.has(s.kind);
+}
+
+/** 制約、または概念名以外の条件（has_value、データ制約など）か。 */
+export function isCondition(rule: unknown): boolean {
+  const s = shape(rule);
+  if (s === null) return false;
+  return COUNTED.has(s.kind) || UNIVERSAL.has(s.kind) || s.kind === "has_value" || s.kind.startsWith("data_");
+}
+
+export function minimumOf(rule: unknown): number {
+  const s = shape(rule)!;
+  switch (s.kind) {
+    case "some_values_from":
+      return 1;
+    case "min_cardinality":
+      return s.minimum!;
+    case "exact_cardinality":
+      return s.count!;
+    default:
+      return 0;
+  }
+}
+
+export function maximumOf(rule: unknown): number | null {
+  const s = shape(rule)!;
+  if (s.kind === "max_cardinality") return s.maximum!;
+  if (s.kind === "exact_cardinality") return s.count!;
+  return null;
+}
+
+/** 個数制約の対象。null は任意の個体。 */
+export function scopeOf(rule: unknown): Filler | null {
+  const s = shape(rule)!;
+  return s.kind === "some_values_from" ? s.target! : (s.qualifier ?? null);
+}
+
+export function universalScope(rule: unknown): Filler {
+  return universalScopeOf(shape(rule)!) as Filler;
+}
+
+function universalScopeOf(rule: Shaped): Scope {
+  return rule.kind === "all_values_from_not"
+    ? { kind: "complement_of", target: rule.target as string }
+    : rule.target!;
+}
+
+function scopeKey(f: Scope | null): string {
+  if (f === null) return "null";
+  if (typeof f === "string") return f;
+  const s = f as Shaped;
+  if (s.kind === "complement_of") return JSON.stringify(["complement_of", fillerKey(s.target!)]);
+  if (s.kind === "parent") return s.name!;
+  return JSON.stringify(fillerKey(f as Axiom));
+}
+
+function includesScope(schema: SchemaLike, wide: Shaped, narrow: Shaped): boolean {
+  return schema.superPropertiesOf(narrow.prop!).has(wide.prop!) && covers(schema, scopeOf(wide), scopeOf(narrow));
+}
+
+/** lower の下限が upper の上限を超えるか（同じ対象・プロパティの範囲内で）。 */
+export function exceeds(schema: SchemaLike, lower: unknown, upper: unknown): boolean {
+  const limit = maximumOf(upper);
+  return limit !== null && minimumOf(lower) > limit && includesScope(schema, shape(upper)!, shape(lower)!);
+}
+
+/**
+ * specific を満たす個体は必ず general も満たすか（specific ⊑ general）。
+ * null は任意の個体を表す。スキーマだけで判定できる範囲に限る。
+ */
+export function covers(schema: SchemaLike, general: Scope | null, specific: Scope | null): boolean {
+  if (general === null) return true;
+  const g = shape(general);
+  const sp = shape(specific);
+  if (g?.kind === "min_cardinality" && g.minimum === 0) return true;
+  if (specific === null) return false;
+  if (general === specific) return true;
+  if (g?.kind === "parent") return covers(schema, g.name!, specific);
+  if (sp?.kind === "parent") return covers(schema, general, sp.name!);
+  if (g?.kind === "union_of" && isCondition(specific)) {
+    return g.members!.some((part) => covers(schema, part, specific));
+  }
+  // 対象の空な全称条件は値を一つも許さない。上限 0 を満たす。
+  if (isCounted(general) && maximumOf(general) === 0 && isUniversal(specific)) {
+    return (
+      schema.superPropertiesOf(g!.prop!).has(sp!.prop!) &&
+      emptyFillerProof(schema, universalScopeOf(sp!) as Filler) !== null
+    );
+  }
+  if (isCounted(general) || isCounted(specific)) {
+    if (!isCounted(general) || !isCounted(specific)) return false;
+    // 下限は広い範囲へ、上限は狭い範囲へ引き継げる。厳密個数には両方が必要。
+    const lower = minimumOf(general);
+    const upper = maximumOf(general);
+    if (lower > 0 && (minimumOf(specific) < lower || !includesScope(schema, g!, sp!))) return false;
+    if (upper === null) return true;
+    const limit = maximumOf(specific);
+    return limit !== null && limit <= upper && includesScope(schema, sp!, g!);
+  }
+  if (isUniversal(general) || isUniversal(specific)) {
+    // 上位プロパティの全値を制限すれば、下位の全値も同じ制限を満たす。
+    return (
+      isUniversal(general) &&
+      isUniversal(specific) &&
+      schema.superPropertiesOf(g!.prop!).has(sp!.prop!) &&
+      covers(schema, universalScopeOf(g!), universalScopeOf(sp!))
+    );
+  }
+  if (scopeKey(general) === scopeKey(specific)) return true;
+  if (sp?.kind === "union_of") return sp.members!.every((part) => covers(schema, general, part));
+  if (g?.kind === "intersection_of") return g.parts!.every((part) => covers(schema, part, specific));
+  if (sp?.kind === "intersection_of" && sp.parts!.some((part) => covers(schema, general, part))) return true;
+  if (g?.kind === "union_of" && g.members!.some((part) => covers(schema, part, specific))) return true;
+  if (g?.kind === "complement_of") return disjointScopes(schema, specific, g.target!);
+  if (sp?.kind === "complement_of" && shape(sp.target)?.kind === "complement_of") {
+    return covers(schema, general, (sp.target as unknown as ComplementScope).target);
+  }
+  return typeof general === "string" && typeof specific === "string" && schema.ancestorsOf(specific).has(general);
+}
+
+/** 全称制約が対象 q と排他的な値しか許さないか。対象が空なら値そのものを許さない。 */
+function universalExcludes(schema: SchemaLike, universal: Shaped, q: Filler | null): boolean {
+  const scope = universalScopeOf(universal);
+  if (emptyFillerProof(schema, scope as Filler)) return true;
+  return q !== null && disjointScopes(schema, scope, q);
+}
+
+/** 対象 f を満たす個体が存在し得ないことの証拠（スキーマだけで判定できる範囲）。 */
+export function emptyFillerProof(schema: SchemaLike, f: Filler | null): Evidence | null {
+  if (f === null) return null;
+  if (typeof f === "string") return schema.emptyConceptProof(f);
+  const s = shape(f)!;
+  const label = (): string => fillerLabel(f);
+  switch (s.kind) {
+    case "parent":
+      return schema.emptyConceptProof(s.name!);
+    case "intersection_of": {
+      const parts = s.parts!;
+      for (const part of parts) {
+        const proof = emptyFillerProof(schema, part);
+        if (proof) return new Evidence("empty_scope", label(), "empty", null, [proof]);
+      }
+      for (let i = 0; i < parts.length; i++) {
+        for (let j = i + 1; j < parts.length; j++) {
+          if (disjointScopes(schema, parts[i]!, parts[j]!)) return new Evidence("empty_scope", label(), "empty", null);
+        }
+      }
+      return null;
+    }
+    case "union_of": {
+      const proofs: Evidence[] = [];
+      for (const m of s.members!) {
+        const proof = emptyFillerProof(schema, m);
+        if (!proof) return null;
+        proofs.push(proof);
+      }
+      return new Evidence("empty_scope", label(), "empty", null, proofs);
+    }
+    case "some_values_from":
+    case "min_cardinality":
+    case "exact_cardinality": {
+      if (minimumOf(f) === 0) return null;
+      const proof = schema.emptyPropertyProof(s.prop!) ?? emptyFillerProof(schema, scopeOf(f));
+      return proof ? new Evidence("empty_scope", label(), "empty", null, [proof]) : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** left と right を同時に満たす個体が存在しないか。 */
+export function disjointScopes(schema: SchemaLike, left: Scope | null, right: Scope | null): boolean {
+  if (left === null || right === null) return false;
+  const l = shape(left);
+  const r = shape(right);
+  if (l?.kind === "parent") return disjointScopes(schema, l.name!, right);
+  if (r?.kind === "parent") return disjointScopes(schema, left, r.name!);
+  if (isCounted(left) && isCounted(right)) {
+    return exceeds(schema, left, right) || exceeds(schema, right, left);
+  }
+  // 存在条件は別々の値で満たせるが、全称条件は必要な値すべてに適用される。
+  if (isUniversal(left) && isCounted(right)) {
+    return (
+      minimumOf(right) > 0 &&
+      schema.superPropertiesOf(r!.prop!).has(l!.prop!) &&
+      universalExcludes(schema, l!, scopeOf(right))
+    );
+  }
+  if (isUniversal(right) && isCounted(left)) return disjointScopes(schema, right, left);
+  if (isCondition(left) || isCondition(right)) return false;
+  if (l?.kind === "union_of") return l.members!.every((m) => disjointScopes(schema, m, right));
+  if (r?.kind === "union_of") return r.members!.every((m) => disjointScopes(schema, left, m));
+  if (l?.kind === "intersection_of" && l.parts!.some((p) => disjointScopes(schema, p, right))) return true;
+  if (r?.kind === "intersection_of" && r.parts!.some((p) => disjointScopes(schema, left, p))) return true;
+  if (l?.kind === "complement_of") return covers(schema, l.target!, right);
+  if (r?.kind === "complement_of") return covers(schema, r.target!, left);
+  if (typeof left !== "string" || typeof right !== "string") return false;
+  return schema.conceptsDisjoint(left, right) || schema.emptyConceptProof(left) !== null || schema.emptyConceptProof(right) !== null;
+}
+
+// ---------- 閉鎖した一覧からの上限 ----------
+
+export interface ClosedBound {
+  /** 閉鎖を宣言した個体（本人か同一個体）。 */
+  readonly owner: string;
+  /** 閉鎖されたプロパティ（prop 自身か上位プロパティ）。 */
+  readonly parent: string;
+  /** 対象になり得る値。同一個体は一つにまとめる。 */
+  readonly candidates: readonly string[];
+  readonly facts: readonly Evidence[];
+}
+
+/**
+ * prop と上位プロパティの閉鎖した一覧から、prop で q を満たす値になり得る候補を数える。
+ * 下位の辺が否定された値や、q と排他的な値は候補から除く。
+ */
+export function closedBounds(
+  ctx: ReasoningContext,
+  id: string,
+  prop: string,
+  q: Filler | null,
+): readonly ClosedBound[] {
+  const out: ClosedBound[] = [];
+  for (const parent of ctx.schema.superPropertiesOf(prop)) {
+    const owner = ctx.closureOwner(id, parent);
+    if (!owner) continue;
+    const facts: Evidence[] = [ctx.closureEvidence(owner, parent)];
+    if (owner !== id) facts.push(ctx.identityEvidence(id, owner));
+    const candidates: string[] = [];
+    for (const v of new Set(ctx.propertyValues(owner, parent))) {
+      if (typeof v !== "string") continue;
+      const edge = ctx.valueEvidence(owner, parent, v);
+      if (parent !== prop) {
+        const denial = ctx.negativeEvidence?.(id, prop, v) ?? null;
+        if (denial) {
+          facts.push(edge, denial);
+          continue;
+        }
+      }
+      const excl = fillerExclusion(ctx, v, q);
+      if (excl) {
+        facts.push(edge, excl);
+        continue;
+      }
+      facts.push(edge);
+      if (!candidates.some((c) => ctx.sameAs(c, v))) candidates.push(v);
+    }
+    out.push({ owner, parent, candidates, facts });
+  }
+  return out;
+}
+
+/** 個体 id に匿名の条件 rule を課す帰結。 */
+export function restrictTo(id: string, rule: Axiom, reason: Evidence): Consequence {
+  return {
+    kind: "restrict",
+    targetId: id,
+    rule,
+    evidence: new Evidence("nested_requirement", id, "satisfies", fillerLabel(rule), [reason]),
+  };
+}
+
+
+/** 上位プロパティの値域（range）が対象 q と排他的なら、prop に q の値は存在し得ない。 */
+export function rangeConflict(schema: SchemaLike, prop: string, q: Filler | null): Evidence | null {
+  if (q === null) return null;
+  for (const sup of schema.superPropertiesOf(prop)) {
+    const range = schema.property(sup).range;
+    if (range && disjointScopes(schema, range, q)) return new Evidence("property_range", sup, "range", range);
+  }
+  return null;
 }

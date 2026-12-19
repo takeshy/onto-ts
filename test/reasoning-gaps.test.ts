@@ -62,7 +62,8 @@ describe("cardinality implied by type requirements", () => {
     assert.equal(snap.status("p", "NonEmpty"), "entailed");
     assert.equal(snap.status("p", "Small"), "entailed");
     assert.equal(snap.status("p", "Single"), "refuted");
-    assert.match(snap.explain("p", "NonEmpty"), /型の必要条件により :p の :member には 1 個以上の値があります/);
+    assert.match(snap.explain("p", "NonEmpty"), /必要条件/);
+    assert.match(snap.explain("p", "NonEmpty"), /:Pair/);
   });
 
   it("reports contradicting bounds as an inconsistency", () => {

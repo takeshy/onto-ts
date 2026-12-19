@@ -41,6 +41,10 @@ export interface SchemaLike {
   superPropertiesOf(name: string): ReadonlySet<string>;
   vocabulary(name: string): Vocabulary;
   emptyPropertyProof(name: string): Evidence | undefined;
+  readonly properties: ReadonlyMap<string, Property>;
+  readonly disjointPropertyPairs: readonly (readonly [string, string])[];
+  readonly inverses: ReadonlyMap<string, string>;
+  emptyConceptProof(name: string): Evidence | null;
 }
 
 export type Consequence =
@@ -73,6 +77,13 @@ export type Consequence =
       readonly kind: "different";
       readonly leftId: string;
       readonly rightId: string;
+      readonly evidence: Evidence;
+    }
+  | {
+      /** 個体 targetId が満たすべき匿名の条件。値を作らずに制約だけを引き継ぐ。 */
+      readonly kind: "restrict";
+      readonly targetId: string;
+      readonly rule: Axiom;
       readonly evidence: Evidence;
     };
 

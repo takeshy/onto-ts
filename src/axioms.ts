@@ -7,10 +7,16 @@ import {
   fillerMatches,
   fillerTurtle,
   normalizeFiller,
+  emptyFillerProof,
+  rangeConflict,
+  restrictTo,
+  closedBounds,
   validateFiller,
   type Filler,
   type FillerInput,
 } from "./filler.ts";
+import { ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
+import { capacityConflict, requirementConflict, requirementCover } from "./requirements.ts";
 import { assertName } from "./name.ts";
 import type { PropertyScalar } from "./property.ts";
 import {
@@ -68,28 +74,38 @@ export class ParentAxiom implements Axiom {
 export class AllValuesFrom implements Axiom {
   readonly kind = "all_values_from";
   readonly prop: string;
-  readonly target: string;
+  /** 全値が属するべき概念名、または入れ子のクラス式。 */
+  readonly target: Filler;
 
-  constructor(prop: string, target: ConceptRef) {
+  constructor(prop: string, target: FillerInput) {
     this.prop = assertName(prop);
-    this.target = assertName(conceptName(target));
+    this.target = normalizeFiller(target);
     Object.freeze(this);
   }
 
   validate(schema: SchemaLike): void {
     schema.objectProperty(this.prop);
-    schema.ancestorsOf(this.target);
+    validateFiller(schema, this.target);
   }
 
   schemaKey(): unknown {
-    return ["all_values_from", this.prop, this.target];
+    return ["all_values_from", this.prop, fillerKey(this.target)];
   }
 
   toTurtleExpr(): string {
-    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom :${this.target} ]`;
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom ${fillerTurtle(this.target)} ]`;
+  }
+
+  describe(): string {
+    return `（:${this.prop} の全値が ${fillerLabel(this.target)}）`;
+  }
+
+  private get targetLabel(): string {
+    return typeof this.target === "string" ? this.target : this.describe();
   }
 
   private rangeGuarantee(ctx: ReasoningContext): string | null {
+    if (typeof this.target !== "string") return null;
     for (const sup of ctx.schema.superPropertiesOf(this.prop)) {
       const range = ctx.schema.property(sup).range;
       if (range && ctx.schema.ancestorsOf(range).has(this.target)) {
@@ -100,26 +116,32 @@ export class AllValuesFrom implements Axiom {
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {
+    return this.directlySatisfied(ctx, id) || requirementCover(ctx, id, this) !== null;
+  }
+
+  private directlySatisfied(ctx: ReasoningContext, id: string): boolean {
     if (ctx.schema.emptyPropertyProof(this.prop)) return true;
     if (this.rangeGuarantee(ctx) !== null) return true;
     const owner = ctx.closureOwner(id, this.prop);
     if (!owner) return false;
-    const values = ctx.propertyValues(owner, this.prop);
-    for (const v of values) {
-      if (typeof v !== "string" || !ctx.hasRecord(v)) return false;
-      if (!ctx.instanceOf(v, this.target)) return false;
+    for (const v of ctx.propertyValues(owner, this.prop)) {
+      if (typeof v !== "string" || !fillerMatches(ctx, v, this.target)) return false;
     }
     return true;
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
+    if (!this.directlySatisfied(ctx, id)) {
+      const cover = requirementCover(ctx, id, this);
+      if (cover) return new Evidence("all_values_from", id, this.prop, this.targetLabel, [cover]);
+    }
     const emptyProof = ctx.schema.emptyPropertyProof(this.prop);
     if (emptyProof) {
-      return new Evidence("all_values_from", id, this.prop, this.target, [emptyProof]);
+      return new Evidence("all_values_from", id, this.prop, this.targetLabel, [emptyProof]);
     }
     const range = this.rangeGuarantee(ctx);
     if (range !== null) {
-      return new Evidence("all_values_from", id, this.prop, this.target, [
+      return new Evidence("all_values_from", id, this.prop, this.targetLabel, [
         new Evidence("property_range", this.prop, "range", range),
       ]);
     }
@@ -133,25 +155,25 @@ export class AllValuesFrom implements Axiom {
     for (const v of ctx.propertyValues(id, this.prop)) {
       if (typeof v !== "string" || seen.has(v)) continue;
       seen.add(v);
-      if (ctx.hasRecord(v) && ctx.instanceOf(v, this.target)) {
-        premises.push(ctx.valueEvidence(id, this.prop, v, [ctx.typeEvidence(v, this.target)]));
+      if (fillerMatches(ctx, v, this.target)) {
+        premises.push(ctx.valueEvidence(id, this.prop, v, [fillerEvidence(ctx, v, this.target)]));
       }
     }
-    return new Evidence("all_values_from", id, this.prop, this.target, premises);
+    return new Evidence("all_values_from", id, this.prop, this.targetLabel, premises);
   }
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
     for (const v of ctx.propertyValues(id, this.prop)) {
       if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
-      const excl = ctx.exclusionEvidence(v, this.target);
+      const excl = fillerExclusion(ctx, v, this.target);
       if (excl) {
-        return new Evidence("impossible_all", id, this.prop, this.target, [
+        return new Evidence("impossible_all", id, this.prop, this.targetLabel, [
           ctx.valueEvidence(id, this.prop, v),
           excl,
         ]);
       }
     }
-    return null;
+    return requirementConflict(ctx, id, this) ?? capacityConflict(ctx, id, this);
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
@@ -161,12 +183,32 @@ export class AllValuesFrom implements Axiom {
       if (typeof v !== "string" || seen.has(v) || !ctx.hasRecord(v)) continue;
       seen.add(v);
       const edge = ctx.valueEvidence(id, this.prop, v);
-      out.push({
-        kind: "type",
-        targetId: v,
-        concept: this.target,
-        evidence: new Evidence("universal_type", v, "type", this.target, [membership, edge]),
-      });
+      const reason = new Evidence("universal_type", v, "type", this.targetLabel, [membership, edge]);
+      if (typeof this.target === "string") {
+        out.push({ kind: "type", targetId: v, concept: this.target, evidence: reason });
+      } else {
+        // 入れ子の式は値ごとの匿名の制約として引き継ぐ。
+        out.push(restrictTo(v, this.target, reason));
+      }
+    }
+    return out;
+  }
+
+  violations(ctx: ReasoningContext, id: string): readonly Violation[] {
+    if (typeof this.target === "string") return [];
+    // 名前付きの対象は型の衝突として報告される。式の対象は値ごとの反例を矛盾として返す。
+    const out: Violation[] = [];
+    for (const v of ctx.propertyValues(id, this.prop)) {
+      if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
+      const excl = this.target.refutation(ctx, v);
+      if (excl) {
+        const proof = new Evidence("impossible_all", id, this.prop, this.targetLabel, [
+          ctx.valueEvidence(id, this.prop, v),
+          excl,
+        ]);
+        out.push({ message: proof.label(), evidence: proof });
+      }
+      for (const inner of this.target.violations?.(ctx, v) ?? []) out.push(inner);
     }
     return out;
   }
@@ -182,11 +224,11 @@ export class AllValuesFrom implements Axiom {
         reasons.push(`:${this.prop} の値 :${String(v)} は未登録です。`);
         continue;
       }
-      if (ctx.instanceOf(v, this.target)) continue;
-      if (ctx.disjointFrom(v, this.target)) {
-        reasons.push(`反例: :${v} は :${this.target} に属しません。`);
+      if (fillerMatches(ctx, v, this.target)) continue;
+      if (fillerExclusion(ctx, v, this.target)) {
+        reasons.push(`反例: :${v} は ${fillerLabel(this.target)} に属しません。`);
       } else {
-        reasons.push(`:${v} の :${this.target} への所属が未確定です。`);
+        reasons.push(`:${v} の ${fillerLabel(this.target)} への所属が未確定です。`);
       }
     }
     return reasons;
@@ -218,6 +260,10 @@ export class AllValuesFromNot implements Axiom {
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {
+    return this.directlySatisfied(ctx, id) || requirementCover(ctx, id, this) !== null;
+  }
+
+  private directlySatisfied(ctx: ReasoningContext, id: string): boolean {
     if (ctx.schema.emptyPropertyProof(this.prop)) return true;
     for (const sup of ctx.schema.superPropertiesOf(this.prop)) {
       const range = ctx.schema.property(sup).range;
@@ -234,6 +280,10 @@ export class AllValuesFromNot implements Axiom {
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
+    if (!this.directlySatisfied(ctx, id)) {
+      const cover = requirementCover(ctx, id, this);
+      if (cover) return new Evidence("all_values_from_not", id, this.prop, this.target, [cover]);
+    }
     const owner = ctx.closureOwner(id, this.prop);
     const premises: Evidence[] = [];
     if (owner) {
@@ -262,7 +312,7 @@ export class AllValuesFromNot implements Axiom {
         ]);
       }
     }
-    return null;
+    return requirementConflict(ctx, id, this);
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
@@ -368,27 +418,67 @@ export class SomeValuesFrom implements Axiom {
         evidence: new Evidence("domain", id, this.prop, spec.domain, [membership]),
       });
     }
-    const owner = ctx.closureOwner(id, this.prop);
-    if (owner) {
-      const remaining: string[] = [];
-      for (const v of ctx.propertyValues(owner, this.prop)) {
-        if (typeof v !== "string" || !ctx.hasRecord(v)) continue;
-        if (fillerExclusion(ctx, v, this.target)) continue;
-        if (!remaining.some((r) => ctx.sameAs(r, v))) remaining.push(v);
+    for (const bound of closedBounds(ctx, id, this.prop, this.target)) {
+      if (bound.candidates.length > 1) out.push(...this.commonValues(ctx, bound.candidates, [membership, ...bound.facts]));
+      // 閉鎖された値のうち候補が一つなら、その値が対象を満たす辺になる。
+      if (bound.candidates.length !== 1) continue;
+      const only = bound.candidates[0]!;
+      const premises = [membership, ...bound.facts];
+      if (!ctx.propertyValues(id, this.prop).includes(only)) {
+        out.push({
+          kind: "value",
+          targetId: id,
+          prop: this.prop,
+          value: only,
+          evidence: new Evidence("required_reference", id, this.prop, only, premises),
+        });
       }
-      const only = remaining.length === 1 ? remaining[0]! : null;
-      if (only !== null && !fillerMatches(ctx, only, this.target)) {
-        // 閉鎖された値のうち候補が一つなら、その値が対象を満たす。
-        const reason = new Evidence("inferred", only, "type", this.targetLabel, [
-          membership,
-          ctx.closureEvidence(owner, this.prop),
-          ctx.valueEvidence(owner, this.prop, only),
-        ]);
+      if (ctx.hasRecord(only) && !fillerMatches(ctx, only, this.target)) {
+        const reason = new Evidence("inferred", only, "type", this.targetLabel, premises);
         if (typeof this.target === "string") {
           out.push({ kind: "type", targetId: only, concept: this.target, evidence: reason });
-        } else if (this.target.consequences) {
-          out.push(...this.target.consequences(ctx, only, reason));
+        } else {
+          out.push(restrictTo(only, this.target, reason));
         }
+      }
+    }
+    return out;
+  }
+
+  // 対象が全称条件なら、残る全候補に共通する値はどの候補が選ばれても条件を受ける。
+  private commonValues(ctx: ReasoningContext, candidates: readonly string[], premises: readonly Evidence[]): Consequence[] {
+    const target = this.target;
+    if (!(target instanceof AllValuesFrom) && !(target instanceof AllValuesFromNot)) return [];
+    if (!candidates.every((c) => ctx.hasRecord(c))) return [];
+    const listOf = (c: string): string[] =>
+      [...new Set(ctx.propertyValues(c, target.prop))].filter((v): v is string => typeof v === "string");
+    let common = listOf(candidates[0]!);
+    for (const c of candidates.slice(1)) {
+      const others = listOf(c);
+      common = common.filter((v) => others.some((o) => o === v || ctx.sameAs(o, v)));
+    }
+    const out: Consequence[] = [];
+    for (const v of common) {
+      if (!ctx.hasRecord(v)) continue;
+      const facts = [...premises, ...candidates.map((c) => ctx.valueEvidence(c, target.prop, v))];
+      if (target instanceof AllValuesFromNot) {
+        if (ctx.disjointFrom(v, target.target)) continue;
+        out.push({
+          kind: "exclude",
+          targetId: v,
+          concept: target.target,
+          evidence: new Evidence("common_value", v, "not_a", target.target, facts),
+        });
+      } else if (typeof target.target === "string") {
+        if (ctx.instanceOf(v, target.target)) continue;
+        out.push({
+          kind: "type",
+          targetId: v,
+          concept: target.target,
+          evidence: new Evidence("common_value", v, "type", target.target, facts),
+        });
+      } else {
+        out.push(restrictTo(v, target.target, new Evidence("common_value", v, "type", fillerLabel(target.target), facts)));
       }
     }
     return out;
@@ -402,18 +492,39 @@ export class SomeValuesFrom implements Axiom {
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {
-    return this.findWitness(ctx, id) !== null;
+    return this.findWitness(ctx, id) !== null || requirementCover(ctx, id, this) !== null;
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
     const w = this.findWitness(ctx, id);
+    const cover = w ? null : requirementCover(ctx, id, this);
     const premises = w
       ? [ctx.valueEvidence(id, this.prop, w, [fillerEvidence(ctx, w, this.target)])]
-      : [];
+      : cover
+        ? [cover]
+        : [];
     return new Evidence("some_values_from", id, this.prop, this.targetLabel, premises);
   }
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    const empty =
+      emptyFillerProof(ctx.schema, this.target) ??
+      ctx.schema.emptyPropertyProof(this.prop) ??
+      rangeConflict(ctx.schema, this.prop, this.target);
+    if (empty) return new Evidence("impossible_some", id, this.prop, this.targetLabel, [empty]);
+    return this.closedRefutation(ctx, id) ?? requirementConflict(ctx, id, this);
+  }
+
+  private closedRefutation(ctx: ReasoningContext, id: string): Evidence | null {
+    for (const bound of closedBounds(ctx, id, this.prop, this.target)) {
+      if (bound.candidates.length === 0) {
+        return new Evidence("impossible_some", id, this.prop, this.targetLabel, bound.facts);
+      }
+    }
+    return this.sameClosureRefutation(ctx, id);
+  }
+
+  private sameClosureRefutation(ctx: ReasoningContext, id: string): Evidence | null {
     const owner = ctx.closureOwner(id, this.prop);
     if (!owner) return null;
     const values = ctx.propertyValues(owner, this.prop);
@@ -595,89 +706,151 @@ export class HasValue implements Axiom {
 
 export class UnionOf implements Axiom {
   readonly kind = "union_of";
-  readonly members: readonly string[];
+  /** 和集合の候補。概念名か入れ子のクラス式。 */
+  readonly members: readonly Filler[];
 
-  constructor(members: readonly ConceptRef[]) {
+  constructor(members: readonly FillerInput[]) {
     if (members.length < 2) {
       throw new TypeError("unionOf には 2 個以上の概念を指定してください");
     }
-    this.members = Object.freeze([...new Set(members.map((m) => assertName(conceptName(m))))]);
+    const seen = new Set<string>();
+    const list: Filler[] = [];
+    for (const m of members) {
+      const f = normalizeFiller(m);
+      const key = JSON.stringify(fillerKey(f));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(f);
+    }
+    this.members = Object.freeze(list);
     Object.freeze(this);
   }
 
   validate(schema: SchemaLike): void {
-    for (const m of this.members) schema.ancestorsOf(m);
+    for (const m of this.members) validateFiller(schema, m);
   }
 
   schemaKey(): unknown {
-    return ["union_of", [...this.members].sort()];
+    return [
+      "union_of",
+      this.members.map((m) => fillerKey(m)).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    ];
   }
 
   toTurtleExpr(): string {
-    return `[ a owl:Class ; owl:unionOf ( ${this.members.map((m) => `:${m}`).join(" ")} ) ]`;
+    return `[ a owl:Class ; owl:unionOf ( ${this.members.map((m) => fillerTurtle(m)).join(" ")} ) ]`;
+  }
+
+  describe(): string {
+    return this.members.map((m) => fillerLabel(m)).join(" または ");
+  }
+
+  private get labels(): readonly string[] {
+    return this.members.map((m) => (typeof m === "string" ? m : fillerLabel(m)));
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
     const out: Consequence[] = [];
-    // Candidate narrowing: if all members except one are excluded, infer the remaining member
-    const remaining: string[] = [];
+    // 候補の絞り込み: 一つを除いて反証されたら、残る候補が成り立つ。
+    const remaining: Filler[] = [];
     const exclusions: Evidence[] = [];
     for (const m of this.members) {
-      const excl = ctx.exclusionEvidence(id, m);
-      if (excl) {
-        exclusions.push(excl);
+      const excl = fillerExclusion(ctx, id, m);
+      if (excl) exclusions.push(excl);
+      else remaining.push(m);
+    }
+    const only = remaining.length === 1 ? remaining[0]! : null;
+    if (only !== null && !fillerMatches(ctx, id, only)) {
+      const label = typeof only === "string" ? only : fillerLabel(only);
+      const reason = new Evidence("union_member", id, "type", label, [membership, ...exclusions]);
+      if (typeof only === "string") {
+        out.push({ kind: "type", targetId: id, concept: only, evidence: reason });
       } else {
-        remaining.push(m);
+        out.push(restrictTo(id, only, reason));
       }
     }
-    if (remaining.length === 1 && !ctx.instanceOf(id, remaining[0]!)) {
-      out.push({
-        kind: "type",
-        targetId: id,
-        concept: remaining[0]!,
-        evidence: new Evidence("union_member", id, "type", remaining[0]!, [
-          membership,
-          ...exclusions,
-        ]),
-      });
-    }
-    // Common ancestors of all union members
-    let common = new Set<string>(ctx.schema.ancestorsOf(this.members[0]!));
-    for (let i = 1; i < this.members.length; i++) {
-      const ancs = ctx.schema.ancestorsOf(this.members[i]!);
-      common = new Set([...common].filter((c) => ancs.has(c)));
-    }
-    for (const anc of common) {
-      if (!ctx.instanceOf(id, anc)) {
-        out.push({
-          kind: "type",
-          targetId: id,
-          concept: anc,
-          evidence: new Evidence("union_ancestor", id, "type", anc, [membership]),
-        });
+    // 全候補に共通する祖先（候補がすべて概念名のとき）。
+    if (this.members.every((m) => typeof m === "string")) {
+      const names = this.members as readonly string[];
+      let common = new Set<string>(ctx.schema.ancestorsOf(names[0]!));
+      for (let i = 1; i < names.length; i++) {
+        const ancs = ctx.schema.ancestorsOf(names[i]!);
+        common = new Set([...common].filter((c) => ancs.has(c)));
+      }
+      for (const anc of common) {
+        if (!ctx.instanceOf(id, anc)) {
+          out.push({
+            kind: "type",
+            targetId: id,
+            concept: anc,
+            evidence: new Evidence("union_ancestor", id, "type", anc, [membership]),
+          });
+        }
       }
     }
     return out;
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {
-    return this.members.some((m) => ctx.instanceOf(id, m));
+    return (
+      this.members.some((m) => fillerMatches(ctx, id, m)) ||
+      requirementCover(ctx, id, this) !== null ||
+      this.caseSplit(ctx, id) !== null
+    );
+  }
+
+  /**
+   * 概念 N への所属が未確定でも、N に属する場合と属さない場合のどちらでも
+   * いずれかの候補が成り立つなら、和集合は成り立つ。どちらの枝かは決めない。
+   */
+  private caseSplit(ctx: ReasoningContext, id: string): Evidence | null {
+    if (!ctx.hasRecord(id)) return null;
+    const names = new Set<string>();
+    const collect = (f: Filler | Axiom): void => {
+      if (typeof f === "string") names.add(f);
+      else if (f instanceof ParentAxiom) names.add(f.name);
+      else if (f instanceof ComplementOf) collect(f.target);
+      else if (f instanceof IntersectionOf) f.parts.forEach(collect);
+    };
+    this.members.forEach(collect);
+    for (const name of names) {
+      if (ctx.instanceOf(id, name) || ctx.disjointFrom(id, name)) continue;
+      const holds = (f: Filler | Axiom, assumed: boolean): boolean => {
+        const named = typeof f === "string" ? f : f instanceof ParentAxiom ? f.name : null;
+        if (named !== null) {
+          return ctx.instanceOf(id, named) || (assumed && ctx.schema.ancestorsOf(name).has(named));
+        }
+        if (f instanceof ComplementOf && typeof f.target === "string") {
+          return (
+            fillerExclusion(ctx, id, f.target) !== null ||
+            (!assumed && ctx.schema.ancestorsOf(f.target).has(name))
+          );
+        }
+        if (f instanceof IntersectionOf) return f.parts.every((p) => holds(p, assumed));
+        return fillerMatches(ctx, id, f as Filler);
+      };
+      if (this.members.some((m) => holds(m, true)) && this.members.some((m) => holds(m, false))) {
+        return new Evidence("case_split", id, "type", name);
+      }
+    }
+    return null;
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
-    const matched = this.members.find((m) => ctx.instanceOf(id, m));
-    const premises = matched ? [ctx.typeEvidence(id, matched)] : [];
-    return new Evidence("union_of", id, "type", this.members, premises);
+    const matched = this.members.find((m) => fillerMatches(ctx, id, m));
+    const cover = matched === undefined ? (requirementCover(ctx, id, this) ?? this.caseSplit(ctx, id)) : null;
+    const premises = matched !== undefined ? [fillerEvidence(ctx, id, matched)] : cover ? [cover] : [];
+    return new Evidence("union_of", id, "type", this.labels, premises);
   }
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
     const premises: Evidence[] = [];
     for (const m of this.members) {
-      const excl = ctx.exclusionEvidence(id, m);
-      if (!excl) return null;
+      const excl = fillerExclusion(ctx, id, m);
+      if (!excl) return requirementConflict(ctx, id, this);
       premises.push(excl);
     }
-    return new Evidence("not_union", id, "not_a", this.members, premises);
+    return new Evidence("not_union", id, "not_a", this.labels, premises);
   }
 
   violations(ctx: ReasoningContext, id: string): readonly Violation[] {
@@ -687,7 +860,7 @@ export class UnionOf implements Axiom {
 
   explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
-    return [`和集合 (${this.members.map((m) => `:${m}`).join(" | ")}) のいずれにも所属が確定していません。`];
+    return [`和集合 (${this.members.map((m) => fillerLabel(m)).join(" | ")}) のいずれにも所属が確定していません。`];
   }
 }
 
@@ -783,44 +956,55 @@ export class IntersectionOf implements Axiom {
 
 export class ComplementOf implements Axiom {
   readonly kind = "complement_of";
-  readonly target: string;
+  /** 補集合をとる概念名か、入れ子のクラス式。 */
+  readonly target: Filler;
 
-  constructor(target: ConceptRef) {
-    this.target = assertName(conceptName(target));
+  constructor(target: FillerInput) {
+    this.target = normalizeFiller(target);
     Object.freeze(this);
   }
 
   validate(schema: SchemaLike): void {
-    schema.ancestorsOf(this.target);
+    validateFiller(schema, this.target);
   }
 
   schemaKey(): unknown {
-    return ["complement_of", this.target];
+    return ["complement_of", fillerKey(this.target)];
   }
 
   toTurtleExpr(): string {
-    return `[ a owl:Class ; owl:complementOf :${this.target} ]`;
+    return `[ a owl:Class ; owl:complementOf ${fillerTurtle(this.target)} ]`;
+  }
+
+  describe(): string {
+    return `${fillerLabel(this.target)} の補集合`;
+  }
+
+  private get targetLabel(): string {
+    return typeof this.target === "string" ? this.target : fillerLabel(this.target);
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {
-    return ctx.disjointFrom(id, this.target);
+    return fillerExclusion(ctx, id, this.target) !== null || requirementCover(ctx, id, this) !== null;
   }
 
   evidence(ctx: ReasoningContext, id: string): Evidence {
-    const excl = ctx.exclusionEvidence(id, this.target);
-    return new Evidence("complement_of", id, "not_a", this.target, excl ? [excl] : []);
+    const excl = fillerExclusion(ctx, id, this.target) ?? requirementCover(ctx, id, this);
+    return new Evidence("complement_of", id, "not_a", this.targetLabel, excl ? [excl] : []);
   }
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
-    if (ctx.instanceOf(id, this.target)) {
-      return new Evidence("not_complement", id, "type", this.target, [
-        ctx.typeEvidence(id, this.target),
-      ]);
-    }
-    return null;
+    if (!fillerMatches(ctx, id, this.target)) return requirementConflict(ctx, id, this);
+    return new Evidence("not_complement", id, "type", this.targetLabel, [
+      fillerEvidence(ctx, id, this.target),
+    ]);
   }
 
   consequences(_ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    if (typeof this.target !== "string") {
+      const negated = negateRestriction(this.target);
+      return negated ? [restrictTo(id, negated, membership)] : [];
+    }
     return [
       {
         kind: "exclude",
@@ -838,11 +1022,43 @@ export class ComplementOf implements Axiom {
 
   explainFailure(ctx: ReasoningContext, id: string): readonly string[] {
     if (this.satisfied(ctx, id)) return [];
-    if (ctx.instanceOf(id, this.target)) {
-      return [`反例: :${id} は :${this.target} に属します。`];
+    if (fillerMatches(ctx, id, this.target)) {
+      return [`反例: :${id} は ${fillerLabel(this.target)} に属します。`];
     }
-    return [`:${id} と :${this.target} の排他性が未確定です。`];
+    return [`:${id} と ${fillerLabel(this.target)} の排他性が未確定です。`];
   }
+}
+
+/** 個体 id が対象 q を満たさないことの帰結。概念名は非所属、補集合は所属、式は否定の制約。 */
+export function excludeFiller(id: string, q: Filler, reason: Evidence): readonly Consequence[] {
+  if (typeof q === "string") return [{ kind: "exclude", targetId: id, concept: q, evidence: reason }];
+  if (q instanceof UnionOf) return q.members.flatMap((m) => excludeFiller(id, m, reason));
+  if (q instanceof ComplementOf) {
+    return typeof q.target === "string"
+      ? [{ kind: "type", targetId: id, concept: q.target, evidence: reason }]
+      : [restrictTo(id, q.target, reason)];
+  }
+  const negated = negateRestriction(q);
+  return negated ? [restrictTo(id, negated, reason)] : [];
+}
+
+/** 制約の否定を同等の制約で表す。表せない場合は null。 */
+export function negateRestriction(rule: Axiom): Axiom | null {
+  if (rule instanceof MinCardinality) {
+    if (rule.minimum === 0) return null;
+    return new MaxCardinality(rule.prop, rule.minimum - 1, rule.qualifier ? { isA: rule.qualifier } : {});
+  }
+  if (rule instanceof MaxCardinality) {
+    return new MinCardinality(rule.prop, rule.maximum + 1, rule.qualifier ? { isA: rule.qualifier } : {});
+  }
+  if (rule instanceof ExactCardinality && rule.count === 0) {
+    return new MinCardinality(rule.prop, 1, rule.qualifier ? { isA: rule.qualifier } : {});
+  }
+  if (rule instanceof SomeValuesFrom) return new AllValuesFrom(rule.prop, new ComplementOf(rule.target));
+  if (rule instanceof AllValuesFrom) return new SomeValuesFrom(rule.prop, new ComplementOf(rule.target));
+  if (rule instanceof AllValuesFromNot) return new SomeValuesFrom(rule.prop, rule.target);
+  if (rule instanceof ComplementOf && typeof rule.target !== "string") return rule.target;
+  return null;
 }
 
 // ---------- DataRange & DataValuesFrom ----------
@@ -1075,10 +1291,15 @@ export class DataValuesFrom implements Axiom {
 
 export function allValuesFrom(
   prop: string,
-  options: { readonly isA: ConceptRef; readonly notA?: never } | { readonly notA: ConceptRef; readonly isA?: never },
+  options: { readonly isA: FillerInput; readonly notA?: never } | { readonly notA: ConceptRef; readonly isA?: never },
 ): AllValuesFrom | AllValuesFromNot {
   if ("isA" in options && options.isA !== undefined) {
-    return new AllValuesFrom(prop, options.isA);
+    // 概念名の補集合は notA と同じ制約。構造の比較でも同一に扱う。
+    const target = options.isA;
+    if (target instanceof ComplementOf && typeof target.target === "string") {
+      return new AllValuesFromNot(prop, target.target);
+    }
+    return new AllValuesFrom(prop, target);
   }
   if ("notA" in options && options.notA !== undefined) {
     return new AllValuesFromNot(prop, options.notA);
@@ -1098,7 +1319,7 @@ export function hasValue(
   return new HasValue(prop, value, options);
 }
 
-export function unionOf(...members: ConceptRef[]): UnionOf {
+export function unionOf(...members: FillerInput[]): UnionOf {
   return new UnionOf(members);
 }
 
@@ -1106,7 +1327,7 @@ export function intersectionOf(...parts: (ConceptRef | Axiom)[]): IntersectionOf
   return new IntersectionOf(parts);
 }
 
-export function complementOf(target: ConceptRef): ComplementOf {
+export function complementOf(target: FillerInput): ComplementOf {
   return new ComplementOf(target);
 }
 
