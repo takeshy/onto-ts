@@ -6,6 +6,7 @@ on:
     paths:
       - 'MANUAL.md'
       - 'README.md'
+      - 'README.ja.md'
       - 'API.md'
       - 'docs/**'
       - 'guides/**'
@@ -35,7 +36,9 @@ jobs:
         run: |
           mkdir -p _site/ja
           cp -r docs/. _site/
-          cp -r MANUAL.md README.md API.md guides _site/ja/
+          cp -r MANUAL.md API.md guides _site/ja/
+          cp README.ja.md _site/ja/README.md
+          sed -i 's@\[English\](README.md) | \*\*日本語\*\* · \[ドキュメントサイト\](https://takeshy.github.io/onto-ts/#/ja/)@[English](/) | **日本語**@' _site/ja/README.md
           sed -i -E 's@\]\(\.\./(examples|src|test)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/guides/*.md _site/ja/guides/*.md
           sed -i -E 's@\]\((test|examples|src)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/README.md _site/ja/README.md
           sed -i 's@](LICENSE)@](https://github.com/takeshy/onto-ts/blob/main/LICENSE)@' _site/README.md _site/ja/README.md
