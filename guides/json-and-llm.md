@@ -104,8 +104,9 @@ if (!validated.ok) {
 }
 ```
 
-- `ontologyDocument(schemaJson, { title, description, body })`：スキーマ JSON を OKF 形式の Markdown 文書に整形
-- `extractOntologyJSON(markdown)` は Markdown から定義の JSON-LD を抽出します。
+- `ontologyDocument(schema, { title, description, body, facts })`：スキーマを OKF 形式の Markdown 文書（`jsonld` ブロック＋任意のテスト用 `json` ブロック）に整形
+- `extractOntologyJSON(markdown)`：Markdown から定義の JSON-LD を抽出
+- `extractOntologyFacts(markdown)` / `evaluateOntologyTest(schema, json)`：テスト用事実と `expected` の期待値を抽出・照合
 - `summarizeOntology(schema, lang)`：LLM に事実の書き方を伝えるための簡潔な概要を生成
 
 ## 5. `lintSchema` が検出する項目

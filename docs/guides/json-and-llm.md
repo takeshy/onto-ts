@@ -105,8 +105,9 @@ if (!validated.ok) {
 }
 ```
 
-- `ontologyDocument(schema, { title, description, body })`: Formats a schema as an OKF Markdown document with a `jsonld` block
+- `ontologyDocument(schema, { title, description, body, facts })`: Formats a schema as an OKF Markdown document with a `jsonld` block (and optional test `json` block)
 - `extractOntologyJSON(markdown)`: Extracts the JSON-LD definition block from Markdown
+- `extractOntologyFacts(markdown)` / `evaluateOntologyTest(schema, json)`: Extracts and checks test facts and `expected` classifications
 - `summarizeOntology(schema, lang)`: Produces a compact summary to guide LLMs when authoring facts
 
 ## 5. `lintSchema` Checks

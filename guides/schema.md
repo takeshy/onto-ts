@@ -20,18 +20,25 @@ const cafe = define({ prefix: "https://example.org/cafe#", fragments: [base] }, 
 });
 ```
 
-## 注釈とラベル検索
+## 注釈・補足コメント（`comment`）・ラベル検索
 
 概念や語彙の語には言語タグ付きのラベル・別名・定義を付けられ、`schema.lookup(text, { lang })` で逆引きできます。
+また、スキーマ全体（`s.comment(...)`）と各概念（`c.comment(...)`）には人が読む補足を 1 つずつ付けられます。補足は JSON-LD と Turtle で `rdfs:comment` として保存され、`lookup` や推論には使われません。
 
 ```ts
-s.concept("Bean", (c) => {
-  c.prefLabel("コーヒー豆", { lang: "ja" });
-  c.altLabel("ビーン", { lang: "ja" });
-  c.definition("焙煎前または焙煎後のコーヒー豆", { lang: "ja" });
+const cafe = define({ prefix: "https://example.org/cafe#" }, (s) => {
+  s.comment("カフェのメニュー分類ルール");
+  s.concept("Bean", (c) => {
+    c.comment("焙煎ロット単位で登録するコーヒー豆");
+    c.prefLabel("コーヒー豆", { lang: "ja" });
+    c.altLabel("ビーン", { lang: "ja" });
+    c.definition("焙煎前または焙煎後のコーヒー豆", { lang: "ja" });
+  });
 });
 
-schema.lookup("ビーン", { lang: "ja" }); // [ConceptMeta("Bean")]
+cafe.comment;                          // "カフェのメニュー分類ルール"
+cafe.conceptMeta("Bean").comment;      // "焙煎ロット単位で登録するコーヒー豆"
+cafe.lookup("ビーン", { lang: "ja" }); // [ConceptMeta("Bean")]
 ```
 
 ## SKOS 語彙と非推奨語の移行

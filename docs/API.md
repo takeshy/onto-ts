@@ -6,8 +6,8 @@ An overview of public entry points in `onto-ts`. See the [User Manual](MANUAL.md
 
 | Area | Main Entry Points |
 | --- | --- |
-| Schema & Composition | `define({ prefix, fragments })`, `fragment(name, fn)`, `s.import(...)`, `s.title(...)`, `s.version(...)`, `s.concept(...)`, `s.propertyChain(...)`, `s.disjointProperties(...)` |
-| Rule Sources & Annotations | `s.source(id, info)`, `c.cites(...)`, `c.prefLabel` / `altLabel` / `definition`, `schema.lookup(text, { lang })` |
+| Schema & Composition | `define({ prefix, fragments })`, `fragment(name, fn)`, `s.import(...)`, `s.title(...)`, `s.comment(...)`, `s.version(...)`, `s.concept(...)`, `s.propertyChain(...)`, `s.disjointProperties(...)` |
+| Rule Sources & Annotations | `s.source(id, info)`, `c.cites(...)`, `c.comment(...)`, `c.prefLabel` / `altLabel` / `definition`, `schema.lookup(text, { lang })` |
 | SKOS Vocabularies | `s.vocabulary(name, fn)`, `v.term(name, { code, deprecated, replacedBy })`, `t.broader` / `narrower` / `related` / `exactMatch` / `closeMatch`, `world.withTermReplacements()` |
 | Class Expressions & Restrictions | `allValuesFrom`, `someValuesFrom`, `hasValue`, `unionOf`, `intersectionOf`, `complementOf`, `dataSomeValuesFrom`, `dataAllValuesFrom`, `minCardinality`, `maxCardinality`, `exactCardinality`, `dataMinCardinality`, `dataMaxCardinality`, `dataExactCardinality` |
 | Editing Facts | `schema.newWorld()`, `world.individual(id, { type, source })`, `world.get(id)`, `rec.set(prop, val, { source })`, `rec.retractValue`, `rec.assertType` / `retractType`, `rec.assertNotType` / `retractNotType`, `rec.assertNot` / `retractNot`, `rec.closeProperty` / `openProperty`, `world.assertSame` / `retractSame`, `world.assertDifferent` / `retractDifferent` |
@@ -15,7 +15,7 @@ An overview of public entry points in `onto-ts`. See the [User Manual](MANUAL.md
 | Evidence & Explanations | `snap.evidence`, `snap.explain`, `snap.explainNot`, `snap.relationEvidence`, `snap.valueEvidence`, `snap.negativeEvidence`, `snap.identityEvidence`, `snap.differenceEvidence`, `snap.methodEvidence`, `snap.explainMethod`, `evidence.toText()`, `evidence.toJSON()`, `evidence.toMermaid()`, `evidence.sources` |
 | Structured Reports & Missing Facts | `snap.report(id, options)`, `snap.missingFacts(id, concept, lang)`, `individualReport`, `missingFacts`, `collectCitations` |
 | OWL & JSON-LD | [`schemaToJSONLD`, `schemaFromJSONLD`, `OntologyJSONLD`](guides/json-and-llm.md) |
-| JSON Schema, LLM & OKF | `schemaFromJSON`, `schemaToJSON`, `axiomToJSON`, `SCHEMA_JSON_SCHEMA`, `SCHEMA_JSON_FORMAT`, `SchemaJSONError`, `worldFromFacts`, `FactsJSONError`, `lintSchema`, `extractOntologyJSON`, `ontologyDocument`, `summarizeOntology`, `validateOntology`, `evaluateFacts` |
+| JSON Schema, LLM & OKF | `schemaFromJSON`, `schemaToJSON`, `axiomToJSON`, `SCHEMA_JSON_SCHEMA`, `SCHEMA_JSON_FORMAT`, `SchemaJSONError`, `worldFromFacts`, `FactsJSONError`, `lintSchema`, `extractOntologyJSON`, `extractOntologyFacts`, `ontologyDocument`, `summarizeOntology`, `validateOntology`, `evaluateFacts`, `evaluateOntologyTest` |
 | Method Resolution & Conflicts | `snap.methodProviders(id, method)`, `snap.methodConflicts(id?)`, `snap.checkMethodConflicts()`, `MethodConflictError` |
 | Querying & Identity | `snap.instancesOf(concept)`, `snap.subjects(prop, val)`, `snap.shortestPath(from, to, prop?)`, `snap.sameAs(a, b)`, `snap.differentFrom(a, b)`, `snap.identityPairs()` |
 | Provenance Auditing & Proofs | `world.source(id, { name, url })`, `snap.factsFrom(src)`, `snap.dependsOn(id, concept, src)`, `snap.essentialSources(id, concept)`, `snap.withoutSource(src)`, `world.retractSource(src)`, `snap.proofs(id, concept, { limit, maxTrials })` |

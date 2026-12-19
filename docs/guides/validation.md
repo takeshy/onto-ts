@@ -85,7 +85,7 @@ spec(schema, (s) => {
 
 ## Turtle Export / Import & SPARQL
 
-Turtle export preserves datatype restrictions (`owl:withRestrictions`) and typed literals (`xsd:date`, `xsd:integer`, `xsd:boolean`).
+Turtle export preserves ontology/class comments (`rdfs:comment`), datatype restrictions (`owl:withRestrictions`), and typed literals (`xsd:date`, `xsd:integer`, `xsd:boolean`).
 
 ```ts
 // Turtle export

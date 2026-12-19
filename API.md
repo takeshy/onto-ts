@@ -6,8 +6,8 @@
 
 | 用途 | 主な入口 |
 | --- | --- |
-| スキーマ定義・合成 | `define({ prefix, fragments })`、`fragment(name, fn)`、`s.import(...)`、`s.title(...)`、`s.version(...)`、`s.concept(...)`、`s.propertyChain(...)`、`s.disjointProperties(...)` |
-| 規則の出典・注釈 | `s.source(id, info)`、`c.cites(...)`、`c.prefLabel` / `altLabel` / `definition`、`schema.lookup(text, { lang })` |
+| スキーマ定義・合成 | `define({ prefix, fragments })`、`fragment(name, fn)`、`s.import(...)`、`s.title(...)`、`s.comment(...)`、`s.version(...)`、`s.concept(...)`、`s.propertyChain(...)`、`s.disjointProperties(...)` |
+| 規則の出典・注釈 | `s.source(id, info)`、`c.cites(...)`、`c.comment(...)`、`c.prefLabel` / `altLabel` / `definition`、`schema.lookup(text, { lang })` |
 | SKOS 語彙 | `s.vocabulary(name, fn)`、`v.term(name, { code, deprecated, replacedBy })`、`t.broader` / `narrower` / `related` / `exactMatch` / `closeMatch`、`world.withTermReplacements()` |
 | クラス式・制約 | `allValuesFrom`、`someValuesFrom`、`hasValue`、`unionOf`、`intersectionOf`、`complementOf`、`dataSomeValuesFrom`、`dataAllValuesFrom`、`minCardinality`、`maxCardinality`、`exactCardinality`、`dataMinCardinality`、`dataMaxCardinality`、`dataExactCardinality` |
 | 事実の編集 | `schema.newWorld()`、`world.individual(id, { type, source })`、`world.get(id)`、`rec.set(prop, val, { source })`、`rec.retractValue`、`rec.assertType` / `retractType`、`rec.assertNotType` / `retractNotType`、`rec.assertNot` / `retractNot`、`rec.closeProperty` / `openProperty`、`world.assertSame` / `retractSame`、`world.assertDifferent` / `retractDifferent` |
@@ -15,7 +15,7 @@
 | 根拠・説明・出典 | `snap.evidence`、`snap.explain`、`snap.explainNot`、`snap.relationEvidence`、`snap.valueEvidence`、`snap.negativeEvidence`、`snap.identityEvidence`、`snap.differenceEvidence`、`snap.methodEvidence`、`snap.explainMethod`、`evidence.toText()`、`evidence.toJSON()`、`evidence.toMermaid()`、`evidence.sources` |
 | 構造化レポート・不足事実 | `snap.report(id, options)`、`snap.missingFacts(id, concept, lang)`、`individualReport`、`missingFacts`、`collectCitations` |
 | OWL と JSON-LD | [`schemaToJSONLD`、`schemaFromJSONLD`、`OntologyJSONLD`](guides/json-and-llm.md) |
-| JSON スキーマ・LLM・OKF | `schemaFromJSON`、`schemaToJSON`、`axiomToJSON`、`SCHEMA_JSON_SCHEMA`、`SCHEMA_JSON_FORMAT`、`SchemaJSONError`、`worldFromFacts`、`FactsJSONError`、`lintSchema`、`extractOntologyJSON`、`ontologyDocument`、`summarizeOntology`、`validateOntology`、`evaluateFacts` |
+| JSON スキーマ・LLM・OKF | `schemaFromJSON`、`schemaToJSON`、`axiomToJSON`、`SCHEMA_JSON_SCHEMA`、`SCHEMA_JSON_FORMAT`、`SchemaJSONError`、`worldFromFacts`、`FactsJSONError`、`lintSchema`、`extractOntologyJSON`、`extractOntologyFacts`、`ontologyDocument`、`summarizeOntology`、`validateOntology`、`evaluateFacts`、`evaluateOntologyTest` |
 | メソッド解決・競合 | `snap.methodProviders(id, method)`、`snap.methodConflicts(id?)`、`snap.checkMethodConflicts()`、`MethodConflictError` |
 | 検索・同一性 | `snap.instancesOf(concept)`、`snap.subjects(prop, val)`、`snap.shortestPath(from, to, prop?)`、`snap.sameAs(a, b)`、`snap.differentFrom(a, b)`、`snap.identityPairs()` |
 | 出典の監査・証明探索 | `world.source(id, { name, url })`、`snap.factsFrom(src)`、`snap.dependsOn(id, concept, src)`、`snap.essentialSources(id, concept)`、`snap.withoutSource(src)`、`world.retractSource(src)`、`snap.proofs(id, concept, { limit, maxTrials })` |

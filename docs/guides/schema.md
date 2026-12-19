@@ -19,18 +19,24 @@ const cafe = define({ prefix: "https://example.org/cafe#", fragments: [base] }, 
 });
 ```
 
-## Annotations & Label Lookup
+## Annotations, Comments & Label Lookup
 
-Attach language-tagged labels, alternate labels, and definitions to concepts and vocabulary terms, then search them with `schema.lookup(text, { lang })`:
+Attach language-tagged labels, alternate labels, and definitions to concepts and vocabulary terms, then search them with `schema.lookup(text, { lang })`. You can also add a single human-readable comment to the schema (`s.comment(...)`) or any concept (`c.comment(...)`); comments are preserved as `rdfs:comment` in JSON-LD and Turtle, and are not used by `lookup()` or classification.
 
 ```ts
-s.concept("Bean", (c) => {
-  c.prefLabel("Coffee Bean", { lang: "en" });
-  c.altLabel("Bean", { lang: "en" });
-  c.definition("Roasted or unroasted coffee seed", { lang: "en" });
+const cafe = define({ prefix: "https://example.org/cafe#" }, (s) => {
+  s.comment("Coffee menu rules for allergy and origin classification");
+  s.concept("Bean", (c) => {
+    c.comment("Represents a roasted or unroasted bean lot");
+    c.prefLabel("Coffee Bean", { lang: "en" });
+    c.altLabel("Bean", { lang: "en" });
+    c.definition("Roasted or unroasted coffee seed", { lang: "en" });
+  });
 });
 
-schema.lookup("Bean", { lang: "en" }); // [ConceptMeta("Bean")]
+cafe.comment;                          // "Coffee menu rules for allergy and origin classification"
+cafe.conceptMeta("Bean").comment;      // "Represents a roasted or unroasted bean lot"
+cafe.lookup("Bean", { lang: "en" });   // [ConceptMeta("Bean")]
 ```
 
 ## SKOS Vocabularies & Deprecation Migration
