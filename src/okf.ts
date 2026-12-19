@@ -2,7 +2,7 @@
  * OKF（Open Knowledge Format）バンドルや LLM のツールから使うための入口。
  *
  * オントロジーは、バンドル内の Markdown 文書（frontmatter の type: Ontology）に
- * ```json のコードブロックとして置く。OKF の他の文書と同じく、読める形のまま持ち歩ける。
+ * ```jsonld のコードブロックとして置く。事実の JSON と定義を区別する。
  * 例外を投げずに結果を JSON で返すので、ツールの結果としてそのまま渡せる。
  */
 import { collectCitations, type Citation } from "./citations.ts";
@@ -11,6 +11,8 @@ import { worldFromFacts } from "./facts-json.ts";
 import { lintSchema, type LintIssue } from "./lint.ts";
 import type { IndividualReport, ReportOptions } from "./report.ts";
 import type { Schema } from "./schema.ts";
+import { checkPrefix, schemaToJSONLD } from "./jsonld.ts";
+import { schemaFromJSONLD } from "./jsonld-reader.ts";
 import { SCHEMA_JSON_FORMAT, SchemaJSONError, schemaFromJSON, type SchemaJSON, type SchemaJSONIssue } from "./schema-json.ts";
 
 /** オントロジー文書の frontmatter の type。 */
@@ -18,20 +20,20 @@ export const ONTOLOGY_DOCUMENT_TYPE = "Ontology";
 /** バンドル内の既定の置き場所。 */
 export const ONTOLOGY_DOCUMENT_PATH = "ontology.md";
 
-const FENCE = /^(```+|~~~+)[ \t]*(json|onto|onto-schema)?[^\n]*\n([\s\S]*?)\n\1[ \t]*$/gm;
+const FENCE = /^(```+|~~~+)[ \t]*(jsonld|json-ld|application\/ld\+json|json)[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*\r?$/gim;
 
-/** Markdown から onto-schema/1 の JSON コードブロックを取り出す。なければ null。 */
+/** Markdown から定義の JSON-LD コードブロックだけを取り出す。 */
 export function extractOntologyJSON(markdown: string): string | null {
   for (const match of markdown.matchAll(FENCE)) {
     const body = match[3]!;
-    if (body.includes(`"${SCHEMA_JSON_FORMAT}"`)) return body;
+    if (match[2]!.toLowerCase() !== "json" || /"@graph"\s*:/.test(body)) return body;
   }
   return null;
 }
 
 /** スキーマの JSON を、OKF のオントロジー文書（Markdown）にする。 */
 export function ontologyDocument(
-  schema: SchemaJSON,
+  schema: Schema | SchemaJSON,
   options: { readonly title?: string; readonly description?: string; readonly body?: string } = {},
 ): string {
   const title = options.title ?? schema.title ?? "Ontology";
@@ -39,7 +41,8 @@ export function ontologyDocument(
   if (options.description) lines.push(`description: ${JSON.stringify(options.description)}`);
   lines.push("---", "", `# ${title}`, "");
   if (options.body) lines.push(options.body.trim(), "");
-  lines.push("```json", JSON.stringify(schema, null, 2), "```", "");
+  const ld = schemaToJSONLD("format" in schema ? schemaFromJSON(schema) : schema);
+  lines.push("```jsonld", JSON.stringify(ld, null, 2), "```", "");
   return lines.join("\n");
 }
 
@@ -75,17 +78,16 @@ export function summarizeOntology(schema: Schema, lang: string | null = null): O
  * スキーマの JSON（文字列・オブジェクト、またはそれを含む Markdown）を検査する。
  * 誤りがあれば場所つきで返し、なければ lint の指摘と概要を返す。
  */
-export function validateOntology(input: string | object): OntologyValidation {
-  let source: string | object = input;
-  if (typeof input === "string" && !input.trimStart().startsWith("{")) {
-    const extracted = extractOntologyJSON(input);
-    if (extracted === null) {
-      return { ok: false, issues: [{ path: "$", message: `${SCHEMA_JSON_FORMAT} の JSON コードブロックが見つかりません` }] };
-    }
-    source = extracted;
-  }
+export function validateOntology(input: string | object, options: { draft?: boolean } = {}): OntologyValidation {
   try {
-    const schema = schemaFromJSON(source);
+    const markdown = typeof input === "string" && !/^\s*[\[{]/.test(input);
+    const raw = markdown ? extractOntologyJSON(input) : input;
+    if (raw === null) return { ok: false, issues: [{ path: "$", message: "JSON-LD の定義が見つかりません" }] };
+    const data = typeof raw === "string" ? JSON.parse(raw) : raw;
+    // The compact schema is a draft input for tools only. Notes always contain JSON-LD.
+    const schema = options.draft && !markdown && data?.format === SCHEMA_JSON_FORMAT
+      ? schemaFromJSON(data) : schemaFromJSONLD(data);
+    checkPrefix(schema.prefix);
     return { ok: true, schema, lint: lintSchema(schema), summary: summarizeOntology(schema) };
   } catch (error) {
     if (error instanceof SchemaJSONError) return { ok: false, issues: error.issues };

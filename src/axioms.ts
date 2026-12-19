@@ -92,8 +92,8 @@ export class AllValuesFrom implements Axiom {
     return ["all_values_from", this.prop, fillerKey(this.target)];
   }
 
-  toTurtleExpr(): string {
-    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom ${fillerTurtle(this.target)} ]`;
+  toTurtleExpr(schema?: SchemaLike): string {
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:allValuesFrom ${fillerTurtle(this.target, schema)} ]`;
   }
 
   describe(): string {
@@ -395,8 +395,8 @@ export class SomeValuesFrom implements Axiom {
     return ["some_values_from", this.prop, fillerKey(this.target)];
   }
 
-  toTurtleExpr(): string {
-    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:someValuesFrom ${fillerTurtle(this.target)} ]`;
+  toTurtleExpr(schema?: SchemaLike): string {
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:someValuesFrom ${fillerTurtle(this.target, schema)} ]`;
   }
 
   describe(): string {
@@ -581,8 +581,14 @@ export class HasValue implements Axiom {
       : ["has_value", this.prop, this.value];
   }
 
-  toTurtleExpr(): string {
-    const val = typeof this.value === "string" ? `:${this.value}` : JSON.stringify(this.value);
+  toTurtleExpr(schema?: SchemaLike): string {
+    const spec = schema?.property(this.prop);
+    let val = JSON.stringify(this.value);
+    if (typeof this.value === "string") {
+      if (spec?.type === "date") val += "^^xsd:date";
+      else if (schema && spec?.vocabulary) val = `<${schema.vocabulary(spec.vocabulary).get(this.value).iri}>`;
+      else if (!spec || spec.isObject()) val = `:${this.value}`;
+    }
     return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:hasValue ${val} ]`;
   }
 
@@ -737,8 +743,8 @@ export class UnionOf implements Axiom {
     ];
   }
 
-  toTurtleExpr(): string {
-    return `[ a owl:Class ; owl:unionOf ( ${this.members.map((m) => fillerTurtle(m)).join(" ")} ) ]`;
+  toTurtleExpr(schema?: SchemaLike): string {
+    return `[ a owl:Class ; owl:unionOf ( ${this.members.map((m) => fillerTurtle(m, schema)).join(" ")} ) ]`;
   }
 
   describe(): string {
@@ -895,8 +901,8 @@ export class IntersectionOf implements Axiom {
     ];
   }
 
-  toTurtleExpr(): string {
-    const parts = this.parts.map((p) => (p.toTurtleExpr ? p.toTurtleExpr() : "owl:Thing"));
+  toTurtleExpr(schema?: SchemaLike): string {
+    const parts = this.parts.map((p) => (p.toTurtleExpr ? p.toTurtleExpr(schema) : "owl:Thing"));
     return `[ a owl:Class ; owl:intersectionOf ( ${parts.join(" ")} ) ]`;
   }
 
@@ -972,8 +978,8 @@ export class ComplementOf implements Axiom {
     return ["complement_of", fillerKey(this.target)];
   }
 
-  toTurtleExpr(): string {
-    return `[ a owl:Class ; owl:complementOf ${fillerTurtle(this.target)} ]`;
+  toTurtleExpr(schema?: SchemaLike): string {
+    return `[ a owl:Class ; owl:complementOf ${fillerTurtle(this.target, schema)} ]`;
   }
 
   describe(): string {
@@ -1073,6 +1079,12 @@ export interface DataRangeOptions {
   readonly maxLength?: number;
   readonly length?: number;
 }
+
+/** Keep the exact open/closed facets for both RDF serializations. */
+export const XSD_FACETS = {
+  gt: "minExclusive", gte: "minInclusive", lt: "maxExclusive", lte: "maxInclusive",
+  minLength: "minLength", maxLength: "maxLength", length: "length",
+} as const satisfies Record<keyof DataRangeOptions, string>;
 
 export class DataRange {
   readonly type: "integer" | "string" | "date";
@@ -1197,7 +1209,13 @@ export class DataValuesFrom implements Axiom {
 
   toTurtleExpr(): string {
     const pred = this.mode === "some" ? "someValuesFrom" : "allValuesFrom";
-    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:${pred} xsd:${this.range.type} ]`;
+    const facets = Object.entries(this.range.options).map(([key, value]) => {
+      const facet = XSD_FACETS[key as keyof DataRangeOptions];
+      const type = this.range.type === "date" ? "date" : "integer";
+      return `[ xsd:${facet} "${value}"^^xsd:${type} ]`;
+    });
+    const datatype = `[ a rdfs:Datatype ; owl:onDatatype xsd:${this.range.type} ; owl:withRestrictions ( ${facets.join(" ")} ) ]`;
+    return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:${pred} ${datatype} ]`;
   }
 
   satisfied(ctx: ReasoningContext, id: string): boolean {

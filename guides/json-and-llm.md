@@ -2,7 +2,27 @@
 
 `onto-ts` では、TypeScript コードを実行せずに **JSON だけでオントロジーと事実を読み込み、推論・検証・出典追跡** ができます。LLM の構造化出力や、OKF（Open Knowledge Format）バンドルと組み合わせる用途を想定しています。
 
-## 1. JSON スキーマの読み込みと書き出し
+## 1. 保存形式と AI の下書き
+
+ノートは Markdown の `jsonld` ブロックに OWL の定義を保存します。判定対象の事実は別の `json` ブロックに置けます。
+AI が生成する短い `onto-schema/1` は下書きに使います。
+
+```ts
+import { validateOntology, ontologyDocument, schemaToJSONLD, schemaFromJSONLD } from "onto-ts";
+
+const draft = validateOntology(modelOutput, { draft: true });
+if (draft.ok) {
+  const note = ontologyDocument(draft.schema);
+  const graph = schemaToJSONLD(draft.schema);
+  const restored = schemaFromJSONLD(graph);
+}
+```
+
+対応範囲はローカルの接頭辞を持つ `@context` と `@graph`、または展開済みのノード配列です。
+クラス式と制約はインラインで記述し、名前空間は `ex`、`@vocab`、またはオントロジー IRI で指定します。
+リモートコンテキストは取得しません。任意の OWL 文書の取り込みには対応していません。
+たとえば `gte: 5000` は `owl:withRestrictions` のリスト内の `xsd:minInclusive` になります。
+日付は `xsd:date`、語彙の下位語を含める指定などは `onto:` 拡張です。外部の推論器では解釈できない場合があります。
 
 ```ts
 import { SCHEMA_JSON_SCHEMA, lintSchema, schemaFromJSON, schemaToJSON } from "onto-ts";
@@ -65,7 +85,7 @@ import {
   validateOntology,
 } from "onto-ts";
 
-// Markdown（frontmatter type: Ontology の ```json ブロック）または JSON を検証
+// Markdown（type: Ontology の jsonld ブロック）または JSON-LD を検証
 const validated = validateOntology(markdownText);
 if (!validated.ok) {
   console.error(validated.issues);
@@ -77,7 +97,7 @@ if (!validated.ok) {
 ```
 
 - `ontologyDocument(schemaJson, { title, description, body })`：スキーマ JSON を OKF 形式の Markdown 文書に整形
-- `extractOntologyJSON(markdown)`：Markdown から `onto-schema/1` の JSON コードブロックを抽出
+- `extractOntologyJSON(markdown)` は Markdown から定義の JSON-LD を抽出します。
 - `summarizeOntology(schema, lang)`：LLM に事実の書き方を伝えるための簡潔な概要を生成
 
 ## 5. `lintSchema` が検出する項目

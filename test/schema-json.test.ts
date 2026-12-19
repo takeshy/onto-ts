@@ -10,6 +10,8 @@ import {
   SchemaJSONError,
   schemaFromJSON,
   schemaToJSON,
+  schemaToJSONLD,
+  schemaFromJSONLD,
   worldFromFacts,
   FactsJSONError,
   type FactNeed,
@@ -58,6 +60,7 @@ describe("schema JSON", () => {
       const back = schemaFromJSON(JSON.stringify(json));
       assert.equal(back.fingerprint, value.fingerprint);
       assert.deepEqual(schemaToJSON(back), json);
+      assert.deepEqual(schemaToJSON(schemaFromJSONLD(schemaToJSONLD(value))), json);
     }
   });
 
@@ -97,6 +100,7 @@ describe("schema JSON", () => {
     assert.equal(back.sources.get("law-1")?.revision, "r1");
     assert.equal(back.property("roasted_on").label, "焙煎日");
     assert.equal(back.vocabulary("origins").get("abyssinia").replacement?.name, "ethiopia");
+    assert.deepEqual(schemaToJSON(schemaFromJSONLD(schemaToJSONLD(schema))), json);
   });
 
   it("reports every problem with its location", () => {
@@ -259,7 +263,8 @@ describe("OKF entry points", () => {
     const json = JSON.parse(taxJSON);
     const md = ontologyDocument(json, { description: "処理区分の判定規則" });
     assert.match(md, /^---\ntype: Ontology\n/);
-    assert.deepEqual(JSON.parse(extractOntologyJSON(md)!), json);
+    assert.match(md, /```jsonld/);
+    assert.ok(JSON.parse(extractOntologyJSON(md)!)["@graph"]);
     const result = validateOntology(md);
     assert.equal(result.ok, true);
     if (result.ok) {

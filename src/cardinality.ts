@@ -162,9 +162,9 @@ export class MinCardinality implements Axiom {
       : ["min_cardinality", this.prop, this.minimum, qualifierKey(this.qualifier)];
   }
 
-  toTurtleExpr(): string {
+  toTurtleExpr(schema?: SchemaLike): string {
     const pred = this.qualifier ? "minQualifiedCardinality" : "minCardinality";
-    const onClass = this.qualifier ? ` ; owl:onClass ${qualifierTurtle(this.qualifier)}` : "";
+    const onClass = this.qualifier ? ` ; owl:onClass ${qualifierTurtle(this.qualifier, schema)}` : "";
     return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:${pred} "${this.minimum}"^^xsd:nonNegativeInteger${onClass} ]`;
   }
 
@@ -301,9 +301,9 @@ export class MaxCardinality implements Axiom {
       : ["max_cardinality", this.prop, this.maximum, qualifierKey(this.qualifier)];
   }
 
-  toTurtleExpr(): string {
+  toTurtleExpr(schema?: SchemaLike): string {
     const pred = this.qualifier ? "maxQualifiedCardinality" : "maxCardinality";
-    const onClass = this.qualifier ? ` ; owl:onClass ${qualifierTurtle(this.qualifier)}` : "";
+    const onClass = this.qualifier ? ` ; owl:onClass ${qualifierTurtle(this.qualifier, schema)}` : "";
     return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:${pred} "${this.maximum}"^^xsd:nonNegativeInteger${onClass} ]`;
   }
 
@@ -478,9 +478,9 @@ export class ExactCardinality implements Axiom {
       : ["exact_cardinality", this.prop, this.count, qualifierKey(this.qualifier)];
   }
 
-  toTurtleExpr(): string {
+  toTurtleExpr(schema?: SchemaLike): string {
     const pred = this.qualifier ? "qualifiedCardinality" : "cardinality";
-    const onClass = this.qualifier ? ` ; owl:onClass ${qualifierTurtle(this.qualifier)}` : "";
+    const onClass = this.qualifier ? ` ; owl:onClass ${qualifierTurtle(this.qualifier, schema)}` : "";
     return `[ a owl:Restriction ; owl:onProperty :${this.prop} ; owl:${pred} "${this.count}"^^xsd:nonNegativeInteger${onClass} ]`;
   }
 

@@ -126,6 +126,8 @@ export {
   type VocabularyJSON,
 } from "./schema-json.ts";
 export { SCHEMA_JSON_SCHEMA } from "./schema-json-schema.ts";
+export { schemaToJSONLD, type OntologyJSONLD } from "./jsonld.ts";
+export { schemaFromJSONLD } from "./jsonld-reader.ts";
 export { FactsJSONError, worldFromFacts, type FactsJSON, type IndividualFactsJSON } from "./facts-json.ts";
 export { collectCitations, type Citation } from "./citations.ts";
 export {

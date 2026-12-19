@@ -128,5 +128,5 @@ export interface Axiom {
   consequences?(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[];
   violations?(ctx: ReasoningContext, id: string): readonly Violation[];
   schemaKey?(): unknown;
-  toTurtleExpr?(): string;
+  toTurtleExpr?(schema?: SchemaLike): string;
 }

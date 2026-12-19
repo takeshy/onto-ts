@@ -53,7 +53,7 @@ export function schemaToTurtle(schema: Schema): string {
   }
 
   for (const meta of schema.concepts.values()) {
-    lines.push(...meta.toTurtle());
+    lines.push(...meta.toTurtle(schema));
     for (const ann of meta.annotations) {
       const pred =
         ann.kind === "pref_label"

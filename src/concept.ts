@@ -197,7 +197,7 @@ export class ConceptMeta<
     return reasons;
   }
 
-  toTurtle(): readonly string[] {
+  toTurtle(schema?: SchemaLike): readonly string[] {
     const lines: string[] = [`:${this.name} a owl:Class .`];
     for (const key of this._keys) {
       const props = key.map((p) => `:${p}`).join(" ");
@@ -208,12 +208,12 @@ export class ConceptMeta<
     }
     for (const ax of this.restrictions) {
       if (ax.toTurtleExpr) {
-        lines.push(`:${this.name} rdfs:subClassOf ${ax.toTurtleExpr()} .`);
+        lines.push(`:${this.name} rdfs:subClassOf ${ax.toTurtleExpr(schema)} .`);
       }
     }
     if (this.axioms.length > 0) {
       const parts = this._conditions
-        .map((c) => (c.toTurtleExpr ? c.toTurtleExpr() : null))
+        .map((c) => (c.toTurtleExpr ? c.toTurtleExpr(schema) : null))
         .filter((s): s is string => s !== null);
       if (parts.length === this._conditions.length) {
         const expr =

@@ -48,9 +48,9 @@ export function fillerKey(f: Filler | null): unknown {
   return f.schemaKey ? f.schemaKey() : f.kind;
 }
 
-export function fillerTurtle(f: Filler): string {
+export function fillerTurtle(f: Filler, schema?: SchemaLike): string {
   if (typeof f === "string") return `:${f}`;
-  return f.toTurtleExpr ? f.toTurtleExpr() : "owl:Thing";
+  return f.toTurtleExpr ? f.toTurtleExpr(schema) : "owl:Thing";
 }
 
 /** 説明文で使う表記。概念名は :Name、式は「:prop に … の値が存在」などの文。 */
