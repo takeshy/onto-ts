@@ -1,6 +1,6 @@
 {
   "name": "onto-ts",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Infer TypeScript object capabilities from ontology rules (TypeScript port of Onto)",
   "license": "Apache-2.0",
   "type": "module",

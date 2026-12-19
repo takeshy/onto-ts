@@ -7,6 +7,15 @@
 Notes store OWL definitions inside a Markdown `jsonld` fenced block, while facts to evaluate can live in a separate `json` block.
 The concise `onto-schema/1` JSON format is used for AI-generated drafts.
 
+An `owl:Ontology` or `owl:Class` node can have one optional `rdfs:comment` string.
+It maps to `comment` in a draft and has no effect on classification.
+
+Use `ontologyDocument(schema, { facts })` to store test data. Alongside `individuals`,
+you can provide `"expected": { "order": { "FreeShipping": "entailed" } }`.
+Pass the JSON from `extractOntologyFacts(note)` to `evaluateOntologyTest(schema, json)`.
+For each requested pair, compare `expected` and `actual` in `checks`.
+The possible values are `entailed`, `refuted` and `unknown`.
+
 ```ts
 import { validateOntology, ontologyDocument, schemaToJSONLD, schemaFromJSONLD } from "onto-ts";
 

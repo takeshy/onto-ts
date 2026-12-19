@@ -54,6 +54,7 @@ export const SCHEMA_JSON_SCHEMA = {
     format: { const: SCHEMA_JSON_FORMAT },
     prefix: { type: "string", minLength: 1, description: "IRI の接頭辞。例: https://example.org/tax#" },
     title: text,
+    comment: text,
     version: text,
     sources: {
       type: "object",
@@ -139,6 +140,7 @@ export const SCHEMA_JSON_SCHEMA = {
         additionalProperties: false,
         properties: {
           label: text,
+          comment: text,
           altLabels: { type: "array", items: text },
           definition: text,
           annotations: { type: "array", items: annotation },

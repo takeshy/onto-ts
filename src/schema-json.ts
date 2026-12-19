@@ -52,6 +52,7 @@ export interface AnnotationJSON {
 }
 
 export interface ConceptJSON {
+  readonly comment?: string;
   readonly label?: string;
   readonly altLabels?: readonly string[];
   readonly definition?: string;
@@ -115,6 +116,7 @@ export interface SourceJSON {
 }
 
 export interface SchemaJSON {
+  readonly comment?: string;
   readonly format: typeof SCHEMA_JSON_FORMAT;
   readonly prefix: string;
   readonly title?: string;
@@ -367,6 +369,7 @@ class Reader {
 }
 
 const CONCEPT_KEYS = [
+  "comment",
   "label",
   "altLabels",
   "definition",
@@ -429,6 +432,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     "format",
     "prefix",
     "title",
+    "comment",
     "version",
     "sources",
     "vocabularies",
@@ -455,6 +459,8 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
   };
 
   const title = r.optString(json.title, "$.title");
+  const comment = r.optString(json.comment, "$.comment");
+  if (comment) guarded("$.comment", s => s.comment(comment));
   const version = r.optString(json.version, "$.version");
   if (title) guarded("$.title", (s) => s.title(title));
   if (version) guarded("$.version", (s) => s.version(version));
@@ -591,6 +597,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       continue;
     }
     r.keys(raw, path, CONCEPT_KEYS);
+    const note = r.optString(raw.comment, `${path}.comment`);
     const annotations = r.annotations(raw, path);
     const parents: [string, string[], string][] = [];
     const restrictions: [Axiom, string[], string][] = [];
@@ -644,6 +651,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
 
     guarded(path, (s) =>
       s.concept(name, (c) => {
+        if (note) c.comment(note);
         for (const [kind, text, lang] of annotations) {
           const opts = { lang };
           if (kind === "pref_label") c.prefLabel(text, opts);
@@ -835,6 +843,7 @@ export function schemaToJSON(schema: Schema): SchemaJSON {
   const concepts: Record<string, ConceptJSON> = {};
   for (const [name, meta] of schema.concepts) {
     const c: Record<string, unknown> = { ...annotationFields(meta.annotations) };
+    if (meta.comment) c.comment = meta.comment;
     const sub: unknown[] = [];
     for (const parent of new Set(meta.parents)) {
       const sources = meta.ruleSources.get(parent);
@@ -853,6 +862,7 @@ export function schemaToJSON(schema: Schema): SchemaJSON {
 
   const out: Record<string, unknown> = { format: SCHEMA_JSON_FORMAT, prefix: schema.prefix };
   if (schema.title) out.title = schema.title;
+  if (schema.comment) out.comment = schema.comment;
   if (schema.version) out.version = schema.version;
   if (schema.sources.size > 0) out.sources = sources;
   if (schema.vocabularies.size > 0) out.vocabularies = vocabularies;

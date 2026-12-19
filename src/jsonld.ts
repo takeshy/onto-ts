@@ -102,6 +102,7 @@ export function schemaToJSONLD(schema: Schema): OntologyJSONLD {
   const header: Node = { "@id": model.prefix, "@type": "owl:Ontology" };
   const graph: Node[] = [header];
   if (model.title) header["dct:title"] = model.title;
+  if (model.comment) header["rdfs:comment"] = model.comment;
   if (model.version) header["owl:versionInfo"] = model.version;
   for (const [id, s] of Object.entries(model.sources ?? {})) {
     const source: Node = { ...sourceRef(id), "@type": "dct:BibliographicResource", "dct:identifier": id };
@@ -152,6 +153,7 @@ export function schemaToJSONLD(schema: Schema): OntologyJSONLD {
   for (const [name, c] of Object.entries(model.concepts)) {
     const node = cite({ ...ref(name), "@type": "owl:Class" }, c.sources);
     labels(node, c);
+    if (c.comment) node["rdfs:comment"] = c.comment;
     if (c.properties) node["onto:property"] = c.properties.map(ref);
     if (c.keys) node["owl:hasKey"] = c.keys.map(key => list(key.map(ref)));
     // Annotate named edges separately so citations do not end up on the target class.

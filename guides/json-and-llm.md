@@ -7,6 +7,14 @@
 ノートは Markdown の `jsonld` ブロックに OWL の定義を保存します。判定対象の事実は別の `json` ブロックに置けます。
 AI が生成する短い `onto-schema/1` は下書きに使います。
 
+全体と各概念には任意の補足を一つずつ書けます。JSON-LD では `owl:Ontology` と `owl:Class` に
+文字列の `rdfs:comment` を置きます。下書きではそれぞれの `comment` に対応し、推論には使いません。
+
+テストデータは `ontologyDocument(schema, { facts })` で保存します。`individuals` と同じ階層に
+`"expected": { "order": { "FreeShipping": "entailed" } }` のように期待値を指定できます。
+`extractOntologyFacts(note)` でテスト用 JSON を取り出し、`evaluateOntologyTest(schema, json)` に渡してください。
+指定した組ごとに `checks` の `expected` と `actual` を比較します。値は `entailed`、`refuted`、`unknown` のいずれかです。
+
 ```ts
 import { validateOntology, ontologyDocument, schemaToJSONLD, schemaFromJSONLD } from "onto-ts";
 

@@ -16,6 +16,25 @@ const draft = {
 };
 const facts = { individuals: { below: { values: { total: 4999 } }, exact: { values: { total: 5000 } }, missing: {} } };
 
+it("round-trips ontology and class comments independently of labels, sources and reasoning", async () => {
+  const original = schemaFromJSON(draft);
+  const comment = '送料は別途。\n"円"で入力。';
+  const schema = schemaFromJSON({ ...draft, comment, concepts: {
+    FreeShipping: { ...draft.concepts.FreeShipping, comment: "クーポン対象外", definition: "配送の優遇" },
+  } });
+  const graph = schemaToJSONLD(schema);
+  assert.equal(graph["@graph"][0]!["rdfs:comment"], comment);
+  const expanded = await jsonld.expand(JSON.parse(JSON.stringify(graph)));
+  for (const input of [graph, expanded, extractOntologyJSON(ontologyDocument(schema))!]) {
+    const back = schemaFromJSONLD(input);
+    assert.deepEqual(schemaToJSON(back), schemaToJSON(schema));
+    assert.equal(back.fingerprint, original.fingerprint);
+    assert.deepEqual(evaluateFacts(back, facts), evaluateFacts(original, facts));
+  }
+  const quads = new Parser().parse(schemaToTurtle(schema));
+  assert.deepEqual(quads.filter(q => q.predicate.value.endsWith("#comment")).map(q => q.object.value), [comment, "クーポン対象外"]);
+});
+
 it("stores only frontmatter, the graph and optional test facts and reads either block order", () => {
   const schema = schemaFromJSON(draft);
   const md = ontologyDocument(schema, { facts });

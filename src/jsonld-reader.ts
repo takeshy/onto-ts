@@ -183,7 +183,8 @@ export function schemaFromJSONLD(input: unknown): Schema {
   for (const { node: n, types, path } of nodes) {
     const val = (k: string) => literal(n[k], path + "." + k);
     if (types.length === 1 && types[0] === "owl:Ontology") {
-      keys(n, path, [...meta, "dct:title", "owl:versionInfo"]);
+      keys(n, path, [...meta, "dct:title", "owl:versionInfo", "rdfs:comment"]);
+      if (n["rdfs:comment"] !== undefined) model.comment = val("rdfs:comment");
       if (n["dct:title"] !== undefined) model.title = val("dct:title");
       if (n["owl:versionInfo"] !== undefined) model.version = val("owl:versionInfo");
     } else if (types.length === 1 && types[0] === "dct:BibliographicResource") {
@@ -309,9 +310,10 @@ export function schemaFromJSONLD(input: unknown): Schema {
       continue;
     }
     if (types.length !== 1 || types[0] !== "owl:Class") fail(path, "未対応のノード型です " + types.join(", "));
-    keys(n, path, [...meta, ...Object.values(LABELS), "dct:source", "rdfs:label", "rdfs:subClassOf",
+    keys(n, path, [...meta, ...Object.values(LABELS), "dct:source", "rdfs:label", "rdfs:comment", "rdfs:subClassOf",
       "owl:equivalentClass", "owl:disjointWith", "owl:hasKey", "onto:property"]);
     const c: Node = { ...annotations(n, path), ...cite(n, path) };
+    if (n["rdfs:comment"] !== undefined) c.comment = literal(n["rdfs:comment"], path + ".rdfs:comment");
     if (n["rdfs:label"] !== undefined) c.label = literal(n["rdfs:label"], path);
     const edge = (predicate: string, target: string, field: string) => {
       const key = [name, predicate, target].join("|");

@@ -44,6 +44,7 @@ export interface RuleOptions {
 }
 
 export interface ConceptBuilder {
+  comment(text: string): void;
   prefLabel(text: string, options?: { readonly lang?: string | null }): void;
   altLabel(text: string, options?: { readonly lang?: string | null }): void;
   definition(text: string, options?: { readonly lang?: string | null }): void;
@@ -90,6 +91,7 @@ export class SchemaBuilder {
   readonly disjointSources = new Map<string, readonly string[]>();
 
   private _title: string | null = null;
+  private _comment: string | null = null;
   private _version: string | null = null;
   private readonly importing: string[] = [];
 
@@ -99,6 +101,15 @@ export class SchemaBuilder {
 
   get titleValue(): string | null {
     return this._title;
+  }
+
+  get commentValue(): string | null {
+    return this._comment;
+  }
+
+  comment(text: string): void {
+    if (this.importing.length) throw new TypeError("comment は合成先で指定してください");
+    this._comment = assertAnnotationText(text);
   }
 
   get versionValue(): string | null {
@@ -231,6 +242,7 @@ export class SchemaBuilder {
     };
 
     const builder: ConceptBuilder = {
+      comment: text => { meta.comment = assertAnnotationText(text); },
       prefLabel: (text, opts) => meta.annotate("pref_label", text, opts?.lang ?? null),
       altLabel: (text, opts) => meta.annotate("alt_label", text, opts?.lang ?? null),
       definition: (text, opts) => meta.annotate("definition", text, opts?.lang ?? null),
@@ -316,6 +328,7 @@ export class Schema<
 {
   readonly prefix: string;
   readonly title: string | null;
+  readonly comment: string | null;
   readonly version: string | null;
   readonly tokens: Readonly<Tokens>;
   readonly concepts: ReadonlyMap<string, ConceptMeta>;
@@ -342,6 +355,7 @@ export class Schema<
   constructor(builder: SchemaBuilder, tokens: Tokens) {
     this.prefix = builder.prefix;
     this.title = builder.titleValue;
+    this.comment = builder.commentValue;
     this.version = builder.versionValue;
     this.tokens = Object.freeze({ ...tokens });
     this.concepts = new Map(builder.conceptMap);

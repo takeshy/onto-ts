@@ -25,6 +25,8 @@ export class ConceptMeta<
   Methods extends MethodMap = MethodMap,
 > {
   readonly name: Name;
+  /** 人が読む補足。ラベル検索や分類には使わない。 */
+  comment: string | null = null;
   readonly token: ConceptToken<Name, Methods>;
   readonly parents: string[] = [];
   readonly axioms: Axiom[] = [];

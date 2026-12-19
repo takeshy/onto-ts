@@ -26,6 +26,7 @@ function turtlePrefixes(prefix: string): string[] {
 
 export function schemaToTurtle(schema: Schema): string {
   const lines = turtlePrefixes(schema.prefix);
+  if (schema.comment) lines.push(`: a owl:Ontology ; rdfs:comment ${JSON.stringify(schema.comment)} .`);
 
   for (const prop of schema.properties.values()) {
     lines.push(prop.toTurtle());
@@ -54,6 +55,7 @@ export function schemaToTurtle(schema: Schema): string {
 
   for (const meta of schema.concepts.values()) {
     lines.push(...meta.toTurtle(schema));
+    if (meta.comment) lines.push(`:${meta.name} rdfs:comment ${JSON.stringify(meta.comment)} .`);
     for (const ann of meta.annotations) {
       const pred =
         ann.kind === "pref_label"
