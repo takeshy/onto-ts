@@ -1,0 +1,12 @@
+- [onto-ts を試す](/)
+- [使い方マニュアル](/MANUAL.md)
+- [公開 API 一覧](/API.md)
+- 目的別ガイド
+  - [判定と根拠](/guides/classification.md)
+  - [概念の条件と推論規則](/guides/reasoning.md)
+  - [プロパティと同一性](/guides/properties.md)
+  - [JSON・LLM・OKF 連携](/guides/json-and-llm.md)
+  - [概念・語彙・タクソノミ](/guides/schema.md)
+  - [検索・検証・SHACL・SPARQL](/guides/validation.md)
+  - [仮編集・差分・修正案・履歴](/guides/changes.md)
+  - [開発とテスト](/guides/development.md)

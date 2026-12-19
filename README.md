@@ -97,6 +97,20 @@ npm test
 npm run example:latte
 ```
 
+## 目的別ガイド
+
+初めてルールを書く方は [使い方マニュアル](MANUAL.md) へ。メソッド名や引数を調べるには [公開 API 一覧](API.md) を使えます。
+
+| やりたいこと | 読むところ |
+| --- | --- |
+| 判定の根拠・足りない事実・不整合をたどる | [判定と根拠](guides/classification.md) |
+| 分類ルール・個数制約・データ範囲を組み立てる | [概念の条件と推論規則](guides/reasoning.md) ・ [プロパティと同一性](guides/properties.md) |
+| JSON スキーマ・LLM・OKF・出典を使う | [JSON・LLM・OKF 連携](guides/json-and-llm.md) |
+| 定義を合成する、SKOS 語彙・タクソノミを扱う | [概念・語彙・タクソノミ](guides/schema.md) |
+| 入力を検証する、SHACL・SPARQL・Turtle を使う | [検索・検証・SHACL・SPARQL](guides/validation.md) |
+| 仮編集・差分・マージ・修正探索・有効期間を使う | [仮編集・差分・修正案・履歴](guides/changes.md) |
+| テスト・W3C 回帰・ドキュメント確認を行う | [開発とテスト](guides/development.md) |
+
 ## W3C OWL 2 の回帰テスト
 
 `test/w3c.test.ts` は、Ruby 版と同じ 98 件の W3C OWL 2 Conformance テスト（`test/w3c/cases.json`）を実行します。98 件すべてが通ります。TS 版にまだない推論が必要なケースを追加するときは、`test/w3c/manifest.ts` の `KNOWN_GAPS` に理由を付けて登録すると todo として扱われます。
