@@ -85,6 +85,8 @@ spec(schema, (s) => {
 
 ## Turtle 入出力と SPARQL
 
+Turtle 出力ではデータ型制約（`owl:withRestrictions`）および型付きリテラル（`xsd:date` / `xsd:integer` / `xsd:boolean`）も保持されます。
+
 ```ts
 // Turtle 出力
 const schemaTtl = schema.toTurtle();

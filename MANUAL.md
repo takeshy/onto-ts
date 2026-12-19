@@ -129,25 +129,21 @@ switch (matched.concept) {
 
 ---
 
-## 5. JSON で使う（ブラウザ・LLM・OKF 連携）
+## 5. JSON・JSON-LD で使う（ブラウザ・LLM・OKF 連携）
 
-TypeScript コードを実行せずに、JSON だけでオントロジーと事実を評価できます。
+TypeScript コードを実行せずに、JSON-LD（OWL の保存形式）や `onto-schema/1` の下書き JSON だけでオントロジーと事実を評価できます。
 
 ```ts
-import { evaluateFacts, lintSchema, schemaFromJSON } from "onto-ts";
+import { evaluateFacts, ontologyDocument, schemaToJSONLD, validateOntology } from "onto-ts";
 
-const schema = schemaFromJSON(schemaJson);
-const lintIssues = lintSchema(schema);
-
-const result = evaluateFacts(schema, {
-  individuals: {
-    me: { types: ["Taxpayer"], values: { blue_return: true, employees: 1 } },
-    pc: { types: ["Asset"], values: { acquisition_cost: 150000, acquired_on: "2026-06-01", owner: "me" } },
-  },
-});
-
-if (result.status === "ok") {
-  console.log(JSON.stringify(result.individuals, null, 2));
+const draft = validateOntology(modelOutput, { draft: true });
+if (draft.ok) {
+  const note = ontologyDocument(draft.schema);
+  const graph = schemaToJSONLD(draft.schema);
+  const result = evaluateFacts(draft.schema, factsJson);
+  if (result.status === "ok") {
+    console.log(JSON.stringify(result.individuals, null, 2));
+  }
 }
 ```
 

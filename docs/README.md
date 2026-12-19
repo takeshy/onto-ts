@@ -1,0 +1,120 @@
+# onto-ts
+
+A TypeScript port of [Onto](https://github.com/takeshy/onto).  
+Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from ontology rules, and expose concept methods with full TypeScript type safety.
+
+## Features
+
+- **Zero-dependency, pure TypeScript (ESM)**: Does not statically import Node.js built-ins, so it runs in both Node.js and browsers. Only file I/O helpers (`world.save` / `schema.loadWorld`, etc.) are Node.js-only; in browsers, use the JSON methods (`toJSON()` / `worldFromJSON()`).
+- **Discriminated-union narrowing with `switch / case`**: Entering `case "entailed":` or `case "DairyFree":` on `classify` / `match` automatically narrows the individual type to include the concept's methods and prevents forgetting the `unknown` case.
+- **Immutable snapshots**: `Snapshot` returned by `world.reason()` is frozen and unaffected by later edits.
+- **Explanations & conflict detection**: `explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`.
+- **OWL as JSON-LD & JSON drafts**: Store OWL rules as offline JSON-LD 1.1 (`schemaToJSONLD` / `schemaFromJSONLD`) or load concise `onto-schema/1` drafts from LLMs (`schemaFromJSON` / `SCHEMA_JSON_SCHEMA`) without executing code.
+- **Rule citations & missing facts**: Trace which source rules supported a decision (`citations`), and inspect structured missing facts (`missingFacts`) whenever a classification is `unknown`.
+
+## Quick Start
+
+```ts
+import { allValuesFrom, define } from "onto-ts";
+
+const cafe = define({ prefix: "https://example.org/cafe#" }, (s) => {
+  const Drink = s.concept("Drink", (c) => {
+    c.property("ingredients", { multiple: true });
+  });
+  const Plant = s.concept("Plant", (c) => {
+    c.disjointWith("Dairy");
+  });
+  const Dairy = s.concept("Dairy");
+
+  const DairyFree = s.concept("DairyFree", (c) => {
+    c.subClassOf(Drink);
+    c.equivalentTo(allValuesFrom("ingredients", { notA: Dairy }));
+    return {
+      allergyBadge: () => "🌿 Dairy-Free",
+    };
+  });
+
+  return { Drink, Plant, Dairy, DairyFree };
+});
+
+const { Drink, Plant, Dairy, DairyFree } = cafe.tokens;
+const world = cafe.newWorld();
+world.individual("oats", { type: Plant });
+world.individual("milk", { type: Dairy });
+const latte = world.individual("latte", { type: Drink }).set("ingredients", ["oats"]);
+latte.closeProperty("ingredients");
+
+const snap = world.reason();
+const result = snap.classify("latte", DairyFree);
+
+switch (result.status) {
+  case "entailed":
+    console.log(result.value.allergyBadge()); // 🌿 Dairy-Free
+    break;
+  case "refuted":
+    console.log("Contains dairy");
+    break;
+  case "unknown":
+    console.log(result.explain());
+    break;
+}
+```
+
+## JSON, JSON-LD & LLM Integration
+
+When you cannot write TypeScript code directly, pass schemas and facts as data. Store canonical OWL definitions in JSON-LD (`schemaToJSONLD` / `schemaFromJSONLD`) or accept concise `onto-schema/1` drafts from LLMs (`SCHEMA_JSON_SCHEMA`). See [test/fixtures/shori-kubun.json](test/fixtures/shori-kubun.json) for a full example.
+
+```ts
+import { lintSchema, schemaFromJSON, schemaToJSONLD, worldFromFacts } from "onto-ts";
+
+const schema = schemaFromJSON(jsonText); // errors throw SchemaJSONError with JSONPath issues
+lintSchema(schema); // flags uncited rules, unused properties, unsatisfiable concepts, etc.
+const graph = schemaToJSONLD(schema); // offline JSON-LD 1.1 representation of OWL rules
+
+const world = worldFromFacts(schema, {
+  individuals: {
+    me: { types: ["Taxpayer"], values: { blue_return: true, employees: 1 } },
+    pc: { types: ["Asset"], values: { acquisition_cost: 150000, acquired_on: "2026-06-01", owner: "me" } },
+  },
+});
+const snap = world.reason();
+snap.report("pc", { concepts: ["ChushoTokureiOption"] }); // status, explanation, citations, missing facts
+snap.missingFacts("pc", "ChushoTokureiOption"); // what values/relations would settle an unknown result
+```
+
+- **Restrictions**: `some` / `all` / `hasValue` / `union` / `intersection` / `not` / `min` / `max` / `exact` / `dataSome` / `dataAll` / `dataMin` / `dataMax` / `dataExact`.
+- **Datatypes**: `integer` / `string` / `boolean` / `date` (`YYYY-MM-DD`). `dataSome` / `dataAll` ranges accept integer or date bounds (e.g., `{ "gte": "2006-04-01", "lte": "2029-03-31" }`), and Turtle preserves `owl:withRestrictions` and typed values.
+- **Citations**: Register sources in `sources` and reference them from concepts, rules, and properties. `report` collects only the sources used in the proof under `citations`.
+
+## Commands
+
+```bash
+npm run typecheck
+npm run build
+npm test
+npm run example:latte
+```
+
+## Guides
+
+New to `onto-ts`? Start with the [User Manual](MANUAL.md), or look up specific exports in the [Public API Reference](API.md).
+
+| Goal | Guide |
+| --- | --- |
+| Understand 3-valued results, proofs, missing facts, and conflicts | [Classification & Explanations](guides/classification.md) |
+| Build class expressions, data ranges, and cardinality rules | [Conditions & Reasoning Rules](guides/reasoning.md) · [Properties & Identity](guides/properties.md) |
+| Use JSON-LD, JSON schemas, LLMs, OKF bundles, and citations | [JSON, JSON-LD, LLM & OKF](guides/json-and-llm.md) |
+| Compose fragments, SKOS vocabularies, and taxonomy analysis | [Concepts, Vocabularies & Taxonomy](guides/schema.md) |
+| Query snapshots, validate with profiles/SHACL, Turtle, and SPARQL | [Querying, Validation, SHACL & SPARQL](guides/validation.md) |
+| Preview edits, diff, merge, search repairs, and track timelines | [What-If, Diff, Repairs & Timeline](guides/changes.md) |
+| Run tests, W3C OWL 2 conformance checks, and local docs preview | [Development & Testing](guides/development.md) |
+
+## W3C OWL 2 Conformance Tests
+
+`test/w3c.test.ts` runs the same 98 W3C OWL 2 Conformance tests (`test/w3c/cases.json`) as the Ruby version. All 98 cases pass.
+
+## License
+
+Copyright 2026 takeshi morita
+
+Licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

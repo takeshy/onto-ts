@@ -15,24 +15,24 @@ npm test               # すべてのテストを実行
 npm run example:latte  # ラテのサンプルを実行
 ```
 
-## W3C OWL 2 Conformance テスト
+## W3C OWL 2 Conformance・JSON-LD テスト
 
 [test/w3c.test.ts](../test/w3c.test.ts) は、Ruby 版と同じ 98 件の W3C OWL 2 テストケース（[test/w3c/cases.json](../test/w3c/cases.json)）を実行します。
+[test/jsonld.test.ts](../test/jsonld.test.ts) は JSON-LD ラウンドトリップと Turtle のデータ型制約の相互運用性を検証します。
 
 ```bash
 node --test test/w3c.test.ts
+node --test test/jsonld.test.ts
 ```
 
 ## ドキュメント（GitHub Pages）のローカル確認
 
-ドキュメントサイトは Docsify で構成されており、`main` ブランチへの push 時に [.github/workflows/docs.yml](../.github/workflows/docs.yml) が GitHub Pages へ自動デプロイします。
-
-ローカルで確認するには、リポジトリのルートで任意の静的 HTTP サーバを起動して `docs/` 相当の構成を確認できます。
+ドキュメントサイトは Docsify（既定は英語 `/`、日本語は `/ja/`）で構成されており、`main` ブランチへの push 時に [.github/workflows/docs.yml](../.github/workflows/docs.yml) が GitHub Pages へ自動デプロイします。
 
 ```bash
 # 例: _site を組み立ててローカルで確認
-mkdir -p _site
+mkdir -p _site/ja
 cp -r docs/. _site/
-cp -r MANUAL.md README.md API.md guides _site/
+cp -r MANUAL.md README.md API.md guides _site/ja/
 npx --yes serve _site
 ```

@@ -33,13 +33,13 @@ jobs:
           persist-credentials: false
       - name: Assemble site
         run: |
-          mkdir -p _site
+          mkdir -p _site/ja
           cp -r docs/. _site/
-          cp -r MANUAL.md README.md API.md guides _site/
-          sed -i -E 's@\]\(\.\./(examples|src|test)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/guides/*.md
-          sed -i -E 's@\]\((test|examples|src)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/README.md
-          sed -i 's@](LICENSE)@](https://github.com/takeshy/onto-ts/blob/main/LICENSE)@' _site/README.md
-          sed -i 's@](NOTICE)@](https://github.com/takeshy/onto-ts/blob/main/NOTICE)@' _site/README.md
+          cp -r MANUAL.md README.md API.md guides _site/ja/
+          sed -i -E 's@\]\(\.\./(examples|src|test)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/guides/*.md _site/ja/guides/*.md
+          sed -i -E 's@\]\((test|examples|src)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/README.md _site/ja/README.md
+          sed -i 's@](LICENSE)@](https://github.com/takeshy/onto-ts/blob/main/LICENSE)@' _site/README.md _site/ja/README.md
+          sed -i 's@](NOTICE)@](https://github.com/takeshy/onto-ts/blob/main/NOTICE)@' _site/README.md _site/ja/README.md
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

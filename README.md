@@ -9,7 +9,7 @@
 - **判別共用体による `switch / case` 型確定**：`classify` や `match` の結果で `case "entailed":` / `case "DairyFree":` に入ると、概念のメソッド型が自動的に確定し、`unknown` の扱い忘れも防げます。
 - **不変スナップショット**：`world.reason()` が返す `Snapshot` は凍結されており、後続の編集の影響を受けません。
 - **根拠の説明と矛盾検出**：`explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`。
-- **JSON のスキーマと事実**：コードを実行せずに、データとしてオントロジーと事実を読み込めます。LLM が出力したオントロジーをそのまま使えます。
+- **JSON-LD・JSON のスキーマと事実**：OWL 規則をオフラインの JSON-LD 1.1（`schemaToJSONLD` / `schemaFromJSONLD`）として保存・復元でき、LLM が出力した `onto-schema/1` の下書き JSON もそのまま使えます。
 - **規則の出典と足りない事実**：判定の根拠から条文などの出典をたどれます。未確定の判定には、何が分かれば決まるかを返します。
 
 ## クイックスタート

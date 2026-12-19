@@ -1,0 +1,86 @@
+# Concepts, Vocabularies & Taxonomy
+
+## Composing Schemas with Fragments
+
+Split reusable definitions with `fragment(name, fn)` and combine them via `define({ prefix, fragments })` or `s.import(...)`:
+
+```ts
+import { define, fragment } from "onto-ts";
+
+const base = fragment("base", (s) => {
+  s.concept("Drink", (c) => {
+    c.property("origin", { vocabulary: "origins" });
+  });
+});
+
+const cafe = define({ prefix: "https://example.org/cafe#", fragments: [base] }, (s) => {
+  s.title("Cafe Ontology");
+  s.version("1.0.0");
+});
+```
+
+## Annotations & Label Lookup
+
+Attach language-tagged labels, alternate labels, and definitions to concepts and vocabulary terms, then search them with `schema.lookup(text, { lang })`:
+
+```ts
+s.concept("Bean", (c) => {
+  c.prefLabel("Coffee Bean", { lang: "en" });
+  c.altLabel("Bean", { lang: "en" });
+  c.definition("Roasted or unroasted coffee seed", { lang: "en" });
+});
+
+schema.lookup("Bean", { lang: "en" }); // [ConceptMeta("Bean")]
+```
+
+## SKOS Vocabularies & Deprecation Migration
+
+Define controlled vocabularies (countries, origins, categories) using `s.vocabulary`:
+
+```ts
+s.vocabulary("origins", (v) => {
+  v.title("Coffee Origins");
+  v.term("africa", { code: "AF" }, (t) => {
+    t.prefLabel("Africa", { lang: "en" });
+  });
+  v.term("ethiopia", { code: "ET" }, (t) => {
+    t.prefLabel("Ethiopia", { lang: "en" });
+    t.broader("africa");
+  });
+  v.term("abyssinia", { deprecated: true, replacedBy: "ethiopia" });
+});
+```
+
+- Look up terms by code via `vocab.byCode("ET")`.
+- Migrate deprecated terms to their current replacements via `world.withTermReplacements()`.
+- Match narrower terms in rules via `hasValue("origin", "africa", { includeNarrower: true })`.
+
+## Taxonomy Analysis & Schema Diff
+
+Analyze the logical properties of a schema on its own:
+
+```ts
+schema.unsatisfiableConcepts();
+schema.explainUnsatisfiable("AB");
+schema.subsumption("SubA", "A");          // "entailed" | "unknown"
+schema.inferredParentsOf("SubA");
+schema.equivalentConcepts("A");
+schema.disjointness("SubA", "B");         // "entailed" | "unknown"
+schema.redundantAxioms();
+schema.taxonomyToMermaid({ inferred: true });
+schema.inferredAxiomsToTurtle();
+```
+
+Before evolving a schema, inspect compatibility and preview existing snapshots against the new schema:
+
+```ts
+const diff = v1.diff(v2);
+diff.directlyLoadable;   // true if fingerprints match
+diff.storageCompatible;  // true if persisted worlds remain structurally compatible
+diff.semanticDiff();     // added/removed subsumptions, equivalences, disjointness, unsatisfiability
+
+const preview = diff.preview(oldSnapshot, { ensureContract: myContract });
+if (!preview.success) {
+  console.log(preview.explain());
+}
+```
