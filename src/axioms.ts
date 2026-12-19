@@ -18,7 +18,7 @@ import {
 import { ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { capacityConflict, requirementConflict, requirementCover } from "./requirements.ts";
 import { assertName } from "./name.ts";
-import type { PropertyScalar } from "./property.ts";
+import { dateToDay, type PropertyScalar } from "./property.ts";
 import {
   conceptName,
   type Axiom,
@@ -1064,33 +1064,42 @@ export function negateRestriction(rule: Axiom): Axiom | null {
 // ---------- DataRange & DataValuesFrom ----------
 
 export interface DataRangeOptions {
-  readonly gt?: number;
-  readonly gte?: number;
-  readonly lt?: number;
-  readonly lte?: number;
+  /** 整数、または日付（"YYYY-MM-DD"）。下限・上限で型をそろえる。 */
+  readonly gt?: number | string;
+  readonly gte?: number | string;
+  readonly lt?: number | string;
+  readonly lte?: number | string;
   readonly minLength?: number;
   readonly maxLength?: number;
   readonly length?: number;
 }
 
 export class DataRange {
-  readonly type: "integer" | "string";
+  readonly type: "integer" | "string" | "date";
   readonly lower: number | null;
   readonly upper: number | null;
   readonly description: string;
+  /** 指定どおりの条件。JSON への書き出しに使う。 */
+  readonly options: Readonly<DataRangeOptions>;
 
   constructor(options: DataRangeOptions) {
+    this.options = Object.freeze({ ...options });
     const keys = Object.keys(options) as (keyof DataRangeOptions)[];
     if (keys.length === 0) {
       throw new TypeError("範囲の条件が必要です");
     }
+    const isNum = keys.some((k) => k === "gt" || k === "gte" || k === "lt" || k === "lte");
+    const isDate = isNum && keys.every((k) => typeof options[k] === "string");
     for (const k of keys) {
       const v = options[k];
-      if (typeof v !== "number" || !Number.isInteger(v)) {
-        throw new TypeError("範囲の境界は整数で指定してください");
+      if (isDate) {
+        if (dateToDay(v) === null) throw new TypeError("日付の境界は YYYY-MM-DD 形式で指定してください");
+      } else if (typeof v !== "number" || !Number.isInteger(v)) {
+        throw new TypeError("範囲の境界は整数で指定してください（日付なら全境界を YYYY-MM-DD で）");
       }
     }
-    const isNum = keys.some((k) => k === "gt" || k === "gte" || k === "lt" || k === "lte");
+    const bound = (v: number | string | undefined): number | undefined =>
+      v === undefined ? undefined : typeof v === "string" ? dateToDay(v)! : v;
     const isStr = keys.some((k) => k === "minLength" || k === "maxLength" || k === "length");
     if (isNum && isStr) {
       throw new TypeError("数値と文字数の条件は併用できません");
@@ -1103,9 +1112,11 @@ export class DataRange {
       if (options.lt !== undefined && options.lte !== undefined) {
         throw new TypeError("上限は一つだけ指定してください");
       }
-      this.type = "integer";
-      this.lower = options.gte ?? (options.gt !== undefined ? options.gt + 1 : null);
-      this.upper = options.lte ?? (options.lt !== undefined ? options.lt - 1 : null);
+      this.type = isDate ? "date" : "integer";
+      const gt = bound(options.gt);
+      const lt = bound(options.lt);
+      this.lower = bound(options.gte) ?? (gt !== undefined ? gt + 1 : null);
+      this.upper = bound(options.lte) ?? (lt !== undefined ? lt - 1 : null);
     } else {
       for (const k of keys) {
         if ((options[k] as number) < 0) {
@@ -1148,9 +1159,10 @@ export class DataRange {
   }
 
   includes(value: PropertyScalar): boolean {
-    if (this.type === "integer") {
-      if (typeof value !== "number" || !Number.isInteger(value)) return false;
-      return (this.lower === null || value >= this.lower) && (this.upper === null || value <= this.upper);
+    if (this.type === "integer" || this.type === "date") {
+      const n = this.type === "date" ? dateToDay(value) : typeof value === "number" && Number.isInteger(value) ? value : null;
+      if (n === null) return false;
+      return (this.lower === null || n >= this.lower) && (this.upper === null || n <= this.upper);
     }
     if (typeof value !== "string") return false;
     const len = value.length;

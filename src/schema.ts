@@ -3,7 +3,7 @@ import { ConceptMeta } from "./concept.ts";
 import { InconsistencyError } from "./conflict.ts";
 import { Evidence } from "./evidence.ts";
 import { assertName, pairKey, sortedPair } from "./name.ts";
-import { Property, type PropertyOptions } from "./property.ts";
+import { normalizeSourceIds, Property, type PropertyOptions } from "./property.ts";
 import { sha256Hex } from "./sha256.ts";
 import {
   conceptName,
@@ -27,13 +27,31 @@ export interface VocabularyBuilder {
   term(name: string, options?: TermOptions, setup?: (t: TermBuilder) => void): void;
 }
 
+/** 規則の根拠となる出典（条文・通達・文書など）。 */
+export interface SourceInfo {
+  readonly id: string;
+  readonly title?: string;
+  /** 文書の場所。OKF なら "/sources/sochiho-28-2.md" など。 */
+  readonly resource?: string;
+  /** 改正版などの版の識別子。 */
+  readonly revision?: string;
+  readonly note?: string;
+}
+
+export interface RuleOptions {
+  /** この規則の根拠となる出典 id。 */
+  readonly sources?: readonly string[];
+}
+
 export interface ConceptBuilder {
   prefLabel(text: string, options?: { readonly lang?: string | null }): void;
   altLabel(text: string, options?: { readonly lang?: string | null }): void;
   definition(text: string, options?: { readonly lang?: string | null }): void;
-  subClassOf(parentOrRestriction: ConceptRef | Axiom): void;
-  disjointWith(other: ConceptRef): void;
-  equivalentTo(axiom: Axiom): void;
+  subClassOf(parentOrRestriction: ConceptRef | Axiom, options?: RuleOptions): void;
+  disjointWith(other: ConceptRef, options?: RuleOptions): void;
+  equivalentTo(axiom: Axiom, options?: RuleOptions): void;
+  /** 概念そのものの出典 id を加える。 */
+  cites(...sourceIds: string[]): void;
   hasKey(...properties: string[]): void;
   property(name: string, options?: PropertyOptions): void;
 }
@@ -68,6 +86,8 @@ export class SchemaBuilder {
   readonly disjointPropertyPairKeys = new Set<string>();
   readonly disjointPropertyPairs: [string, string][] = [];
   readonly propertyChains: [readonly string[], string][] = [];
+  readonly sourceMap = new Map<string, SourceInfo>();
+  readonly disjointSources = new Map<string, readonly string[]>();
 
   private _title: string | null = null;
   private _version: string | null = null;
@@ -143,6 +163,43 @@ export class SchemaBuilder {
     return vocab;
   }
 
+  /** 出典を登録する。規則の sources や概念の cites から id で参照する。 */
+  source(id: string, info: Omit<SourceInfo, "id"> = {}): SourceInfo {
+    if (typeof id !== "string" || id.trim() === "") throw new TypeError("出典 id は空でない文字列で指定してください");
+    if (this.sourceMap.has(id)) throw new TypeError(`出典の重複: ${id}`);
+    const entry: SourceInfo = Object.freeze({ id, ...info });
+    for (const [key, value] of Object.entries(info)) {
+      if (value !== undefined && typeof value !== "string") throw new TypeError(`出典 ${id} の ${key} は文字列で指定してください`);
+    }
+    this.sourceMap.set(id, entry);
+    return entry;
+  }
+
+  /** 概念に属さないプロパティを宣言する。 */
+  property(name: string, options?: PropertyOptions): void {
+    this.registerProperty(new Property(name, options, this.vocabLookup));
+  }
+
+  readonly vocabLookup = {
+    vocabulary: (vName: string): Vocabulary => {
+      const v = this.vocabularyMap.get(vName);
+      if (!v) throw new TypeError(`未定義の語彙 :${vName}`);
+      return v;
+    },
+  };
+
+  registerProperty(spec: Property): void {
+    const existing = this.propertyMap.get(spec.name);
+    if (existing && existing.signature() !== spec.signature()) {
+      throw new TypeError(`プロパティ :${spec.name} の宣言が一致しません`);
+    }
+    // 表示名・出典は推論に影響しないので、後から付けた宣言を優先する。
+    if (!existing || spec.label !== null || spec.sources.length > 0) this.propertyMap.set(spec.name, spec);
+    for (const other of spec.disjointProperties) {
+      this.disjointProperties(spec.name, other);
+    }
+  }
+
   propertyChain(path: readonly string[], options: { readonly implies: string }): void {
     if (!Array.isArray(path) || path.length < 2) {
       throw new TypeError("propertyChain には 2 個以上のプロパティを配列で指定してください");
@@ -164,29 +221,33 @@ export class SchemaBuilder {
     const meta = new ConceptMeta<Name, Methods>(name);
     this.conceptMap.set(name, meta as unknown as ConceptMeta);
 
-    const vocabLookup = {
-      vocabulary: (vName: string): Vocabulary => {
-        const v = this.vocabularyMap.get(vName);
-        if (!v) throw new TypeError(`未定義の語彙 :${vName}`);
-        return v;
-      },
+    const vocabLookup = this.vocabLookup;
+    const cite = (key: string | Axiom, options?: RuleOptions): void => {
+      const ids = normalizeSourceIds(options?.sources);
+      if (ids.length === 0) return;
+      const merged = [...(meta.ruleSources.get(key) ?? [])];
+      for (const id of ids) if (!merged.includes(id)) merged.push(id);
+      meta.ruleSources.set(key, Object.freeze(merged));
     };
 
     const builder: ConceptBuilder = {
       prefLabel: (text, opts) => meta.annotate("pref_label", text, opts?.lang ?? null),
       altLabel: (text, opts) => meta.annotate("alt_label", text, opts?.lang ?? null),
       definition: (text, opts) => meta.annotate("definition", text, opts?.lang ?? null),
-      subClassOf: (parentOrRestriction) => {
+      subClassOf: (parentOrRestriction, options) => {
         if (
           typeof parentOrRestriction === "string" ||
           ("kind" in parentOrRestriction && parentOrRestriction.kind === "concept")
         ) {
-          meta.parents.push(assertName(conceptName(parentOrRestriction as ConceptRef)));
+          const parent = assertName(conceptName(parentOrRestriction as ConceptRef));
+          meta.parents.push(parent);
+          cite(parent, options);
         } else {
           meta.restrictions.push(parentOrRestriction as Axiom);
+          cite(parentOrRestriction as Axiom, options);
         }
       },
-      disjointWith: (other) => {
+      disjointWith: (other, options) => {
         const otherName = assertName(conceptName(other));
         const key = pairKey(name, otherName);
         if (!this.disjointPairKeys.has(key)) {
@@ -194,23 +255,26 @@ export class SchemaBuilder {
           const [a, b] = sortedPair(name, otherName);
           this.disjointPairs.push([a, b]);
         }
+        const ids = normalizeSourceIds(options?.sources);
+        if (ids.length > 0) {
+          const merged = [...(this.disjointSources.get(key) ?? [])];
+          for (const id of ids) if (!merged.includes(id)) merged.push(id);
+          this.disjointSources.set(key, Object.freeze(merged));
+        }
       },
-      equivalentTo: (axiom) => {
+      equivalentTo: (axiom, options) => {
         meta.axioms.push(axiom);
+        cite(axiom, options);
+      },
+      cites: (...sourceIds) => {
+        for (const id of normalizeSourceIds(sourceIds)) if (!meta.sources.includes(id)) meta.sources.push(id);
       },
       hasKey: (...properties) => {
         meta.addKey(properties);
       },
       property: (propName, options) => {
         const spec = new Property(propName, options, vocabLookup);
-        const existing = this.propertyMap.get(spec.name);
-        if (existing && existing.signature() !== spec.signature()) {
-          throw new TypeError(`プロパティ :${spec.name} の宣言が一致しません`);
-        }
-        this.propertyMap.set(spec.name, spec);
-        for (const other of spec.disjointProperties) {
-          this.disjointProperties(spec.name, other);
-        }
+        this.registerProperty(spec);
         meta.registerPropertyReader(spec.name);
       },
     };
@@ -262,6 +326,10 @@ export class Schema<
   readonly disjointPropertyPairs: readonly (readonly [string, string])[];
   readonly propertyChains: readonly (readonly [readonly string[], string])[];
   readonly inverses: ReadonlyMap<string, string>;
+  /** 登録された出典。 */
+  readonly sources: ReadonlyMap<string, SourceInfo>;
+  /** 排他宣言（pairKey）ごとの出典 id。 */
+  readonly disjointSources: ReadonlyMap<string, readonly string[]>;
 
   private readonly emptyProperties = new Map<string, Evidence>();
   private readonly ancestorsCache = new Map<string, ReadonlySet<string>>();
@@ -278,6 +346,8 @@ export class Schema<
     this.tokens = Object.freeze({ ...tokens });
     this.concepts = new Map(builder.conceptMap);
     this.properties = new Map(builder.propertyMap);
+    this.sources = new Map(builder.sourceMap);
+    this.disjointSources = new Map(builder.disjointSources);
     this.vocabularies = new Map(builder.vocabularyMap);
     this.fragments = new Map(builder.fragmentMap);
     this.disjointPairs = Object.freeze(
@@ -381,6 +451,16 @@ export class Schema<
       this.ancestorsOf(a);
       this.ancestorsOf(b);
     }
+
+    // Validate source references
+    const checkSources = (ids: Iterable<string>, owner: string): void => {
+      for (const id of ids) {
+        if (!this.sources.has(id)) throw new TypeError(`${owner} の出典 ${id} が登録されていません`);
+      }
+    };
+    for (const meta of this.concepts.values()) checkSources(meta.allSources(), `概念 :${meta.name}`);
+    for (const spec of this.properties.values()) checkSources(spec.sources, `プロパティ :${spec.name}`);
+    for (const ids of this.disjointSources.values()) checkSources(ids, "排他宣言");
 
     // Finalize concepts (validates axioms & keys)
     for (const meta of this.concepts.values()) {

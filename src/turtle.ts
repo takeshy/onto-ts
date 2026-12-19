@@ -186,6 +186,11 @@ export function worldFromTurtle(schema: Schema, text: string): World {
       if (!m) throw new TypeError(`:${prop} の整数リテラルが不正です: ${token}`);
       return Number.parseInt(m[1]!, 10);
     }
+    if (spec.type === "date") {
+      const m = /^"(\d{4}-\d{2}-\d{2})"(?:\^\^xsd:date)?$/.exec(token);
+      if (!m) throw new TypeError(`:${prop} の日付リテラルが不正です: ${token}`);
+      return m[1]!;
+    }
     if (spec.type === "boolean") {
       const m = /^"?(true|false)"?(?:\^\^xsd:boolean)?$/.exec(token);
       if (!m) throw new TypeError(`:${prop} の真偽値リテラルが不正です: ${token}`);

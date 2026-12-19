@@ -35,6 +35,8 @@ import {
 } from "./types.ts";
 import { collectRequiredRules, disjointScopes, isCounted, isUniversal } from "./filler.ts";
 import { World } from "./world.ts";
+import { collectCitations, type Citation } from "./citations.ts";
+import { individualReport, missingFacts, type FactNeed, type IndividualReport, type ReportOptions } from "./report.ts";
 
 export type ClassificationStatus = "entailed" | "refuted" | "unknown";
 
@@ -394,6 +396,23 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     const vals = this.propertyValues(id, prop);
     if (!vals.includes(value)) return null;
     return this.valueEvidence(id, prop, value);
+  }
+
+  /** 根拠ツリーに関わる規則の出典。 */
+  citations(evidence: Evidence | readonly Evidence[]): readonly Citation[] {
+    return collectCitations(this.schema, evidence);
+  }
+
+  /** 概念に属すると決めるのに足りない事実。entailed / refuted なら空。 */
+  missingFacts(target: IndividualRef, concept: ConceptRef, options: { readonly lang?: string | null } = {}): readonly FactNeed[] {
+    const id = individualId(target);
+    this.get(id);
+    return missingFacts(this, id, conceptName(concept), options.lang ?? null);
+  }
+
+  /** 個体の判定・根拠・出典・足りない事実を JSON にできる形でまとめる。 */
+  report(target: IndividualRef, options: ReportOptions = {}): IndividualReport {
+    return individualReport(this, individualId(target), options);
   }
 
   explain(target: IndividualRef, concept: ConceptRef): string {

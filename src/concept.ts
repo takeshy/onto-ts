@@ -33,6 +33,10 @@ export class ConceptMeta<
   readonly methods: Record<string, (...args: unknown[]) => unknown> = {};
   readonly propertyReaders = new Set<string>();
   readonly rawKeys: string[][] = [];
+  /** 概念そのものの出典 id。 */
+  readonly sources: string[] = [];
+  /** 親概念名・公理ごとの出典 id。 */
+  readonly ruleSources = new Map<string | Axiom, readonly string[]>();
 
   private readonly annotationStore: AnnotationStore;
   private _keys: readonly (readonly string[])[] = [];
@@ -81,6 +85,15 @@ export class ConceptMeta<
 
   matchesLabel(text: string, lang?: string | null): boolean {
     return this.annotationStore.matchesLabel(text, lang ?? null);
+  }
+
+  /** 概念と、その親・公理すべての出典 id。 */
+  allSources(): readonly string[] {
+    const out = [...this.sources];
+    for (const ids of this.ruleSources.values()) {
+      for (const id of ids) if (!out.includes(id)) out.push(id);
+    }
+    return out;
   }
 
   addKey(props: readonly string[]): void {

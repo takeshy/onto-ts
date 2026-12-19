@@ -104,8 +104,53 @@ export {
   fragment,
   type ConceptBuilder,
   type DefineOptions,
+  type RuleOptions,
+  type SourceInfo as RuleSource,
   type VocabularyBuilder,
 } from "./schema.ts";
+export {
+  SCHEMA_JSON_FORMAT,
+  SchemaJSONError,
+  axiomToJSON,
+  schemaFromJSON,
+  schemaToJSON,
+  type AnnotationJSON,
+  type AxiomJSON,
+  type ConceptJSON,
+  type FillerJSON,
+  type PropertyJSON,
+  type SchemaJSON,
+  type SchemaJSONIssue,
+  type SourceJSON,
+  type TermJSON,
+  type VocabularyJSON,
+} from "./schema-json.ts";
+export { SCHEMA_JSON_SCHEMA } from "./schema-json-schema.ts";
+export { FactsJSONError, worldFromFacts, type FactsJSON, type IndividualFactsJSON } from "./facts-json.ts";
+export { collectCitations, type Citation } from "./citations.ts";
+export {
+  individualReport,
+  missingFacts,
+  type ConceptReport,
+  type FactNeed,
+  type FactNeedKind,
+  type IndividualReport,
+  type ReportOptions,
+} from "./report.ts";
+export { lintSchema, type LintCode, type LintIssue } from "./lint.ts";
+export {
+  ONTOLOGY_DOCUMENT_PATH,
+  ONTOLOGY_DOCUMENT_TYPE,
+  evaluateFacts,
+  extractOntologyJSON,
+  ontologyDocument,
+  summarizeOntology,
+  validateOntology,
+  type EvaluateOptions,
+  type EvaluationResult,
+  type OntologySummary,
+  type OntologyValidation,
+} from "./okf.ts";
 export { SchemaDiff, SchemaPreview, SemanticDiff } from "./schema-diff.ts";
 export {
   Snapshot,

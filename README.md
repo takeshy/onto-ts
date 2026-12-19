@@ -9,6 +9,8 @@
 - **判別共用体による `switch / case` 型確定**：`classify` や `match` の結果で `case "entailed":` / `case "DairyFree":` に入ると、概念のメソッド型が自動的に確定し、`unknown` の扱い忘れも防げます。
 - **不変スナップショット**：`world.reason()` が返す `Snapshot` は凍結されており、後続の編集の影響を受けません。
 - **根拠の説明と矛盾検出**：`explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`。
+- **JSON のスキーマと事実**：コードを実行せずに、データとしてオントロジーと事実を読み込めます。LLM が出力したオントロジーをそのまま使えます。
+- **規則の出典と足りない事実**：判定の根拠から条文などの出典をたどれます。未確定の判定には、何が分かれば決まるかを返します。
 
 ## クイックスタート
 
@@ -57,6 +59,34 @@ switch (result.status) {
     break;
 }
 ```
+
+## JSON で使う（LLM・アプリ連携）
+
+スキーマを TypeScript で書けない環境では、JSON で渡せます。形式の定義は `SCHEMA_JSON_SCHEMA`（JSON Schema）にあり、LLM の構造化出力やツール定義にそのまま使えます。見本は [test/fixtures/shori-kubun.json](test/fixtures/shori-kubun.json)（減価償却資産の処理区分）です。
+
+```ts
+import { lintSchema, schemaFromJSON, worldFromFacts } from "onto-ts";
+
+const schema = schemaFromJSON(jsonText); // 誤りは SchemaJSONError（issues に JSON 内の場所）
+lintSchema(schema); // 出典のない規則、使われないプロパティ、所属不能な概念など
+
+const world = worldFromFacts(schema, {
+  individuals: {
+    me: { types: ["Taxpayer"], values: { blue_return: true, employees: 1 } },
+    pc: { types: ["Asset"], values: { acquisition_cost: 150000, acquired_on: "2026-06-01", owner: "me" } },
+  },
+});
+const snap = world.reason();
+snap.report("pc", { concepts: ["ChushoTokureiOption"] }); // 判定・根拠・出典・足りない事実（JSON にできる）
+snap.missingFacts("pc", "ChushoTokureiOption"); // 未確定なら、登録すべき値や関係
+```
+
+- **制約**：`some` / `all` / `hasValue` / `union` / `intersection` / `not` / `min` / `max` / `exact` / `dataSome` / `dataAll` / `dataMin` / `dataMax` / `dataExact`。
+- **データの型**：`integer` / `string` / `boolean` / `date`（`YYYY-MM-DD`）。`dataSome` などの範囲には、整数か日付を指定します（例: `{ "gte": "2006-04-01", "lte": "2029-03-31" }`）。
+- **出典**：`sources` に出典を登録し、概念の `sources`、各規則の `sources`、プロパティの `sources` から id で参照します。`report` の `citations` に、判定の根拠に関わった出典が `resource`（例: `/sources/sochiho-28-2.md`）つきで並びます。TypeScript の DSL では `s.source(...)`、`c.cites(...)`、`c.equivalentTo(rule, { sources })` です。
+- `schemaToJSON(schema)` で、DSL で書いたスキーマを JSON にできます（メソッドは含みません）。
+
+金額の合計（「その年の合計が300万円以内」など）や償却費の計算は、推論の対象外です。アプリ側で計算した結果を事実として渡してください。
 
 ## コマンド
 
