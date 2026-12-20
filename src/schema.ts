@@ -1,3 +1,4 @@
+import { DecisionForm, createMapping, formSubjects, type FieldMapping, type FormOptions } from "./decision-form.ts";
 import { InputError } from "./language.ts";
 import { assertAnnotationText, normalizeLanguage } from "./annotation.ts";
 import { ConceptMeta } from "./concept.ts";
@@ -708,6 +709,14 @@ export class Schema<
       if (ancestors.has(x) && ancestors.has(y)) return false;
     }
     return true;
+  }
+
+  formSubjects() { return formSubjects(this); }
+
+  form(concept: string, options: FormOptions = {}) { return new DecisionForm(this, concept, options); }
+
+  mapping(concept: string, paths: FieldMapping, options: FormOptions = {}) {
+    return createMapping(this.form(concept, options), paths);
   }
 
   newWorld(): World {

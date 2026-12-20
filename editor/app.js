@@ -1,9 +1,13 @@
+import { renderDecisionReport } from "/dist/decision-report.js";
+import { openTable } from "/dist/editor-table.js";
+import { compareResults } from "/dist/test-suite.js";
+import { openDecision, appendCoverage } from "/dist/editor-decision.js";
 import { createCaseView } from "/dist/editor-cases-view.js";
 import { statusNamesFor } from "/dist/editor-cases.js";
 import { normalizeEditorLang } from "/dist/editor-i18n.js";
 import { createDiagram } from "/dist/editor-view.js";
 import {
-  answerQuestion, evaluateOntologySuite, extractOntologyTests, generateBoundaryTests,
+  createSuiteRunner, generateCombinationTests, answerQuestion, extractOntologyTests, generateBoundaryTests,
   generateTypes, ontologyDocument, schemaToJSON, updateOntologyDocument, validateOntology, worldFromFacts,
 } from "/dist/index.js";
 
@@ -26,7 +30,16 @@ function initialLang() {
 
 let lang = initialLang();
 let tab = "diagram", original, basename, schema, cases, timer, selected = 0;
-let rawTests = false, selectResult;
+let rawTests = false, selectResult, baseline, baselineDefinition, lastValidation;
+const runners = new WeakMap();
+function runTests(rules, blocks) {
+  let runner = runners.get(rules);
+  if (!runner || runner.lang !== lang) {
+    runner = { lang, run: createSuiteRunner(rules, { lang, coverage: true, basis: true }) };
+    runners.set(rules, runner);
+  }
+  return runner.run(blocks);
+}
 
 function ui() {
   return lang === "ja"
@@ -143,6 +156,9 @@ function applyStaticLabels() {
   $("edit-hint").textContent = t.editHint;
   $("results-section").setAttribute("aria-label", t.resultsAria);
   $("results-heading").textContent = t.resultsHeading;
+  $("table").textContent = lang === "ja" ? "決定表" : "Decision table";
+  $("try-form").textContent = lang === "ja" ? "判定フォーム" : "Try form";
+  $("combinations").textContent = lang === "ja" ? "＋ 組合せ" : "+ Combinations";
   $("run-label").textContent = t.run;
   $("boundaries").textContent = t.boundaries;
   $("types").textContent = t.saveTypes;
@@ -276,7 +292,8 @@ function showProof(panel, check) {
   const snap = worldFromFacts(schema, facts).reason();
   const { individual, concept } = check;
   const opts = { concepts: [concept], lang };
-  const report = snap.report(individual, opts).concepts[0];
+  const current = snap.report(individual, opts);
+  const report = current.concepts[0];
   panel.replaceChildren(element("h3", "", t.proofHeading));
   const question = snap.nextQuestion(individual, opts);
   if (question) previewQuestion(panel, snap, check, question);
@@ -285,6 +302,22 @@ function showProof(panel, check) {
   }
   for (const source of report.factSources ?? []) panel.append(element("p", "source-ref", t.factSource(source.name)));
   for (const citation of report.citations) panel.append(element("p", "source-ref", t.ruleSource(citation.title || citation.id)));
+  if (check.basisChanged) {
+    const previous = worldFromFacts(baseline, facts).reason().report(individual, opts).concepts[0];
+    const detail = element("details", "coverage-info");
+    detail.append(element("summary", "", lang === "ja" ? "変更前の根拠と出典" : "Original evidence and sources"));
+    detail.append(element("p", "reason", previous.explanation));
+    for (const source of [...previous.citations, ...(previous.factSources ?? [])]) {
+      detail.append(element("p", "source-ref", source.title || source.name || source.id));
+    }
+    panel.append(detail);
+  }
+  for (const format of ["markdown", "html"]) {
+    const ext = format === "html" ? "html" : "md";
+    const save = element("button", "quiet", (lang === "ja" ? "レポート " : "Report ") + ext.toUpperCase());
+    save.onclick = () => download("decision." + ext, renderDecisionReport(current, { format, lang, facts }));
+    panel.append(save);
+  }
 }
 
 function render({ internal = false, id, initialIndex } = {}) {
@@ -293,9 +326,12 @@ function render({ internal = false, id, initialIndex } = {}) {
   clearTimeout(timer);
   selectResult = null;
   output.replaceChildren();
-  $("save").disabled = $("boundaries").disabled = $("types").disabled = true;
+  $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("types").disabled = true;
   try {
-    const validated = validateOntology(content.definition, { draft: true, lang });
+    if (lastValidation?.text !== content.definition || lastValidation.lang !== lang) {
+      lastValidation = { text: content.definition, lang, result: validateOntology(content.definition, { draft: true, lang }) };
+    }
+    const validated = lastValidation.result;
     if (!validated.ok) throw new Error(t.defErrTitle + validated.issues.map(i => i.path + t.sep + i.message).join("\n"));
     schema = validated.schema;
     $("types").disabled = false;
@@ -304,14 +340,23 @@ function render({ internal = false, id, initialIndex } = {}) {
     let parsed;
     try { parsed = JSON.parse(content.tests); } catch (e) { throw new Error(t.testErrTitle + e.message); }
     cases = Array.isArray(parsed) ? parsed : [parsed];
-    const suite = evaluateOntologySuite(schema, cases, { lang, coverage: true });
+    const blocks = cases.map(item => JSON.stringify(item));
+    const suite = runTests(schema, blocks);
+    const comparison = baseline && content.definition !== baselineDefinition && cases.length
+      ? compareResults(runTests(baseline, blocks), suite) : null;
     const invalid = suite.errors.filter(e => e.code !== "no_expectations");
-    if (invalid.length) throw new Error(invalid.map(e => t.caseErrTitle(e.caseNumber) + e.message).join("\n"));
-    $("save").disabled = $("boundaries").disabled = false;
+    if (invalid.length) {
+      const unavailable = comparison?.uncomparable ? (lang === "ja" ? "比較不能 " + comparison.uncomparable + " 件" :
+        comparison.uncomparable + " unavailable checks") + "\n" : "";
+      throw new Error(unavailable + invalid.map(e => t.caseErrTitle(e.caseNumber) + e.message).join("\n"));
+    }
+    $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = false;
     $("validity").className = "ok";
     $("validity").textContent = t.valid;
     const { passed, coverage } = suite;
-    const checks = [...suite.checks];
+    const checkKey = c => JSON.stringify([c.caseNumber, c.individual, c.concept]);
+    const changedBases = new Set(comparison?.comparisons.filter(c => c.basisChanged).map(checkKey));
+    const checks = suite.checks.map(check => ({ ...check, basisChanged: changedBases.has(checkKey(check)) }));
     const checked = checks.length;
     const summary = element("div", "metrics");
     for (const [title, count, total] of [
@@ -328,6 +373,7 @@ function render({ internal = false, id, initialIndex } = {}) {
       summary.append(metric);
     }
     output.append(summary);
+    appendCoverage(output, lang, coverage, comparison, checks, pos => selectResult?.(pos, "results"));
     for (const issue of validated.lint) output.append(element("p", "warning", issue.path + t.sep + issue.message));
     for (const e of suite.errors) {
       if (!e.caseNumber) {
@@ -405,7 +451,9 @@ function load(text, name) {
   const tests = extractOntologyTests(text).map(block => JSON.parse(block));
   original = /^\s*[\[{]/.test(text) ? null : text;
   basename = name.replace(/\.[^.]+$/, "");
-  content.definition = pretty(schemaToJSON(valid.schema));
+  baseline = valid.schema;
+  lastValidation = undefined;
+  content.definition = baselineDefinition = pretty(schemaToJSON(valid.schema));
   content.tests = pretty(tests.length === 1 ? tests[0] : tests);
   message();
   selected = 0;
@@ -428,7 +476,7 @@ input.onscroll = sync;
 input.onselect = input.onkeyup = input.onclick = cursor;
 input.oninput = () => {
   content[tab] = input.value;
-  $("save").disabled = $("boundaries").disabled = $("types").disabled = true;
+  $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("types").disabled = true;
   message();
   paint();
   clearTimeout(timer);
@@ -455,16 +503,33 @@ $("file").onchange = safe(async () => {
 $("save").onclick = safe(() => ready() && download(basename + ".md", original
   ? updateOntologyDocument(original, schema, cases) : ontologyDocument(schema, { facts: cases })));
 $("types").onclick = safe(() => ready() && download(basename + ".ts", generateTypes(schema)));
-$("boundaries").onclick = safe(() => {
-  if (!ready()) return;
-  const t = ui();
+function addTests(generated, combination = false) {
   const seen = new Set(cases.map(pretty));
-  const tests = generateBoundaryTests(schema).filter(test => !seen.has(pretty(test)));
-  if (!tests.length) return message(t.noBoundaries);
-  content.tests = pretty([...cases, ...tests]);
-  selected = 0;
-  showTab("tests", false, cases.length);
-  message(t.addedBoundaries(tests.length));
+  const tests = generated.filter(test => !seen.has(pretty(test)));
+  if (!tests.length) return message(combination
+    ? (lang === "ja" ? "追加できるテストはありません。" : "No new tests to add.") : ui().noBoundaries);
+  if (!inList()) showTab("tests");
+  caseView.append(tests);
+  message(ui().addedBoundaries(tests.length));
+}
+$("boundaries").onclick = safe(() => {
+  if (ready()) addTests(generateBoundaryTests(schema));
+});
+$("combinations").onclick = safe(() => {
+  if (!ready()) return;
+  const result = generateCombinationTests(schema, { limit: 128 });
+  addTests(result.tests, true);
+  if (result.truncated || result.skipped) {
+    message($("notice").textContent + (lang === "ja" ? "　試行数 " : " Attempts ") + result.trials +
+      (lang === "ja" ? " ・ 除外 " : " · skipped ") + result.skipped +
+      (result.truncated ? (lang === "ja" ? "（上限に到達）" : " (limit reached)") : ""));
+  }
+});
+$("table").onclick = safe(() => {
+  if (ready()) openTable(schema, cases, lang, download);
+});
+$("try-form").onclick = safe(() => {
+  if (ready()) openDecision(schema, lang, download, test => addTests([test], true));
 });
 
 await safe(async () => {

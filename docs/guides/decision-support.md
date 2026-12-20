@@ -145,7 +145,7 @@ Register IDs under `sources`. Reference them with `typeSources`, `notTypeSources
 
 `snap.questions(id, opts)` prioritizes inputs shared by multiple undecided goals and follows registered references. Inspect `rules` for thresholds and use `skip: [q]` to defer a question. `nextQuestion` returns `null` when there are no further suggestions. Some unknowns reflect limits of inference and can remain unresolved.
 
-Audit records include the entire input world and sources even when you restrict the reports. Consider this before storing or sharing them. `replayAudit` compares classification outcomes with the original schema. It does not authenticate the document.
+Audit records include the entire input world and sources even when you restrict the reports. Consider this before storing or sharing them. `replayAudit` checks outcomes, evidence trees and rule and fact citations with the original schema fingerprint. Even a source title change makes `matched` false. It does not authenticate the document.
 
 ## Effective dates
 
@@ -177,3 +177,157 @@ console.log(result.status, result.value, result.inputs, result.missing);
 ```
 
 Choose `sum`, `average`, `min` or `max`. Omit `via` for direct values. Each known identity is counted once. Values are distinct within an individual, so represent repeated charges as separate lines. Close a complete list with `closed: ["items"]` and use single-valued prices. Use `complete: true` only when all lists and multi-valued fields are exhaustive. Missing prices still yield `unknown`. A closed empty list sums to zero. Other operations on it are undecided.
+
+## Decision forms and input mapping in 1.0
+
+Open the [purchase example](../examples/purchase.md) in Studio. The fictional policy requires a purchase below 30,000 and confirmation that it is within budget. Click **Try form**, enter 29800, and choose **Evaluate**. The decision stays unknown until you answer the budget question. A total of 30000 rules out simplified approval regardless of budget. **Show all fields** reveals hidden inputs.
+
+Expand the result for its explanation. **Save answers** downloads the session, including undone answers. Use **Resume** with the same definition. **Add as test** saves a separate case in the editor. Check its expectation against the requirements before you use **Save Markdown**.
+
+```ts
+import { readFileSync } from "node:fs";
+import { validateOntology } from "onto-ts";
+
+const note = readFileSync("examples/purchase.md", "utf8");
+const validated = validateOntology(note);
+if (!validated.ok) throw new Error(JSON.stringify(validated.issues));
+const { schema } = validated;
+const form = schema.form("PurchaseRequest", { lang: "en" });
+const mapping = schema.mapping("PurchaseRequest", {
+  amount: "transaction.amount", within_budget: { path: "approval.budget", optional: true }
+});
+const input = { transaction: { amount: 29800 } };
+const session = form.session(mapping.answers(input));
+console.log(session.result.missing); // ["within_budget"]
+session.answer("within_budget", true);
+const saved = JSON.stringify(session);
+const reopened = form.resume(JSON.parse(saved));
+console.log(reopened.result.concepts[0]?.status); // entailed
+reopened.undo();
+reopened.redo();
+```
+
+- `schema.formSubjects()` lists candidate subjects. A form provides `fields`, related `groups`, and `judgements`. Selecting a parent targets its defined descendants. Selecting a standalone definition leaves its conclusion unasserted.
+- `form.evaluate(answers)` returns a report with explanations and citations, plus `facts`, `questions`, `visible` (answered or currently needed fields), and `missing` (field keys). Use `/` for nested links and `[1]`, `[2]` for subsequent rows. When deciding `FastTrack` directly, answer the parent membership key `@type/PurchaseRequest` in `missing` with a boolean.
+- Mappings follow dot-separated own data properties. They never evaluate code or convert strings to numbers. A missing path throws unless explicitly optional, as in `{ path: "approval.budget", optional: true }`. Null is unanswered. Zero and false are retained. Use `mapping.apply(data)` for facts and `mapping.evaluate(data)` for results. The default individual is `item`.
+- Clear an answer with `session.answer(key, null)`. Use `replace` for a full set of answers and `seek` to move to a history index. A new answer after undo discards subsequent history. Resuming an `onto/session/1` document checks the schema fingerprint, subject, individual, judgements and stored answers.
+
+## Combined cases and revision impact
+
+```bash
+npx onto-ts form examples/purchase.md --concept PurchaseRequest
+npx onto-ts form examples/purchase.md input.json --map mapping.json --concept PurchaseRequest
+npx onto-ts combinations examples/purchase.md --concept FastTrack --limit 128 > cases.json
+npx onto-ts test examples/purchase.md cases.json --coverage
+npx onto-ts compare examples/purchase.md revised.md cases.json --coverage
+```
+
+`generateCombinationTests(schema, options)` combines integer and date boundaries, booleans, exact values, vocabulary terms and missing inputs. The example has four amount choices and three budget choices, yielding 12 cases. Set `facts` to hold seed values fixed. Supply `values: { amount: [0, 29999, null] }` to override candidates, or `includeMissing: false` to omit automatic missing values. The default attempt limit is 256, or 128 for Studio's **+ Combinations** button. The result includes `tests`, `trials`, the number of inconsistent combinations `skipped`, and a `truncated` flag. The CLI writes the test array to stdout and reports skips or truncation on stderr. Review the generated expectations independently.
+
+`coverage.conditions` counts conditions observed both true and false. `coverage.mcdc` reports unique-cause modified condition/decision coverage. Each witness pair must change the decision while flipping just one condition. Numbering starts at zero and follows the leaves of the equivalent definition through AND, OR and NOT. Named concepts and relation predicates count as single conditions. Rows with unknown conditions, unestablished parent membership or directly asserted conclusions cannot witness independence. `witnesses` lists case numbers and individual IDs. Coverage only describes the checks you ran.
+
+`compareOntologySuites(before, after, cases)` evaluates fixed inputs and expectations on both revisions. It reports changes, new failures and fixes by case, individual and concept. Unavailable results are null with diagnostics in the corresponding suite's `errors`. Without a test file the CLI uses all tests from the old Markdown. It exits with code 1 for regressions or errors on either side. Studio compares the current tests under the original and edited rules.
+
+For repeated checks, use `const run = createSuiteRunner(schema, { coverage: true })`, then `run(extractOntologyTests(note))` with serialized JSON blocks. The runner reuses up to 128 successfully evaluated blocks totalling at most 524,288 characters from its last run. It recomputes case numbers and coverage and reports the reuse count under `reused`.
+
+## Calculations and sources
+
+`snap.calculate(id, formulas)` evaluates named integer expressions without changing facts. Save the following as `formulas.json` and run `npx onto-ts calculate examples/purchase.md --id approved --formulas formulas.json` to get 14900 for each result.
+
+```json
+{
+  "share": { "op": "divide", "left": { "field": "amount" }, "right": 2, "rounding": "floor" },
+  "rest": { "op": "subtract", "left": { "field": "amount" }, "right": { "ref": "share" } }
+}
+```
+
+`field` reads a single integer. `ref` reads another result. Binary operations are `add`, `subtract`, `multiply`, `min`, `max` and `divide`. Division requires `floor`, `ceil`, `trunc` or `nearest` (ties away from zero). Calculations use BigInt intermediates and return safe integers. Use `{ op: "daysBetween", start: "start", end: "end" }` for date differences and `{ op: "aggregate", via: "items", property: "price", method: "sum" }` for related amounts. Aggregates also support `min` and `max`.
+
+`values` contains known results. Each entry in `results` has `value`, `sources`, and `missing`. Missing inputs yield a null result. Cycles, zero divisors, invalid types and unsafe results raise errors. `before.factDiff(after).citationChanges(id)` shows added and removed citations per fact. Omit the ID for all individuals. `sourceChanges` tracks edits to the source catalog.
+
+## Local dependencies and compatibility
+
+`composeOntologies(entry, modules)` accepts modules with a `definition` (Markdown, JSON-LD or draft JSON) and optional `requires` (module IDs mapped to exact versions or `*`). It returns the linked `schema`, `lint` and dependency-ordered `modules`. Shared dependencies load once. Use `onto-schema/1` fragments for references across files. Each Markdown or JSON-LD definition must be valid on its own. The linker rejects namespace mismatches, duplicate definitions, missing dependencies, version conflicts and cycles.
+
+Run `npx onto-ts compose manifest.json > combined.json`. The CLI accepts paths relative to the manifest instead of inline definitions. The library does not fetch files or URLs.
+
+```json
+{
+  "entry": "shop",
+  "modules": {
+    "base": { "path": "base.json" },
+    "shop": { "path": "shop.json", "requires": { "base": "1" } }
+  }
+}
+```
+
+Version 1.0 preserves existing public entry points, stored world and diff formats and Markdown tests. Session data uses its own versioned format. Restore older worlds using the same schema they were saved with.
+
+## Nested forms with repeated rows
+
+Open [Order lines](../examples/order-lines.md) in Studio, try the form and enter a product price. Use **＋ lines** for a second item. Confirm that the list is complete to let the reasoner establish an exact count. **Show all fields** also exposes the closure control. With the same schema, use the following keys.
+
+```ts
+const order = schema.form("Order");
+const result = order.evaluate({
+  "lines/product/price": 99,
+  "lines/quantity": 1,
+  "lines[1]/product/price": 5000,
+  "lines[1]/quantity": 2,
+  "@closed/lines": true
+});
+```
+
+Only populated rows create individuals. The form asserts that sibling rows are distinct using `different`. An exact count requires `@closed/lines` set to true. Use `form.layout(answers)` for expanded fields and groups. Expansion stops after eight levels or at a repeated relation, where an individual ID is accepted instead. Use `worldFromFacts` for graphs with shared individuals.
+
+## Decision tables, exceptions and diagnostics
+
+Open [the purchase policy](../examples/purchase-policy.md) in Studio, choose **Decision table** and load [the table](../examples/purchase-table.json) with **Open table**. The fictional policy excludes personal purchases, requires manager approval for special items and standard approval for new vendors, and permits simplified approval for purchases below 30,000 within budget. Standard approval is the fallback. For `specialItem`, the special-item row at priority 30 wins over the new-vendor row. For `pending`, the special-item answer is missing and the decision remains unknown.
+
+- `subject` is the concept in scope. Each row's `id` names a new concept. Conditions in `when` are conjunctive. An empty object matches every subject. Use bounds such as `{"gte": 1000, "lt": 30000}` for integers and dates, or equality for any supported column including strings and booleans. Columns must be functional data properties.
+- The highest `priority` wins. Use `outcome: null` for exclusions. Tied winners with different outcomes cause `conflict`. An unresolved higher priority gives `unknown`. If all rows are refuted the result is `noMatch`. Inspect `trace`, `selected` and `pending` for row decisions.
+- **Export ontology** writes a Markdown file with OWL row predicates and an embedded `decision-table` block. Apply priority and exclusions after reasoning. For editing, keep the original schema and use **Save table JSON**. The CLI's `--compile` exports the augmented schema JSON.
+- `diagnose()` combines representatives on either side of boundaries, both booleans, literal strings and an unmatched string. It finds duplicates, same-priority overlaps and conflicts, uncovered combinations and shadowed rows. It checks typed columns independently of other OWL constraints. After 4,096 combinations by default, a partial scan reports `truncated` and skips unreachable-row claims.
+
+```bash
+npx onto-ts table examples/purchase-policy.md --table examples/purchase-table.json
+npx onto-ts table examples/purchase-policy.md --table examples/purchase-table.json --id specialItem
+npx onto-ts table examples/purchase-policy.md --table examples/purchase-table.json --compile > rules.json
+npx onto-ts derive examples/purchase-policy.md --id approved --formulas examples/purchase-formulas.json --bind examples/purchase-bindings.json
+npx onto-ts report examples/purchase-policy.md --id approved --table examples/purchase-table.json --formulas examples/purchase-formulas.json --bind examples/purchase-bindings.json --format html > decision.html
+npx onto-ts ci examples/purchase-policy.md revised.md --strict-basis
+```
+
+```ts
+import { readFileSync } from "node:fs";
+import {
+  compileDecisionTable, extractOntologyTests, renderDecisionReport,
+  validateOntology, worldFromFacts,
+} from "onto-ts";
+
+const read = (path: string) => readFileSync("examples/" + path, "utf8");
+const note = read("purchase-policy.md");
+const validation = validateOntology(note);
+if (!validation.ok) throw new Error(JSON.stringify(validation.issues));
+const { schema } = validation;
+const { expected, ...facts } = JSON.parse(extractOntologyTests(note)[0]!);
+const policy = compileDecisionTable(schema, JSON.parse(read("purchase-table.json")));
+const decision = policy.evaluate(facts, "specialItem");
+console.log(decision.status, decision.outcome, decision.selected); // decided manager ["Special"]
+console.log(policy.diagnose()); // { examined: 48, truncated: false, issues: [] }
+const snap = worldFromFacts(schema, facts).reason();
+const next = snap.derive("approved", JSON.parse(read("purchase-formulas.json")),
+  JSON.parse(read("purchase-bindings.json")));
+console.log(next.snapshot.status("approved", "LowNet")); // entailed
+const markdown = renderDecisionReport(next.snapshot.report("approved"), {
+  facts, calculations: next.calculations, applied: next.applied,
+});
+```
+
+## Derived facts, reports and CI
+
+`calculate` preserves the input facts and records the operation, arguments and result of each step in `steps`. Every operator validates its keys. Mixing `field` and `op` throws. Pass property-to-formula bindings such as `{ "net": "half" }` to `derive`. It copies known values and their sources into single integer fields on a separate world and reasons again. Half of 29,800 is 14,900, which establishes `LowNet`. Missing inputs go into `skipped`. Writing to known or closed properties throws.
+
+`renderDecisionReport` and `report` default to Markdown. Use `format: "html"` for standalone HTML. Studio offers both formats in test results, forms and tables. Check before sharing because the report includes the entire supplied facts or test block and source information.
+
+`compareOntologySuites` counts `basisChanges` separately from classification changes. An unavailable side increments `uncomparable` and counts as neither a regression nor a fix. Use `checkOntologyRevision(before, after, tests, { candidateTests, failOnBasisChange: true })` or `ci` to check for regressions on the original tests, unavailable checks, failing new tests, incompatible storage or tightened multiplicity, and lower coverage for concepts, rules, outcomes, conditions and MC/DC. Providing a third file to the CLI fixes the tests for both revisions. Otherwise the candidate Markdown supplies its own coverage tests. Use `--strict-basis` to fail on evidence-only changes. Failed checks exit with code 1 and invalid arguments with 2.

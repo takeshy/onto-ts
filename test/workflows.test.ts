@@ -269,7 +269,9 @@ it("serves only local editor assets and the example, without a write endpoint", 
     assert.ok(address && typeof address === "object");
     const url = "http://127.0.0.1:" + address.port;
     assert.match(await (await fetch(url)).text(), /onto-ts Studio/);
-    assert.match(await (await fetch(url + "/app.js")).text(), /evaluateOntologySuite/);
+    const app = await (await fetch(url + "/app.js")).text();
+    assert.match(app, /createSuiteRunner\(/);
+    assert.match(app, /openDecision\(/);
     assert.equal((await fetch(url + "/examples/shipping.md")).status, 200);
     assert.equal((await fetch(url + "/package.json")).status, 404);
     assert.equal((await fetch(url + "/dist/node/cli.js")).status, 404);

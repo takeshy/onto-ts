@@ -560,6 +560,7 @@ for (const cand of report.candidates) {
 
 ## 6. 実務で役立つ応用機能（必要なときに読む）
 
+- [判定フォームと改定の比較](guides/decision-support.md) では、アプリの入力の対応付け、回答の保存と再開、複数明細、組み合わせテスト、計算式、定義ファイルの依存関係を扱います。決定表で例外に優先度を付ける方法、判定レポートの保存、CI での互換性と根拠の比較も紹介します。
 - **Web エディタ（`onto-ts Studio`）と CLI（`npx onto-ts`）**：`npm run editor` で図解とテストカードをブラウザ上で編集できるほか、`validate` / `lint` / `test --coverage` / `boundaries` / `types` / `question` / `audit` / `aggregate` / `reason` / `diff` / `facts-schema` / `counterfactuals` / `verify` を CLI から実行できます。詳しくは [CLIと判定の確認](guides/decision-support.md)。
 - **判定支援・質問選択・反実仮想・監査・集計**：入力フォーム用 JSON Schema 生成（`factsJSONSchema`）、参照先をたどる不足事実（`missingFacts(..., { recursive: true })`）、次に聞くべき質問の選択（`snap.nextQuestion` / `answerQuestion`）、判定を変える最小変更の探索（`snap.counterfactuals`）、整数値の集計（`snap.aggregate`）、監査記録の作成と再判定（`snap.audit` / `replayAudit`）。
 - **適用日ごとのスキーマ管理（`schemaTimeline`）**：`validFrom` / `validUntil` 付きで複数リビジョンのスキーマを登録し、指定日時のルールでの評価や改定前後の判定差分（`changedDecisionIds`）を比較できます。

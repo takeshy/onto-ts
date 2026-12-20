@@ -73,3 +73,49 @@ it("previews the change against embedded facts, or accepts an explicit facts fil
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("checks the decision and revision commands against the same test files", () => {
+  const dir = mkdtempSync(join(tmpdir(), "onto-commands-"));
+  const save = (name: string, data: unknown) => {
+    const file = join(dir, name);
+    writeFileSync(file, typeof data === "string" ? data : JSON.stringify(data));
+    return file;
+  };
+  try {
+    const file = save("rules.md", note);
+    const changed = save("updated.md", ontologyDocument(shop(4000)));
+    const mapping = save("map.json", { total: "cart.amount" });
+    const formulas = save("formulas.json", { double: { op: "multiply", left: { field: "total" }, right: 2 } });
+    assert.equal(run(0, ["form", file, "--concept", "Free"]).fields[0].property, "total");
+    assert.equal(run(0, ["form", file, "-", "--concept", "Free", "--map", mapping],
+      JSON.stringify({ cart: { amount: 5000 } })).concepts[0].status, "entailed");
+    assert.equal(run(0, ["calculate", file, "--id", "order", "--formulas", formulas]).values.double, 8400);
+    const tests = run(0, ["combinations", file, "--limit", "4"]);
+    assert.equal(tests.length, 4);
+    assert.equal(run(0, ["test", file, "-", "--coverage"], JSON.stringify(tests)).coverage.mcdc.covered, 1);
+    assert.equal(run(1, ["compare", file, changed]).regressions, 1);
+    assert.equal(run(0, ["compare", file, file]).changed, 0);
+    const manifest = save("manifest.json", { entry: "shop", modules: { shop: { path: "rules.md" } } });
+    assert.equal(run(0, ["compose", manifest]).concepts.Free.equivalentTo[0].range.gte, 5000);
+    assert.match(run(2, ["combinations", file, "--limit", "0"]).error, /positive/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("executes policy, derived reasoning, report and CI commands", () => {
+  const file = "examples/purchase-policy.md";
+  const table = ["--table", "examples/purchase-table.json"];
+  const bind = ["--formulas", "examples/purchase-formulas.json", "--bind", "examples/purchase-bindings.json"];
+  assert.equal(run(0, ["table", file, ...table, "--id", "specialItem"]).outcome, "manager");
+  assert.equal(run(1, ["table", file, ...table, "--limit", "1"]).truncated, true);
+  assert.ok(run(0, ["table", file, ...table, "--compile"]).concepts.Personal);
+  assert.equal(run(0, ["derive", file, "--id", "approved", ...bind]).applied.net, 14900);
+  const report = spawnSync(process.execPath, [cli, "report", file, "--id", "approved", ...table, ...bind,
+    "--format", "html"], { encoding: "utf8", windowsHide: true });
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /14900/);
+  assert.match(report.stdout, /simplified/);
+  assert.equal(run(0, ["ci", file, file]).ok, true);
+  assert.ok(run(1, ["ci", file, "examples/purchase.md"]).failures.includes("incompatible"));
+});

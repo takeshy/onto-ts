@@ -1,0 +1,61 @@
+{
+  "subject": "PurchaseRequest",
+  "rows": [
+    {
+      "id": "Personal",
+      "priority": 40,
+      "when": {
+        "personal": true
+      },
+      "outcome": null,
+      "sources": [
+        "policy"
+      ]
+    },
+    {
+      "id": "Special",
+      "priority": 30,
+      "when": {
+        "special": true
+      },
+      "outcome": "manager",
+      "sources": [
+        "policy"
+      ]
+    },
+    {
+      "id": "NewVendor",
+      "priority": 20,
+      "when": {
+        "new_vendor": true
+      },
+      "outcome": "standard",
+      "sources": [
+        "policy"
+      ]
+    },
+    {
+      "id": "Simplified",
+      "priority": 10,
+      "when": {
+        "amount": {
+          "lt": 30000
+        },
+        "within_budget": true
+      },
+      "outcome": "simplified",
+      "sources": [
+        "policy"
+      ]
+    },
+    {
+      "id": "Default",
+      "priority": 0,
+      "when": {},
+      "outcome": "standard",
+      "sources": [
+        "policy"
+      ]
+    }
+  ]
+}

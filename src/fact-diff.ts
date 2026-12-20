@@ -2,7 +2,7 @@ import { compactDiff, restoreCompact } from "./compact-diff.ts";
 import { StaleWorldError } from "./conflict.ts";
 import { readJSONFile, writeJSONFile } from "./file-io.ts";
 import type { Contract } from "./contract.ts";
-import type { PropertyValue } from "./property.ts";
+import type { PropertyScalar, PropertyValue } from "./property.ts";
 import type { Schema } from "./schema.ts";
 import type { Snapshot } from "./snapshot.ts";
 import type { ValidationProfile } from "./validation.ts";
@@ -29,6 +29,32 @@ export interface RecordFactChange {
   readonly changedProps: Readonly<
     Record<string, readonly [PropertyValue | null | typeof UNSET, PropertyValue | null | typeof UNSET]>
   >;
+}
+
+export interface FactCitationChange {
+  readonly individual: string;
+  readonly kind: "type" | "neg_type" | "value" | "negative" | "closed";
+  readonly name: string;
+  readonly value?: PropertyScalar;
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+}
+
+function changedCitations(individual: string, before?: FactSources, after?: FactSources) {
+  const a = before?.entries(), b = after?.entries();
+  const changes: FactCitationChange[] = [];
+  for (const slot of [...new Set([...a?.keys() ?? [], ...b?.keys() ?? []])].sort()) {
+    const left = a?.get(slot) ?? [], right = b?.get(slot) ?? [];
+    const added = right.filter(s => !left.includes(s)), removed = left.filter(s => !right.includes(s));
+    if (!added.length && !removed.length) continue;
+    const [kind, name, ...tail] = slot.split("\0");
+    const raw = tail.join("\0");
+    const text = raw.slice(raw.indexOf(":") + 1);
+    const value = raw.startsWith("number:") ? Number(text) : raw.startsWith("boolean:") ? text === "true" : text;
+    changes.push(Object.freeze({ individual, kind: kind as FactCitationChange["kind"], name: name!,
+      ...(tail.length ? { value } : {}), added: Object.freeze(added), removed: Object.freeze(removed) }));
+  }
+  return Object.freeze(changes);
 }
 
 export interface FactDiffApplyOptions {
@@ -200,6 +226,14 @@ export class FactDiff {
     return this.changesById.get(id);
   }
 
+  /** Added and removed source IDs on each fact, separate from source catalog changes. */
+  citationChanges(id?: string): readonly FactCitationChange[] {
+    const changes = (key: string) => changedCitations(key,
+      this.beforeWorld.has(key) ? this.beforeWorld.get(key).factSources : undefined,
+      this.afterWorld.has(key) ? this.afterWorld.get(key).factSources : undefined);
+    return id === undefined ? Object.freeze(this.changedIds.flatMap(changes)) : changes(id);
+  }
+
   get empty(): boolean {
     return this.beforeWorld.sameFacts(this.afterWorld);
   }
@@ -226,6 +260,10 @@ export class FactDiff {
         }
         if (c.closedProperties.length > 0) parts.push(`閉鎖: ${c.closedProperties.join(", ")}`);
         if (c.openedProperties.length > 0) parts.push(`閉鎖解除: ${c.openedProperties.join(", ")}`);
+        for (const change of this.citationChanges(id)) {
+          const refs = [...change.removed.map(s => "-" + s), ...change.added.map(s => "+" + s)];
+          parts.push("出典 " + change.name + ": " + refs.join(", "));
+        }
         lines.push(`~ :${id} (${parts.join("; ")})`);
       }
     }

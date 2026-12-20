@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  compileDecisionTable, renderDecisionReport, checkOntologyRevision,
+  compareOntologySuites, composeOntologies, generateCombinationTests,
   evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
-  validateOntology, worldFromFacts, type FactsJSON,
+  schemaToJSON, validateOntology, worldFromFacts, type FactsJSON,
 } from "../index.ts";
 import { serveEditor } from "./editor.ts";
 import { verifyUnknown } from "./hermit.ts";
@@ -14,6 +17,15 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   validate <ontology>                    Check a Markdown, JSON-LD or draft JSON definition
   lint <ontology>                        List lint issues
   test <ontology> [facts] [--coverage]   Run every test block or a JSON array
+  ci <before> <after> [tests]            Check compatibility, regression and coverage [--strict-basis]
+  table <ontology> [facts] --table file.json [--id ID | --compile | --limit N]
+  derive <ontology> [facts] --id ID --formulas file.json --bind file.json
+  report <ontology> [facts] --id ID [--format markdown|html] [--formulas file.json] [--bind file.json] [--table file.json]
+  compare <before> <after> [tests]       Compare the same checks on two revisions
+  combinations <ontology> [facts]        Generate combined tests (--concept C --limit N)
+  form <ontology> [answers] --concept C  Describe a form or evaluate answers (--map paths.json)
+  calculate <ontology> [facts] --id ID --formulas file.json
+  compose <manifest>                    Combine local modules into one draft JSON
   boundaries <ontology> [facts]          Generate integer/date examples (optional --concept and --id)
   types <ontology> [--concept C]         Write TypeScript declarations to stdout
   question <ontology> [facts] --id ID [--concept C]
@@ -24,7 +36,7 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   facts-schema <ontology> [--concept C]  Generate an input JSON Schema
   counterfactuals <ontology> [facts] --id ID --concept C [--target entailed|refuted]
   verify <ontology> [facts] --id ID --concept C   Verify unknown with HermiT (JDK 17 + Maven)
-Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types.`;
+Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types and report.`;
 
 function output(value: unknown, status = 0): void {
   console.log(JSON.stringify(value, null, 2));
@@ -40,6 +52,14 @@ function main(): void {
     allowPositionals: true,
     options: {
       port: { type: "string" },
+      map: { type: "string" },
+      "strict-basis": { type: "boolean" },
+      compile: { type: "boolean" },
+      table: { type: "string" },
+      format: { type: "string" },
+      bind: { type: "string" },
+      formulas: { type: "string" },
+      limit: { type: "string" },
       lang: { type: "string", default: "en" },
       recursive: { type: "boolean" },
       coverage: { type: "boolean" },
@@ -60,9 +80,20 @@ function main(): void {
     if (positionals.length > 1) throw new Error(usage);
     return serveEditor(values.port === undefined ? undefined : Number(values.port));
   }
-  const commands = ["validate", "lint", "test", "boundaries", "types", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
-  if (!commands.includes(command) || !path || (command === "diff" && !second) ||
-    positionals.length > (command === "diff" ? 4 : ["validate", "lint", "facts-schema", "types"].includes(command) ? 2 : 3)) {
+  if (command === "compose") {
+    if (!path || second) throw new Error(usage);
+    const manifest = JSON.parse(read(path));
+    const modules = Object.fromEntries(Object.entries(manifest.modules).map(([name, item]) => {
+      const { path: file, requires } = item as { path: string; requires?: Record<string, string> };
+      return [name, { definition: read(resolve(path === "-" ? "." : dirname(path), file)), ...(requires ? { requires } : {}) }];
+    }));
+    const { schema } = composeOntologies(manifest.entry, modules);
+    return output(schemaToJSON(schema));
+  }
+  const compare = command === "diff" || command === "compare" || command === "ci";
+  const commands = ["ci", "table", "derive", "report", "compare", "combinations", "form", "calculate", "validate", "lint", "test", "boundaries", "types", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
+  if (!commands.includes(command) || !path || (compare && !second) ||
+    positionals.length > (compare ? 4 : ["validate", "lint", "facts-schema", "types"].includes(command) ? 2 : 3)) {
     throw new Error(usage);
   }
   const source = read(path);
@@ -89,9 +120,41 @@ function main(): void {
     return facts;
   };
 
-  if (command === "diff") {
-    const after = validateOntology(read(second!), { ...opts, draft: true });
+  if (command === "form") {
+    if (!values.concept || (values.map && !second)) throw new Error("Provide --concept and input data when using --map.");
+    const options = { ...opts, ...(values.id ? { individual: values.id } : {}) };
+    const form = schema.form(values.concept, options);
+    if (!second) return output(form);
+    const data = JSON.parse(read(second));
+    return output(values.map ? schema.mapping(values.concept, JSON.parse(read(values.map)), options).evaluate(data) : form.evaluate(data));
+  }
+
+  if (command === "table") {
+    if (!values.table) throw new Error("Specify --table.");
+    const table = compileDecisionTable(schema, JSON.parse(read(values.table)));
+    if (values.compile) return output(schemaToJSON(table.schema));
+    if (values.id) return output(table.evaluate(asserted(readFacts(second)) as FactsJSON, values.id, opts));
+    const report = table.diagnose(values.limit === undefined ? undefined : Number(values.limit));
+    return output(report, report.issues.some(i => i.code !== "overlap") ? 1 : 0);
+  }
+
+  if (compare) {
+    const candidate = read(second!);
+    const after = validateOntology(candidate, { ...opts, draft: true });
     if (!after.ok) return output(after, 1);
+    if (command === "ci") {
+      const tests = third ? read(third) : extractOntologyTests(source);
+      const report = checkOntologyRevision(schema, after.schema, tests, {
+        ...opts, ...(!third ? { candidateTests: extractOntologyTests(candidate) } : {}),
+        failOnBasisChange: values["strict-basis"] ?? false,
+      });
+      return output(report, report.ok ? 0 : 1);
+    }
+    if (command === "compare") {
+      const tests = third ? read(third) : extractOntologyTests(source);
+      const report = compareOntologySuites(schema, after.schema, tests, { ...opts, coverage: values.coverage ?? false });
+      return output(report, report.regressions || report.after.errors.length || report.before.errors.length ? 1 : 0);
+    }
     const diff = schema.diff(after.schema);
     const { directlyLoadable, storageCompatible, addedConcepts, removedConcepts,
       addedProperties, removedProperties, changedProperties } = diff;
@@ -120,12 +183,16 @@ function main(): void {
     }
     return output(result, result.failed ? 1 : 0);
   }
-  if (command === "boundaries") {
-    return output(generateBoundaryTests(schema, {
+  if (command === "boundaries" || command === "combinations") {
+    const options = {
       ...(values.concept ? { concept: values.concept } : {}),
       ...(values.id ? { individual: values.id } : {}),
       ...(second ? { facts: asserted(readFacts(second)) as FactsJSON } : {}),
-    }));
+    };
+    if (command === "boundaries") return output(generateBoundaryTests(schema, options));
+    const result = generateCombinationTests(schema, { ...options, ...(values.limit ? { limit: Number(values.limit) } : {}) });
+    if (result.truncated || result.skipped) console.error(JSON.stringify({ trials: result.trials, skipped: result.skipped, truncated: result.truncated }));
+    return output(result.tests);
   }
   const facts = asserted(readFacts(second));
   const { id, concept, target = "entailed" } = values;
@@ -138,7 +205,35 @@ function main(): void {
   const selection = { lang: values.lang, ...(concept ? { concepts: [concept] } : {}) };
   if (command === "audit") return output(snap.audit({ ...selection, ...(id ? { individuals: [id] } : {}) }));
   if (!id) throw new Error("Specify --id.");
+  if (command === "derive" || command === "report") {
+    if ((values.bind || command === "derive") && !(values.formulas && values.bind)) throw new Error("Specify --formulas and --bind.");
+    const formulas = values.formulas ? JSON.parse(read(values.formulas)) : undefined;
+    const derived = values.bind ? snap.derive(id, formulas, JSON.parse(read(values.bind))) : undefined;
+    const report = (derived?.snapshot ?? snap).report(id, selection);
+    if (derived && command === "derive") {
+      const { calculations, applied, skipped } = derived;
+      return output({ calculations, applied, skipped, report });
+    }
+    const format = values.format ?? "markdown";
+    if (format !== "markdown" && format !== "html") throw new Error("Use --format markdown or html.");
+    const calculations = derived?.calculations ?? (values.formulas ? snap.calculate(id, formulas) : undefined);
+    const input = facts as FactsJSON;
+    const row = input.individuals[id]!;
+    const nextFacts = derived ? { ...input, individuals: { ...input.individuals, [id]: {
+      ...row, values: { ...row.values, ...derived.applied },
+      valueSources: { ...row.valueSources, ...Object.fromEntries(Object.keys(derived.applied).map(key =>
+        [key, derived.snapshot.valueEvidence(id, key, derived.applied[key]!).sources])) },
+    } } } : input;
+    const decision = values.table ? compileDecisionTable(schema, JSON.parse(read(values.table))).evaluate(nextFacts, id, opts) : undefined;
+    process.stdout.write(renderDecisionReport(decision?.report ?? report, { format, facts: input, ...opts,
+      ...(calculations ? { calculations } : {}), ...(derived ? { applied: derived.applied } : {}), ...(decision ? { decision } : {}) }));
+    return;
+  }
   if (command === "question") return output(snap.nextQuestion(id, selection));
+  if (command === "calculate") {
+    if (!values.formulas) throw new Error("Specify --formulas.");
+    return output(snap.calculate(id, JSON.parse(read(values.formulas))));
+  }
   if (command === "aggregate") {
     if (!values.op || !values.property) throw new Error("Specify --op and --property.");
     return output(snap.aggregate(id, {

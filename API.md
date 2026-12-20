@@ -6,6 +6,11 @@
 
 | 用途 | 主な入口 |
 | --- | --- |
+| [判定フォームと入力マッピング](guides/decision-support.md) | `schema.formSubjects()`, `schema.form(concept, options)`, `schema.mapping(concept, paths, options)`, `form.evaluate(answers)`, `form.session()`, `form.resume(data)` |
+| 決定表・例外と診断 | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
+| 計算値の反映・レポート・CI | `snap.derive(id, formulas, bindings)`, `renderDecisionReport(report, options)`, `checkOntologyRevision(before, after, tests, options)` |
+| 条件網羅・改定の比較 | `generateCombinationTests(schema, options)`, `createSuiteRunner(schema, options)`, `compareOntologySuites(before, after, cases)`, `coverage.conditions`, `coverage.mcdc` |
+| 計算・出典・定義ファイルの結合 | `snap.calculate(id, formulas)`, `diff.citationChanges(id?)`, `composeOntologies(entry, modules)` |
 | [CLIと判定の確認](guides/decision-support.md) | `evaluateOntologySuite`, `generateBoundaryTests`, `generateTypes`, `snap.nextQuestion`, `answerQuestion`, `snap.audit`, `replayAudit`, `schemaTimeline`, `snap.aggregate`, `factsJSONSchema(schema, { concept })`, `snap.missingFacts(id, concept, { recursive: true })`, `snap.counterfactuals(id, concept, { target, inputs, maxChanges, maxTrials, limit })`, `snap.incremental`, `snap.recomputedIds`, `before.diff(after).explain({ lang })` |
 | HermiT (Node.js) | `import { verifyUnknown, checkWithHermit } from "onto-ts/hermit"` |
 | スキーマ定義・合成 | `define({ prefix, fragments })`、`fragment(name, fn)`、`s.import(...)`、`s.title(...)`、`s.comment(...)`、`s.version(...)`、`s.concept(...)`、`s.propertyChain(...)`、`s.disjointProperties(...)` |

@@ -6,6 +6,11 @@ An overview of public entry points in `onto-ts`. See the [User Manual](MANUAL.md
 
 | Area | Main Entry Points |
 | --- | --- |
+| [Decision forms and mapping](guides/decision-support.md) | `schema.formSubjects()`, `schema.form(concept, options)`, `schema.mapping(concept, paths, options)`, `form.evaluate(answers)`, `form.session()`, `form.resume(data)` |
+| Decision tables, exceptions and diagnostics | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
+| Derived facts, reports and CI | `snap.derive(id, formulas, bindings)`, `renderDecisionReport(report, options)`, `checkOntologyRevision(before, after, tests, options)` |
+| Condition coverage and revisions | `generateCombinationTests(schema, options)`, `createSuiteRunner(schema, options)`, `compareOntologySuites(before, after, cases)`, `coverage.conditions`, `coverage.mcdc` |
+| Calculations, citations and modules | `snap.calculate(id, formulas)`, `diff.citationChanges(id?)`, `composeOntologies(entry, modules)` |
 | [CLI & Decision Support](guides/decision-support.md) | `evaluateOntologySuite`, `generateBoundaryTests`, `generateTypes`, `snap.nextQuestion`, `answerQuestion`, `snap.audit`, `replayAudit`, `schemaTimeline`, `snap.aggregate`, `factsJSONSchema(schema, { concept })`, `snap.missingFacts(id, concept, { recursive: true })`, `snap.counterfactuals(id, concept, { target, inputs, maxChanges, maxTrials, limit })`, `snap.incremental`, `snap.recomputedIds`, `before.diff(after).explain({ lang })` |
 | HermiT (Node.js) | `import { verifyUnknown, checkWithHermit } from "onto-ts/hermit"` |
 | Schema & Composition | `define({ prefix, fragments })`, `fragment(name, fn)`, `s.import(...)`, `s.title(...)`, `s.comment(...)`, `s.version(...)`, `s.concept(...)`, `s.propertyChain(...)`, `s.disjointProperties(...)` |

@@ -67,11 +67,14 @@
       <section class="results" id="results-section" aria-label="Test results">
         <div class="toolbar">
           <h2 id="results-heading">Test results</h2>
+          <button id="table" class="quiet" disabled>Decision table</button>
+          <button id="try-form" class="quiet" disabled>Try form</button>
           <button id="run" class="accent"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></svg><span id="run-label">Re-run</span></button>
         </div>
         <div id="output" aria-live="polite"></div>
         <div class="foot">
           <button id="boundaries" class="quiet">+ Add boundary tests</button>
+          <button id="combinations" class="quiet" disabled>+ Combinations</button>
           <button id="types" class="quiet">Save types .ts</button>
         </div>
       </section>

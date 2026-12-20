@@ -7,7 +7,7 @@ import { errorText, localized } from "./language.ts";
 import { closedSlotKey, negativeSlotKey, negTypeSlotKey, typeSlotKey, valueSlotKey } from "./fact-sources.ts";
 import type { PropertyScalar } from "./property.ts";
 import type { Schema } from "./schema.ts";
-import { SchemaJSONError, type IssueInput } from "./schema-json.ts";
+import { SchemaJSONError, type IssueInput } from "./json-error.ts";
 import type { World } from "./world.ts";
 
 type Scalar = PropertyScalar;

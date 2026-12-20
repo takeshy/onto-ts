@@ -43,6 +43,16 @@ Click **+ Add boundary tests** to check totals of 3,999, 4,000, and 4,001 around
 
 Use **Open** to load Markdown, JSON-LD, or draft JSON. Files stay in the browser. There is no autosave, so use **Save Markdown** to download your changes.
 
+### Try a purchase approval
+
+Open [examples/purchase.md](examples/purchase.md) in Studio and click **Try form**. Enter 29800 and evaluate it with the budget question unanswered. Then choose **Yes** to see the decision change from unknown to entailed. Save the answers for later or add the result as a test.
+
+**+ Combinations** generates 12 cases around the approval threshold, including missing answers. Expand **Condition coverage** to see which pairs demonstrate the independent effect of each condition. Edit a rule to compare the current cases against the original rules.
+
+Open [the policy example](examples/purchase-policy.md), choose **Decision table** and load [purchase-table.json](examples/purchase-table.json) with **Open table**. Select `specialItem` to see why manager approval takes priority over the new-vendor rule. Edit a threshold to check for gaps, export the row predicates as an ontology, or save a Markdown or HTML report. [Order lines](examples/order-lines.md) demonstrates nested forms with repeated items.
+
+Run `npx onto-ts ci before.md after.md` to check old expectations, compatibility and coverage. Use `--strict-basis` to fail on changed evidence or citations too.
+
 ## Quick Start
 
 Install the library in your TypeScript project with `npm install onto-ts`.

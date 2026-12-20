@@ -509,5 +509,6 @@ export function createCaseView(root, history, onChange, onSelect, getLang = () =
     }
     root.append(button(t.addIndBtn, "add-record", () => edit(), t.addInd));
   }
-  return { show, showError, ready, reset, highlight, index: () => index };
+  return { show, showError, ready, reset, highlight, index: () => index,
+    append: tests => commit([...state.cases, ...tests], state.cases.length) };
 }

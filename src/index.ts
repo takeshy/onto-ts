@@ -1,3 +1,6 @@
+export { checkOntologyRevision, type RevisionOptions } from "./revision.ts";
+export { renderDecisionReport, type DecisionReportOptions } from "./decision-report.ts";
+export { compileDecisionTable, type DecisionTable, type DecisionStatus, type DecisionRow, type DecisionCell, type TableIssue } from "./decision-table.ts";
 export {
   Annotation,
   AnnotationStore,
@@ -39,6 +42,9 @@ export {
   type CardinalityQualifier,
   type DataCardinalityMode,
 } from "./cardinality.ts";
+export { calculate, derive, type Calculations, type CalculationStep, type Formulas, type Calculation, type Expression, type Rounding } from "./calculation.ts";
+export { composeOntologies, type OntologyModule } from "./modules.ts";
+export { DecisionForm, DecisionSession, formSubjects, createMapping, type FieldMapping, type FormGroup, type FormAnswers, type FormField, type FormOptions, type SessionData } from "./decision-form.ts";
 export { aggregate, type AggregateOperation, type AggregateRange, type AggregateOptions, type AggregateResult } from "./aggregate.ts";
 export { generateTypes } from "./generate-types.ts";
 export { questions, answerQuestion, type Question, type QuestionOptions } from "./questions.ts";
@@ -71,6 +77,7 @@ export { Evidence, type EvidenceJSON, type EvidenceKind } from "./evidence.ts";
 export {
   FactDiff,
   UNSET,
+  type FactCitationChange,
   type FactDiffApplyOptions,
   type RecordFactChange,
 } from "./fact-diff.ts";
@@ -171,7 +178,8 @@ export {
   type OntologySummary,
   type OntologyValidation,
 } from "./okf.ts";
-export { evaluateOntologySuite, generateBoundaryTests, type OntologySuiteResult, type SuiteOptions } from "./test-suite.ts";
+export { generateCombinationTests, type CombinationOptions } from "./suite-analysis.ts";
+export { createSuiteRunner, compareOntologySuites, evaluateOntologySuite, generateBoundaryTests, type OntologySuiteResult, type SuiteOptions } from "./test-suite.ts";
 export { SchemaDiff, SchemaPreview, SemanticDiff } from "./schema-diff.ts";
 export {
   Snapshot,

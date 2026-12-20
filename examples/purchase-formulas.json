@@ -1,0 +1,8 @@
+{
+  "half": {
+    "op": "divide",
+    "left": { "field": "amount" },
+    "right": 2,
+    "rounding": "floor"
+  }
+}

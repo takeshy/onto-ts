@@ -145,7 +145,7 @@ console.log(replayAudit(schema, record).matched); // true
 
 `snap.questions(id, opts)` は複数の未確定の判定に共通する質問を優先し、参照先もたどります。`rules` にしきい値などの条件が入ります。質問が残っていなければ `nextQuestion` は `null` です。保留するには `skip: [q]` を指定します。対象の概念が未確定でも、推論の限界などで質問を作れない場合があります。
 
-監査記録は対象を絞っても再現のために世界全体の入力と出典を含みます。保管・共有先に注意してください。`replayAudit` は同じスキーマで判定結果を照合します。文書の署名や改ざん検知は行いません。
+監査記録は対象を絞っても再現のために世界全体の入力と出典を含みます。保管・共有先に注意してください。`replayAudit` は同じ指紋のスキーマで判定結果、根拠ツリー、規則と入力の出典を照合します。出典のタイトルだけの変更でも `matched` は false になります。文書の署名や改ざん検知は行いません。
 
 ## 適用日によるルールの切り替え
 
@@ -177,3 +177,157 @@ console.log(result.status, result.value, result.inputs, result.missing);
 ```
 
 `op` は `sum`、`average`、`min`、`max` から選べます。`via` を省略すると自身の値が対象です。同一と判明した参照先と各個体内の同じ値は重複して数えません。同じ金額の複数行を数える場合は別の明細個体にしてください。明細一覧を `closed: ["items"]` で閉じ、金額を単一値にします。複数値や一覧がすべて揃っていると確認できるときは `complete: true` も使えます。金額が欠けた場合は `unknown` です。確定した空の明細一覧では合計は 0、他の集計は未確定です。
+
+## 1.0 の判定フォームと入力マッピング
+
+[購入申請の例](../examples/purchase.md) は、申請額が30,000円未満かつ予算内なら簡易承認できるという架空の規程です。Studio の「開く」でファイルを選び、テスト結果の「判定フォーム」を押します。金額だけを 29800 として「判定する」と、予算内かどうかが未回答なので未確定になります。「はい」で成立、「いいえ」で不成立になります。30000 以上なら金額だけで不成立です。「すべての項目を表示」で省略された欄も確認できます。
+
+「回答を保存」は対象と回答履歴を JSON でダウンロードします。同じルールを開き「再開」で読み込みます。履歴には取り消した値も残ります。判定根拠は結果の行で展開できます。「テストに追加」は判定時の入力と結果を別ケースとして登録します。期待値は仕様を確認してから採用し、「Markdown 保存」で保存します。
+
+```ts
+import { readFileSync } from "node:fs";
+import { validateOntology } from "onto-ts";
+
+const note = readFileSync("examples/purchase.md", "utf8");
+const validated = validateOntology(note);
+if (!validated.ok) throw new Error(JSON.stringify(validated.issues));
+const { schema } = validated;
+const form = schema.form("PurchaseRequest", { lang: "ja" });
+const mapping = schema.mapping("PurchaseRequest", {
+  amount: "transaction.amount", within_budget: { path: "approval.budget", optional: true }
+});
+const input = { transaction: { amount: 29800 } };
+const session = form.session(mapping.answers(input));
+console.log(session.result.missing); // ["within_budget"]
+session.answer("within_budget", true);
+const saved = JSON.stringify(session);
+const reopened = form.resume(JSON.parse(saved));
+console.log(reopened.result.concepts[0]?.status); // entailed
+reopened.undo();
+reopened.redo();
+```
+
+- `schema.formSubjects()` は判定の対象候補を返します。`form.fields` は入力欄、`groups` は関連個体、`judgements` は判定する概念です。親概念を指定すると定義を持つ下位概念を調べます。単独の定義を選んだ場合、その概念を入力事実として仮定しません。
+- `form.evaluate(answers)` は判定・出典・説明に加え、`visible`（回答済みか現在必要な欄）、`missing`（不足している欄のキー）、`questions`、`facts` を返します。関連先を `/` でつなぎ、明細の2件目以降を `[1]`、`[2]` と指定します。単独の `FastTrack` の判定で親の所属が必要なときは、`missing` にある `@type/PurchaseRequest` に真偽値で回答できます。
+- マッピングは自分自身が持つプロパティをドット区切りでたどります。式の実行や文字列から数値への変換は行いません。未定義のパスは入力ミスとしてエラーになります。省略可能な項目は `{ path: "approval.budget", optional: true }` と明記します。null は未回答、0 と false は回答です。`mapping.apply(data)` は事実、`mapping.evaluate(data)` は判定です。個体 ID の既定値は `item` です。
+- `session.answer(key, null)` は回答を消します。`replace` は全回答の置き換え、`seek` は履歴番号への移動です。取り消し後に新しく回答すると以後の履歴は消えます。`onto/session/1` の復元ではスキーマの指紋、対象、個体、判定項目と回答内容を照合します。
+
+## 組み合わせテストと改定の影響
+
+```bash
+npx onto-ts form examples/purchase.md --concept PurchaseRequest
+npx onto-ts form examples/purchase.md input.json --map mapping.json --concept PurchaseRequest
+npx onto-ts combinations examples/purchase.md --concept FastTrack --limit 128 > cases.json
+npx onto-ts test examples/purchase.md cases.json --coverage
+npx onto-ts compare examples/purchase.md revised.md cases.json --coverage
+```
+
+`generateCombinationTests(schema, options)` は整数・日付の境界前後、真偽値、指定値、語彙と未入力を組み合わせます。上の例は金額4通りと予算3通りの計12件です。`facts` に与えた値を固定し、`values: { amount: [0, 29999, null] }` で候補を上書きできます。`includeMissing: false` で自動の未入力候補を省きます。最大試行数は既定で256回、Studioの組合せボタンでは128回です。`tests` とともに `trials`、矛盾で除外した `skipped`、打ち切りの `truncated` を返します。CLI はテスト配列を標準出力、打ち切りや除外の情報を標準エラーに出します。期待値は現在の判定なので別途確認してください。
+
+`coverage.conditions` は同値定義の条件ごとに成立と不成立の両方を観測したかを示します。`coverage.mcdc` は他の条件の真偽を固定し、その条件だけと最終判定が反転するペアを数えます。AND・OR・NOT の内側を順に数え、名前付き概念や関係の条件を1つの条件として扱います。`FastTrack[0]` は最初の条件です。未確定の条件を含む行、親概念が未成立の行、結論を直接指定した行はペアから除きます。`witnesses` にはケース番号と個体が入ります。これは観測した入力に対する網羅率です。
+
+`compareOntologySuites(before, after, cases)` は同じ入力と期待値を使い、ケース番号・個体・概念ごとに旧判定、新判定、新たな失敗、解消した失敗を返します。比較不能な判定は null で、各版の `errors` に理由が入ります。CLI でテストを省くと改定前の Markdown の全テストを使います。新たな失敗か、どちらかの版の入力エラーがあると終了コード1です。Studio はファイルを開いたときの定義と現在の定義を、現在のテストで比較します。
+
+繰り返し実行する場合は `const run = createSuiteRunner(schema, { coverage: true })` を作り、`run(extractOntologyTests(note))` に JSON 文字列の配列を渡します。直前の成功した読み込みのうち最大128件、合計524,288文字までの同一入力を再利用し、ケース番号と網羅率は毎回付け直します。`reused` は再利用件数です。
+
+## 計算式と出典
+
+`snap.calculate(id, formulas)` は事実を変更せず、名前付きの整数値を返します。次の例を `formulas.json` として保存すると、`npx onto-ts calculate examples/purchase.md --id approved --formulas formulas.json` で半額の 14900 と残額を確認できます。
+
+```json
+{
+  "share": { "op": "divide", "left": { "field": "amount" }, "right": 2, "rounding": "floor" },
+  "rest": { "op": "subtract", "left": { "field": "amount" }, "right": { "ref": "share" } }
+}
+```
+
+`field` は単一値の整数、`ref` は別の計算結果です。二項演算は `add`、`subtract`、`multiply`、`min`、`max`、`divide` です。除算の丸めは `floor`、`ceil`、`trunc`、`nearest`（中間値はゼロから遠い方）から選びます。中間計算は BigInt で、名前付きの結果は安全な整数に限ります。`{ op: "daysBetween", start: "start", end: "end" }` は日付の差、`{ op: "aggregate", via: "items", property: "price", method: "sum" }` は明細集計です。集計には `min` と `max` も使えます。
+
+確定値は `values`、各式の出典と不足項目は `results[name].sources` と `missing` に入ります。入力不足は値が null になります。循環参照、ゼロ除算、不正な型、範囲外の結果はエラーです。事実ごとの出典の付け替えは `before.factDiff(after).citationChanges(id)` で追跡できます。引数を省くと全個体が対象です。`sourceChanges` は出典台帳の差分です。
+
+## 定義ファイルの依存関係と互換性
+
+`composeOntologies(entry, modules)` は各モジュールの `definition`（Markdown、JSON-LD、下書き JSON）と `requires`（依存先の ID と完全一致の版または `*`）を受け取り、`schema`、`lint`、読み込み順の `modules` を返します。共通の依存先は一度だけ読み込みます。ファイル間で概念を参照する場合は結合後に検証する `onto-schema/1` を使ってください。Markdown と JSON-LD は単体で読み込める定義に限ります。名前空間の違い、重複、欠落、版の不一致、循環はエラーになります。
+
+CLI は `npx onto-ts compose manifest.json > combined.json` で結合できます。下の例のように `definition` の代わりにマニフェストからの相対パスを指定します。ライブラリはファイルや URL を自動取得しません。
+
+```json
+{
+  "entry": "shop",
+  "modules": {
+    "base": { "path": "base.json" },
+    "shop": { "path": "shop.json", "requires": { "base": "1" } }
+  }
+}
+```
+
+1.0 では既存の公開 API、事実・差分の保存形式、Markdown のテスト形式を維持しています。新しい判定セッションは別形式です。旧版の World を復元するときは保存時と同じスキーマを使ってください。
+
+## 複数明細と入れ子のフォーム
+
+[明細付き注文](../examples/order-lines.md) を Studio で開き、判定フォームで商品単価を入力します。「＋ lines」で2件目を追加します。明細の数を確定するには「lines はこれですべて」に「はい」と答えます。「すべての項目を表示」でもこの欄を開けます。同じスキーマを使うコード例です。
+
+```ts
+const order = schema.form("Order");
+const result = order.evaluate({
+  "lines/product/price": 99,
+  "lines/quantity": 1,
+  "lines[1]/product/price": 5000,
+  "lines[1]/quantity": 2,
+  "@closed/lines": true
+});
+```
+
+入力のある明細だけを別個体として作ります。兄弟の明細が互いに異なることを `different` で明示します。件数を確定できるのは `@closed/lines` が true のときです。`form.layout(answers)` は展開後の項目とグループを返します。参照は8階層まで展開し、同じ関係の再登場や深さの上限では個体IDを入力します。既存の個体を共有するグラフには `worldFromFacts` を使えます。
+
+## 決定表、例外と診断
+
+[購入申請の定義](../examples/purchase-policy.md) を開き、「決定表」→「表を開く」から [決定表の例](../examples/purchase-table.json) を選びます。個人購入は対象外、特別品は管理者承認、新規取引先は通常承認、予算内かつ30,000円未満は簡易承認、それ以外は通常承認という架空の規程です。`specialItem` は特別品と新規取引先の両方に該当し、優先度30の特別品の行が選ばれます。`pending` は特別品かどうかが分からず、未確定です。
+
+- `subject` は対象概念です。各行の `id` は新しい概念名です。`when` は条件の論理積で、空のオブジェクトは全対象に一致します。整数と日付には `{"gte": 1000, "lt": 30000}` のような範囲を、文字列と真偽値を含む列には等値を指定できます。列は `functional: true` のデータプロパティです。
+- `priority` が最大の成立行を採用し、`outcome: null` は対象外にします。同じ優先度で結果が異なると `conflict`、上位の条件が未確定なら `unknown`、該当行がなければ `noMatch` です。`trace` は全行の判定、`selected` は採用行、`pending` は確定を保留した行です。
+- 「オントロジーに変換」は各行の条件を OWL の概念定義にし、決定表を `decision-table` ブロックに残した Markdown を保存します。優先順位と対象外は推論後に適用します。再編集には元の定義と「表をJSONで保存」で保存した表を使います。`--compile` は概念定義を含むスキーマJSONを出力します。
+- `diagnose()` は境界の前後、真偽値、文字列の一致と不一致から代表値を組み合わせます。重複、同順位の重なりと競合、抜け、優先順位による到達不能を検出します。対象概念に対する列の値を検査し、他の OWL 制約は考慮しません。既定の4,096通りを超えると `truncated` を返し、到達不能とは断定しません。
+
+```bash
+npx onto-ts table examples/purchase-policy.md --table examples/purchase-table.json
+npx onto-ts table examples/purchase-policy.md --table examples/purchase-table.json --id specialItem
+npx onto-ts table examples/purchase-policy.md --table examples/purchase-table.json --compile > rules.json
+npx onto-ts derive examples/purchase-policy.md --id approved --formulas examples/purchase-formulas.json --bind examples/purchase-bindings.json
+npx onto-ts report examples/purchase-policy.md --id approved --table examples/purchase-table.json --formulas examples/purchase-formulas.json --bind examples/purchase-bindings.json --format html > decision.html
+npx onto-ts ci examples/purchase-policy.md revised.md --strict-basis
+```
+
+```ts
+import { readFileSync } from "node:fs";
+import {
+  compileDecisionTable, extractOntologyTests, renderDecisionReport,
+  validateOntology, worldFromFacts,
+} from "onto-ts";
+
+const read = (path: string) => readFileSync("examples/" + path, "utf8");
+const note = read("purchase-policy.md");
+const validation = validateOntology(note);
+if (!validation.ok) throw new Error(JSON.stringify(validation.issues));
+const { schema } = validation;
+const { expected, ...facts } = JSON.parse(extractOntologyTests(note)[0]!);
+const policy = compileDecisionTable(schema, JSON.parse(read("purchase-table.json")));
+const decision = policy.evaluate(facts, "specialItem");
+console.log(decision.status, decision.outcome, decision.selected); // decided manager ["Special"]
+console.log(policy.diagnose()); // { examined: 48, truncated: false, issues: [] }
+const snap = worldFromFacts(schema, facts).reason();
+const next = snap.derive("approved", JSON.parse(read("purchase-formulas.json")),
+  JSON.parse(read("purchase-bindings.json")));
+console.log(next.snapshot.status("approved", "LowNet")); // entailed
+const markdown = renderDecisionReport(next.snapshot.report("approved"), {
+  facts, calculations: next.calculations, applied: next.applied,
+});
+```
+
+## 計算結果、判定レポートとCI
+
+`calculate` は入力事実を保ち、各式の `steps` に演算、引数、結果を記録します。演算ごとにキーを検証するため、`field` と `op` の混在はエラーになります。`derive` は `{ "net": "half" }` のようにプロパティ名から式名への対応を指定します。コピー上で確定値と出典を単一の整数項目に渡して再推論します。例では29,800の半額14,900で `LowNet` が成立します。入力不足は `skipped` に入り、既知または閉鎖済みの値への書き込みはエラーです。
+
+`renderDecisionReport` と `report` の既定は Markdown です。`format: "html"` で単体の HTML になります。Studio のテスト結果、フォーム、決定表からも保存できます。渡された `facts` またはテストブロックの入力全体と出典が含まれるので共有前に確認してください。
+
+`compareOntologySuites` は判定の変更と `basisChanges`（根拠・出典の変更）を個別に集計します。片側の判定を取得できないケースは `uncomparable` とし、回帰と修正の集計から外します。`checkOntologyRevision(before, after, tests, { candidateTests, failOnBasisChange: true })` と `ci` は旧テストでの回帰、比較不能、新テストの失敗、保存形式の非互換や複数値から単一値への変更、概念・規則・判定別・条件・MC/DC の網羅率低下を検査します。CLI で第3引数にテストファイルを渡すと両版で同じテストを使います。省略時は改定後の網羅率に改定後の Markdown 内のテストを使います。根拠だけの変更を失敗にするには `--strict-basis` を付けます。検査失敗は終了コード1、コマンド引数の誤りは2です。

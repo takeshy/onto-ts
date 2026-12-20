@@ -556,6 +556,7 @@ You can also use `world.repairsFor(contract)` to search edits that satisfy a `Co
 
 ## 6. Practical Advanced Features (Read When Needed)
 
+- The [guide to decision forms and revision comparisons](guides/decision-support.md) covers input mapping, saved sessions, repeated items, combined tests, formulas and local ontology dependencies. It also explains how to prioritize exceptions in a decision table, export reports and check compatibility and evidence in CI.
 - **Web Editor (`onto-ts Studio`) & CLI (`npx onto-ts`)**: Visually edit diagrams and test cases locally with `npm run editor`, or run `validate`, `lint`, `test --coverage`, `boundaries`, `types`, `question`, `audit`, `aggregate`, `reason`, `diff`, `facts-schema`, `counterfactuals`, and `verify` from the command line. See [CLI & Decision Support](guides/decision-support.md).
 - **Decision Support, Questions, Counterfactuals & Audits**: Generate JSON Schema input forms (`factsJSONSchema`), trace missing facts across references (`missingFacts(..., { recursive: true })`), prioritize next questions (`snap.nextQuestion` / `answerQuestion`), search threshold changes (`snap.counterfactuals`), compute integer aggregates (`snap.aggregate`), and record/replay audits (`snap.audit` / `replayAudit`).
 - **Effective-Dated Schema Revisions (`schemaTimeline`)**: Register multiple schema versions with `validFrom` / `validUntil` dates, evaluate facts against the revision active at a given date, and diff decisions across a revision boundary.

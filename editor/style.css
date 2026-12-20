@@ -356,3 +356,57 @@ button.row { text-align: left; font-weight: 500; border: none; border-top: 1px s
 @media (max-width: 540px) {
   #case-view { padding-inline: 12px; }
 }
+
+/* Decision forms and comparison against the loaded definition */
+#try-form { margin-left: auto; margin-right: 8px; color: var(--accent); }
+.results .foot { padding-inline: 10px; gap: 2px; overflow-x: auto; }
+.results .foot button { padding-inline: 6px; white-space: nowrap; font-size: 12px; }
+.metrics { margin-bottom: 12px; }
+.coverage-info, .impact-info { margin-bottom: 12px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.coverage-info summary, .impact-info summary, .try-outcome summary { cursor: pointer; font-weight: 600; }
+.coverage-info p, .impact-row { margin-top: 6px; font-variant-numeric: tabular-nums; }
+.impact-info { background: #f5f4ff; border-radius: 8px; color: var(--accent); padding: 9px 12px; }
+.impact-row { width: 100%; justify-content: space-between; font-size: 12px; text-align: left; }
+.try-form { width: min(478px, 94vw); border: 0; border-radius: 16px; color: var(--ink); padding: 22px; box-shadow: 0 24px 72px #22253936; }
+.try-form::backdrop { background: #25243f61; }
+.try-bar, .try-field { display: flex; align-items: center; gap: 9px; justify-content: space-between; }
+.try-bar + .try-bar { margin-block: 14px; }
+.try-all, .try-form .form-note { font-size: 12px; color: var(--muted); }
+.try-all { display: flex; align-items: center; gap: 6px; }
+.try-form :is(select, input:not([type=checkbox])) { border: 1px solid var(--border); background: #fff; border-radius: 7px; padding: 8px; min-width: 0; }
+.try-bar select { flex: 1; }
+.try-field { font-weight: 500; margin-block: 12px; overflow-wrap: anywhere; font-size: 13px; }
+.try-field :is(input,select) { width: 55%; font-variant-numeric: tabular-nums; }
+.try-body > .primary { margin-top: 4px; width: 100%; }
+.try-outcome { margin-top: 16px; padding: 14px; border-radius: 10px; background: #f6f6fd; }
+.try-outcome summary .badge { float: right; }
+.try-outcome details { margin-block: 6px; overflow-wrap: anywhere; }
+.try-outcome p { white-space: pre-wrap; font-size: 13px; margin-top: 8px; }
+.try-form .form-note { margin-block: 12px; }
+@media (max-width: 470px) {
+  .try-form { padding: 16px; }
+  .try-bar button, #try-form, #run { padding-inline: 7px; font-size: 12px; }
+  .results .foot button { font-size: 11px; padding-inline: 3px; }
+}
+
+.results .toolbar, .try-bar { flex-wrap: wrap; }
+.try-body > .quiet { margin: 4px 4px 8px 0; }
+.table-editor { width: min(1080px, 95vw); max-height: 92dvh; }
+.table-editor .sheet { overflow: auto; max-height: 46dvh; border: 1px solid var(--border); border-radius: 10px; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.sheet th { position: sticky; top: 0; background: #f5f5fb; text-align: left; padding: 10px; }
+.sheet td { padding: 5px; border-top: 1px solid var(--border); }
+.table-editor .sheet input:not([type=checkbox]), .table-editor .sheet select { width: 100%; min-width: 105px; }
+.table-editor .sheet input[type=number] { min-width: 67px; width: 75px; }
+.table-editor .sheet tr.chosen { background: #dcf7ee; }
+.table-editor .try-outcome { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.table-editor .try-bar { justify-content: flex-start; }
+.table-editor .try-bar:first-child { justify-content: space-between; }
+.table-editor .sheet + .try-bar, .table-editor .try-outcome + .try-bar { margin-top: 12px; }
+
+.results { grid-template-rows: minmax(58px, auto) minmax(0, 1fr) 44px; }
+.results .toolbar { gap: 6px; padding: 9px 12px; }
+.results .toolbar button { white-space: nowrap; padding-inline: 9px; }
+@media (max-width: 880px) {
+  .results { grid-template-rows: minmax(55px, auto) auto 44px; }
+}

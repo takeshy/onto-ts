@@ -1,6 +1,7 @@
 import { english, localized, type LanguageOptions } from "./language.ts";
 import { MethodConflictError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
+import { calculate, derive, type Formulas } from "./calculation.ts";
 import { aggregate, type AggregateOptions, type AggregateResult } from "./aggregate.ts";
 import { questions, type Question, type QuestionOptions } from "./questions.ts";
 import { auditSnapshot, type AuditOptions, type AuditRecord } from "./audit.ts";
@@ -406,6 +407,14 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
   /** 根拠ツリーに関わる規則の出典。 */
   citations(evidence: Evidence | readonly Evidence[]): readonly Citation[] {
     return collectCitations(this.schema, evidence);
+  }
+
+  derive(target: IndividualRef, formulas: Formulas, bindings: Readonly<Record<string, string>>) {
+    return derive(this, individualId(target), formulas, bindings);
+  }
+
+  calculate(target: IndividualRef, formulas: Formulas) {
+    return calculate(this, individualId(target), formulas);
   }
 
   aggregate(target: IndividualRef, options: AggregateOptions): AggregateResult {

@@ -1,0 +1,30 @@
+name: Check library and example policies
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: node dist/node/cli.js table examples/purchase-policy.md --table examples/purchase-table.json
+      - name: Check pull request against original example policies
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE"
+          for policy in examples/shipping.md examples/purchase.md examples/purchase-policy.md; do
+            if git cat-file -e "$BASE:$policy"; then
+              git show "$BASE:$policy" > "$RUNNER_TEMP/before.md"
+              node dist/node/cli.js ci "$RUNNER_TEMP/before.md" "$policy"
+            fi
+          done
