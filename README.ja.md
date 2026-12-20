@@ -7,7 +7,7 @@
 
 ## 特徴
 
-- **ゼロ依存・純粋 TypeScript (ESM)**：Node.js の組み込みモジュールを先頭で import しないため、ブラウザでも動きます。ファイルへの保存・読み込み（`world.save` / `schema.loadWorld` など）だけは Node.js 専用です。ブラウザでは `toJSON()` と `worldFromJSON()` などの JSON 版を使ってください。
+- **ゼロ依存・純粋 TypeScript（ESM）**：Node.js の組み込みモジュールを先頭で import しないため、ブラウザでも動きます。ファイルへの保存・読み込み（`world.save` / `schema.loadWorld` など）だけは Node.js 専用です。ブラウザでは `toJSON()` と `worldFromJSON()` などの JSON 版を使ってください。
 - **判別共用体による `switch / case` 型確定**：`classify` や `match` の結果で `case "entailed":` / `case "DairyFree":` に入ると、概念のメソッド型が自動的に確定し、`unknown` の扱い忘れも防げます。
 - **不変スナップショット**：`world.reason()` が返す `Snapshot` は凍結されており、後続の編集の影響を受けません。
 - **根拠の説明と矛盾検出**：`explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`。
