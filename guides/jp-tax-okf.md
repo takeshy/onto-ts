@@ -106,3 +106,56 @@ npx onto-ts test path/to/jp-tax-okf/ontologies/asset.md --coverage --lang ja
 # 任意の事実 JSON に対して Markdown 形式の判定レポートを出力
 npx onto-ts report path/to/jp-tax-okf/ontologies/asset.md facts.json --id pc --format markdown --lang ja
 ```
+
+---
+
+## 4. LLM から使う（Function Calling・Agent Skills・Obsidian）
+
+LLM に税務ルールを暗記・推測させるのではなく、**事実の抽出と不足項目の聞き返しだけを LLM に任せ、判定と条文出典の特定は `onto-ts` に委ねる**ことでブレのない回答ができます。
+
+![jp-tax-okf のオントロジーを LLM チャットから呼び出した例（不足事実の聞き返しと条文出典つき判定）](../docs/images/jp-tax-llm-chat-ja.png)
+
+### Function Calling（ツール呼び出し）の組み込み例
+
+`summarizeOntology()` で概念・プロパティ一覧をモデルに渡し、`evaluateFacts()` でモデルが抽出した事実を判定します。
+
+```ts
+import { readFileSync } from "node:fs";
+import { evaluateFacts, summarizeOntology, validateOntology } from "onto-ts";
+
+const md = readFileSync("path/to/jp-tax-okf/ontologies/asset.md", "utf8");
+const checked = validateOntology(md, { lang: "ja" });
+if (!checked.ok) throw new Error("invalid ontology");
+const { schema } = checked;
+
+// ツール 1: describe_ontology — 概念・プロパティ名と型を LLM へ返す
+export function describeOntology() {
+  return summarizeOntology(schema, { lang: "ja" });
+}
+
+// ツール 2: classify_with_ontology — LLM が抽出した事実を判定し、根拠・不足事実・出典を返す
+export function classifyWithOntology(facts: unknown, concepts?: string[]) {
+  return evaluateFacts(schema, facts, { lang: "ja", concepts });
+}
+```
+
+- 結果が `unknown` のときは `missing`（不足している事実）が返るため、LLM は「常時使用する従業員数を教えてください」のように不足項目だけを聞き返せます。
+- 結果が確定すると `citations` に該当条文のみが返るため、根拠条文つきの回答をそのまま提示できます。
+
+### Agent Skills（Codex / Claude Code / Gemini CLI）から使う
+
+[onto-ts スキル](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) を導入していれば、コーディングエージェントにそのまま `jp-tax-okf` の検証や判定調査を依頼できます。
+
+```sh
+npx skills add takeshy/onto-ts --skill onto-ts -a codex claude-code gemini-cli
+```
+
+| ツール | 依頼例 |
+| --- | --- |
+| Codex | `$onto-ts jp-tax-okf/ontologies/asset.md で 2026-04-01 取得・15万円のPCを判定し、未確定になる条件と条文出典を教えて` |
+| Claude Code | `/onto-ts jp-tax-okf/ontologies/blue-return.md の2026年分と2027年分の違いをテストで確認して` |
+| Gemini CLI | `onto-ts スキルで jp-tax-okf/ontologies/asset.md のテストと網羅率を実行して` |
+
+### Obsidian プラグインからそのまま使う
+
+コードを書かずに Obsidian 上で試す場合は、[jp-tax-okf の Releases](https://github.com/takeshy/jp-tax-okf/releases/latest) から `jp-tax-okf-ontology.zip` を Vault に展開し、**LLM Hub** / **Local LLM Hub** / **Gemini Helper** の「知識 → `＋`」からオントロジーを選ぶか、**Accounting** の「ルールで判定」からフォームで判定できます。

@@ -24,6 +24,7 @@
   "files": [
     "dist",
     "editor",
+    "skills/onto-ts",
     "README.md",
     "LICENSE",
     "NOTICE",

@@ -141,6 +141,22 @@ npx onto-ts test examples/shipping.md --coverage
 
 エディタで保存した内容をテストするには、`examples/shipping.md` をダウンロードしたファイルのパスに置き換えます。[CLIと判定の確認](guides/decision-support.md) では、境界値テストと TypeScript 型の生成、質問の選択、集計、適用日ごとのルール管理、監査記録の再判定、HermiT との照合を紹介します。
 
+## Agent Skills
+
+[onto-ts スキル](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) を使うと、規程からのルール作成、未確定の原因調査、回帰テスト、TypeScript アプリへの組み込みを依頼できます。利用するプロジェクトで [skills CLI](https://github.com/vercel-labs/skills) を実行します。
+
+```sh
+npx skills add takeshy/onto-ts --skill onto-ts -a codex claude-code gemini-cli
+```
+
+`-a` の後には使うツールだけを指定できます。全プロジェクトで使う場合は `-g` を追加します。このリポジトリのルートから導入する場合は `takeshy/onto-ts` を `.` に置き換えてください。スキルには手順とサンプルが含まれます。アプリでの実行には別途 `npm install onto-ts` が必要です。
+
+| ツール | 依頼例 |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/skills/) | `$onto-ts 付属の割引の例をテストし、pending が未確定になる理由を教えて` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `/onto-ts policy.md のルールに境界値テストを追加して` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `onto-ts スキルで before.md と after.md の判定の変化を調べて` |
+
 ## コマンド
 
 ```bash
@@ -163,6 +179,7 @@ npm run example:latte
 | 判定の根拠・足りない事実・不整合をたどる | [判定と根拠](guides/classification.md) |
 | 分類ルール・個数制約・データ範囲を組み立てる | [概念の条件と推論規則](guides/reasoning.md) ・ [プロパティと同一性](guides/properties.md) |
 | JSON スキーマ・LLM・OKF・出典を使う | [JSON・LLM・OKF 連携](guides/json-and-llm.md) |
+| 実例（日本の所得税 OKF バンドル）を Studio・TS・CLI で試す | [実践例: jp-tax-okf を使う](guides/jp-tax-okf.md) |
 | 定義を合成する、SKOS 語彙・タクソノミを扱う | [概念・語彙・タクソノミ](guides/schema.md) |
 | 入力を検証する、SHACL・SPARQL・Turtle を使う | [検索・検証・SHACL・SPARQL](guides/validation.md) |
 | 仮編集・差分・マージ・修正探索・有効期間を使う | [仮編集・差分・修正案・履歴](guides/changes.md) |

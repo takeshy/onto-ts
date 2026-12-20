@@ -141,6 +141,22 @@ npx onto-ts test examples/shipping.md --coverage
 
 To test your edits, replace `examples/shipping.md` with the path to the file you downloaded. The [CLI and decision support guide](docs/guides/decision-support.md) covers boundary tests, generated TypeScript types, guided questions, aggregates, dated rules, audit replay and HermiT verification.
 
+## Agent Skills
+
+The [onto-ts skill](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) helps coding agents turn policies into tested rules, investigate unknown results and use the TypeScript API. Install it in a project with the [skills CLI](https://github.com/vercel-labs/skills).
+
+```sh
+npx skills add takeshy/onto-ts --skill onto-ts -a codex claude-code gemini-cli
+```
+
+Keep the agents you use. Add `-g` to install for your user account. From this checkout, replace `takeshy/onto-ts` with `.`. The skill supplies instructions and examples. Install the runtime separately with `npm install onto-ts` in an app.
+
+| Agent | Example request |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/skills/) | `$onto-ts Test the discount example and explain why pending is unknown.` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `/onto-ts Add boundary tests for the rules in policy.md.` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `Use the onto-ts skill to compare before.md and after.md.` |
+
 ## Commands
 
 ```bash

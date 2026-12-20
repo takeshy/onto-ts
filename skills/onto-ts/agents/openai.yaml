@@ -1,0 +1,4 @@
+interface:
+  display_name: "onto-ts"
+  short_description: "Model, test, and explain ontology rules with onto-ts"
+  default_prompt: "Use $onto-ts to check these ontology rules and explain which facts are still missing."

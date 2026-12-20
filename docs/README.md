@@ -139,6 +139,22 @@ npx onto-ts test examples/shipping.md --coverage
 
 To test your edits, replace `examples/shipping.md` with the path to the file you downloaded. The [CLI and decision support guide](guides/decision-support.md) covers boundary tests, generated TypeScript types, guided questions, aggregates, dated rules, audit replay and HermiT verification.
 
+## Agent Skills
+
+The [onto-ts skill](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) helps coding agents turn policies into tested rules, investigate unknown results and use the TypeScript API. Install it in a project with the [skills CLI](https://github.com/vercel-labs/skills).
+
+```sh
+npx skills add takeshy/onto-ts --skill onto-ts -a codex claude-code gemini-cli
+```
+
+Keep the agents you use. Add `-g` to install for your user account. From this checkout, replace `takeshy/onto-ts` with `.`. The skill supplies instructions and examples. Install the runtime separately with `npm install onto-ts` in an app.
+
+| Agent | Example request |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/skills/) | `$onto-ts Test the discount example and explain why pending is unknown.` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `/onto-ts Add boundary tests for the rules in policy.md.` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `Use the onto-ts skill to compare before.md and after.md.` |
+
 ## Commands
 
 ```bash
@@ -161,6 +177,7 @@ New to `onto-ts`? Start with the [User Manual](MANUAL.md), or look up specific e
 | Understand 3-valued results, proofs, missing facts, and conflicts | [Classification & Explanations](guides/classification.md) |
 | Build class expressions, data ranges, and cardinality rules | [Conditions & Reasoning Rules](guides/reasoning.md) · [Properties & Identity](guides/properties.md) |
 | Use JSON-LD, JSON schemas, LLMs, OKF bundles, and citations | [JSON, JSON-LD, LLM & OKF](guides/json-and-llm.md) |
+| Try a real-world OKF ontology bundle (Japanese tax rules) | [Example: jp-tax-okf Ontologies](guides/jp-tax-okf.md) |
 | Compose fragments, SKOS vocabularies, and taxonomy analysis | [Concepts, Vocabularies & Taxonomy](guides/schema.md) |
 | Query snapshots, validate with profiles/SHACL, Turtle, and SPARQL | [Querying, Validation, SHACL & SPARQL](guides/validation.md) |
 | Preview edits, diff, merge, search repairs, and track timelines | [What-If, Diff, Repairs & Timeline](guides/changes.md) |

@@ -105,3 +105,56 @@ npx onto-ts test path/to/jp-tax-okf/ontologies/asset.md --coverage
 # Render a Markdown decision report for a facts JSON file
 npx onto-ts report path/to/jp-tax-okf/ontologies/asset.md facts.json --id pc --format markdown
 ```
+
+---
+
+## 4. Use from an LLM (Function Calling, Agent Skills & Obsidian)
+
+Instead of asking an LLM to memorize or guess tax rules, let the LLM **extract facts and ask follow-up questions** while **`onto-ts` computes the verdict, missing facts, and statutory citations** deterministically.
+
+![Chat example calling jp-tax-okf/ontologies/asset.md from an LLM, asking for missing employee count and returning statutory citations](../images/jp-tax-llm-chat.png)
+
+### Function Calling Handler Example
+
+Expose two thin tools backed by `summarizeOntology()` and `evaluateFacts()`:
+
+```ts
+import { readFileSync } from "node:fs";
+import { evaluateFacts, summarizeOntology, validateOntology } from "onto-ts";
+
+const md = readFileSync("path/to/jp-tax-okf/ontologies/asset.md", "utf8");
+const checked = validateOntology(md);
+if (!checked.ok) throw new Error("invalid ontology");
+const { schema } = checked;
+
+// Tool 1: describe_ontology — returns concept/property names and types
+export function describeOntology() {
+  return summarizeOntology(schema);
+}
+
+// Tool 2: classify_with_ontology — evaluates LLM-extracted facts and returns explanations, missing facts & citations
+export function classifyWithOntology(facts: unknown, concepts?: string[]) {
+  return evaluateFacts(schema, facts, { concepts });
+}
+```
+
+- When a result is `unknown`, `missing` tells the LLM the exact missing fact to ask for (e.g. number of regular employees).
+- Once resolved, `citations` returns only the statutory provisions used in the proof.
+
+### Use with Coding Agents via the `onto-ts` Agent Skill
+
+With the [onto-ts skill](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) installed, coding agents can test and inspect `jp-tax-okf` directly:
+
+```sh
+npx skills add takeshy/onto-ts --skill onto-ts -a codex claude-code gemini-cli
+```
+
+| Agent | Example request |
+| --- | --- |
+| Codex | `$onto-ts Evaluate a ¥150,000 PC acquired on 2026-04-01 against jp-tax-okf/ontologies/asset.md and show missing facts and citations.` |
+| Claude Code | `/onto-ts Run the tests in jp-tax-okf/ontologies/blue-return.md and compare the 2026 vs 2027 tiers.` |
+| Gemini CLI | `Use the onto-ts skill to run test coverage on jp-tax-okf/ontologies/asset.md.` |
+
+### Use Directly in Obsidian
+
+To try `jp-tax-okf` without writing code, extract `jp-tax-okf-ontology.zip` from [jp-tax-okf Releases](https://github.com/takeshy/jp-tax-okf/releases/latest) into your vault, then select the ontology under **Knowledge → `+`** in **LLM Hub**, **Local LLM Hub**, or **Gemini Helper** (or open the interactive form in **Accounting**).

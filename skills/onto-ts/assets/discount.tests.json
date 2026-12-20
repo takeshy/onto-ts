@@ -1,0 +1,14 @@
+{
+  "individuals": {
+    "below": { "types": ["Order"], "values": { "subtotal": 4999, "member": true } },
+    "exact": { "types": ["Order"], "values": { "subtotal": 5000, "member": true } },
+    "nonmember": { "types": ["Order"], "values": { "subtotal": 5001, "member": false } },
+    "pending": { "types": ["Order"], "values": { "subtotal": 5000 } }
+  },
+  "expected": {
+    "below": { "MemberDiscount": "refuted" },
+    "exact": { "MemberDiscount": "entailed" },
+    "nonmember": { "MemberDiscount": "refuted" },
+    "pending": { "MemberDiscount": "unknown" }
+  }
+}

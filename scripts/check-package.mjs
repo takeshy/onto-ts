@@ -65,6 +65,14 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   const bin = join(consumer, "node_modules", ".bin", process.platform === "win32" ? "onto-ts.cmd" : "onto-ts");
   assert.ok(existsSync(bin), "Missing CLI executable");
   const cli = (...args) => JSON.parse(run([join(lib, manifest.bin["onto-ts"]), ...args]));
+  const skill = join(lib, "skills", "onto-ts");
+  for (const file of ["SKILL.md", "agents/openai.yaml", "references/modeling.md", "references/typescript.md"]) {
+    assert.ok(existsSync(join(skill, file)), "Missing skill file " + file);
+  }
+  const rules = join(skill, "assets", "discount.schema.json");
+  const cases = join(skill, "assets", "discount.tests.json");
+  assert.equal(cli("test", rules, cases, "--coverage").passed, 4);
+  assert.equal(cli("question", rules, cases, "--id", "pending", "--concept", "MemberDiscount").property, "member");
   const sample = name => join(lib, "examples", name);
   const policy = sample("purchase-policy.md"), table = sample("purchase-table.json");
   assert.equal(cli("test", policy).passed, 12);
@@ -72,7 +80,7 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   assert.equal(cli("ci", policy, policy, "--table", table).ok, true);
   assert.equal(cli("derive", policy, "--id", "approved", "--formulas", sample("purchase-formulas.json"),
     "--bind", sample("purchase-bindings.json")).applied.net, 14900);
-  console.log("Verified onto-ts@" + manifest.version + " on " + process.version + " (tarball, types, CLI, Studio files and README links)");
+  console.log("Verified onto-ts@" + manifest.version + " on " + process.version + " (tarball, types, CLI, agent skill, Studio files and README links)");
 } finally {
   rmSync(consumer, { recursive: true, force: true });
 }
