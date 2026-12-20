@@ -2,7 +2,6 @@
 
 [English](README.md) | **日本語** · [ドキュメントサイト](https://takeshy.github.io/onto-ts/#/ja/)
 
-[Onto](https://github.com/takeshy/onto) の TypeScript 移植版です。  
 オントロジー規則に沿ってデータを 3 値分類（`entailed` / `refuted` / `unknown`）し、推論結果に応じたメソッドを型安全に使えるようにします。
 
 ## 特徴
