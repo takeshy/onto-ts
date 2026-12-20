@@ -560,14 +560,18 @@ for (const cand of report.candidates) {
 
 ## 6. 実務で役立つ応用機能（必要なときに読む）
 
+- **Web エディタ（`onto-ts Studio`）と CLI（`npx onto-ts`）**：`npm run editor` で図解とテストカードをブラウザ上で編集できるほか、`validate` / `lint` / `test --coverage` / `boundaries` / `types` / `question` / `audit` / `aggregate` / `reason` / `diff` / `facts-schema` / `counterfactuals` / `verify` を CLI から実行できます。詳しくは [CLIと判定の確認](guides/decision-support.md)。
+- **判定支援・質問選択・反実仮想・監査・集計**：入力フォーム用 JSON Schema 生成（`factsJSONSchema`）、参照先をたどる不足事実（`missingFacts(..., { recursive: true })`）、次に聞くべき質問の選択（`snap.nextQuestion` / `answerQuestion`）、判定を変える最小変更の探索（`snap.counterfactuals`）、整数値の集計（`snap.aggregate`）、監査記録の作成と再判定（`snap.audit` / `replayAudit`）。
+- **適用日ごとのスキーマ管理（`schemaTimeline`）**：`validFrom` / `validUntil` 付きで複数リビジョンのスキーマを登録し、指定日時のルールでの評価や改定前後の判定差分（`changedDecisionIds`）を比較できます。
+- **テストスイート・境界値生成・型定義生成**：カバレッジ付きテスト実行（`evaluateOntologySuite`）、整数・日付の境界値ケース生成（`generateBoundaryTests`）、独立した TypeScript 型定義の生成（`generateTypes`）。
 - **JSON-LD 保存・AI 下書き・OKF バンドル**：OWL 規則をオフライン JSON-LD（`schemaToJSONLD` / `schemaFromJSONLD`）として保存し、補足コメント（`s.comment` / `c.comment`）やテスト用事実・期待値（`ontologyDocument(..., { facts })` / `evaluateOntologyTest`）をまとめて扱えます。詳しくは [JSON・LLM・OKF 連携](guides/json-and-llm.md)。
 - **有効期間付きの事実と日時指定の判定（`world.timeline()`）**：期間付きで事実を登録し、`timeline.reason({ at })` や `timeline.intervals(...)` で任意の日時・区間を調べられます。
 - **期待する推論結果の「契約」（`contract`）**：`transaction`・`merge`・`repairsFor`・`SchemaDiff#preview`・`Timeline#validate` で使い回せます。
 - **ルールの分割と再利用（`fragment` / `import`）**：ドメインごとにルールを別ファイルに分けて合成できます。
-- **データの保存・差分・三方向マージ**：`toJSON()` / `save()`、`factDiff`（適用・`reverse` 取り消し）、`base.merge(local, remote)`。
+- **データの保存・差分・三方向マージ**：`toJSON()` / `save()`、軽量な `factDiff`（適用・`reverse` 取り消し）、`base.merge(local, remote)`。
 - **出典の記録と監査（`world.source` / `retractSource`）**：判定の根拠となった出典（`evidence.sources` / `essentialSources`）をたどり、特定出典の事実をまとめて撤回できます。
 - **用語集・カテゴリ階層の管理（`vocabulary`）**：SKOS 語彙・コード検索・別名検索（`lookup`）・非推奨語の自動移行（`withTermReplacements`）。
-- **外部ツールとの連携**：Mermaid 図、OWL Turtle 入出力（`rdfs:comment`・`owl:withRestrictions` 保持）、SHACL 出力（`profile.toShacl()`）、SPARQL クエリ（`snap.sparql`）。
+- **外部ツール連携・HermiT 検証**：HermiT による未確定判定の独立検証（`onto-ts/hermit`）、Mermaid 図、OWL Turtle 入出力（`rdfs:comment`・`owl:withRestrictions` 保持）、SHACL 出力（`profile.toShacl()`）、SPARQL クエリ（`snap.sparql`）。
 
 ---
 
@@ -594,7 +598,7 @@ world.reason({ strictMethods: true });    // MethodConflictError を送出
 
 ### Q3. `world` のデータを書き換えたのに、前の変数の結果が変わりません
 
-`Snapshot` は **不変（書き換わらない）** です。データを変更したらもう一度 `world.reason()` を呼んでください（前回のスナップショットを渡す `world.reason({ previous: before })` を使うと、変更された個体 ID が `recomputedIds` に記録されます）。
+`Snapshot` は **不変（書き換わらない）** です。データを変更したらもう一度 `world.reason()` を呼んでください。前回のスナップショットを渡す `world.reason({ previous: before })` を使うと、影響のない型と証明を再利用する差分推論を行います（`snap.incremental` と `snap.recomputedIds` で確認できます）。
 
 ### Q4. `define` と `profile` はどう使い分けるのがいいですか？
 

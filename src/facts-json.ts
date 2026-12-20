@@ -4,6 +4,7 @@ import { errorText, localized } from "./language.ts";
  * アプリや LLM のツールから、帳簿や入力フォームの内容をそのまま渡す用途を想定している。
  * 誤りは、場所を付けた SchemaJSONError（FactsJSONError）でまとめて返す。
  */
+import { closedSlotKey, negativeSlotKey, negTypeSlotKey, typeSlotKey, valueSlotKey } from "./fact-sources.ts";
 import type { PropertyScalar } from "./property.ts";
 import type { Schema } from "./schema.ts";
 import { SchemaJSONError, type IssueInput } from "./schema-json.ts";
@@ -11,7 +12,14 @@ import type { World } from "./world.ts";
 
 type Scalar = PropertyScalar;
 
+type Citations = Readonly<Record<string, readonly string[]>>;
+
 export interface IndividualFactsJSON {
+  readonly typeSources?: Citations;
+  readonly notTypeSources?: Citations;
+  readonly valueSources?: Citations;
+  readonly notValueSources?: Citations;
+  readonly closedSources?: Citations;
   /** 明示する概念。 */
   readonly types?: readonly string[];
   /** 属さないと分かっている概念。 */
@@ -25,6 +33,7 @@ export interface IndividualFactsJSON {
 }
 
 export interface FactsJSON {
+  readonly sources?: Readonly<Record<string, { readonly name: string; readonly url?: string | null }>>;
   readonly individuals: Readonly<Record<string, IndividualFactsJSON>>;
   /** 同一の個体の組。 */
   readonly same?: readonly (readonly [string, string])[];
@@ -42,7 +51,8 @@ export class FactsJSONError extends SchemaJSONError {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** 事実の JSON を World に加える。world を省略すると新しく作る。 */
-export function worldFromFacts(schema: Schema, input: string | FactsJSON | unknown, world: World = schema.newWorld()): World {
+export function worldFromFacts(schema: Schema, input: string | FactsJSON | unknown, target?: World): World {
+  if (target && target.schema !== schema) throw new TypeError("Expected a world of this schema.");
   let json: unknown = input;
   if (typeof input === "string") {
     try {
@@ -51,6 +61,13 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
       throw new FactsJSONError([{ path: "$", message: localized(`JSON として読めません: ${(error as Error).message}`, `Cannot parse JSON. ${(error as Error).message}`) }]);
     }
   }
+  // Validate additions against a copy first so an invalid citation cannot leave a partial import.
+  // Replay on the original world to preserve references to previously registered records.
+  if (target) applyFacts(json, target.clone());
+  return applyFacts(json, target ?? schema.newWorld());
+}
+
+function applyFacts(json: unknown, world: World): World {
   const issues: IssueInput[] = [];
   const attempt = (path: string, fn: () => void): void => {
     try {
@@ -62,11 +79,25 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
   if (!isObj(json) || !isObj(json.individuals)) {
     throw new FactsJSONError([{ path: "$.individuals", message: localized("オブジェクト（個体 id → 事実）が必要です", "Expected an object mapping individual IDs to facts.") }]);
   }
+  if (json.sources !== undefined) {
+    if (!isObj(json.sources)) issues.push({ path: "$.sources", message: localized("出典の一覧が必要です", "Expected a source map.") });
+    else for (const [source, info] of Object.entries(json.sources)) {
+      const path = "$.sources." + source;
+      if (!isObj(info) || typeof info.name !== "string" || !info.name.trim() ||
+          (info.url != null && typeof info.url !== "string") || Object.keys(info).some(k => k !== "name" && k !== "url")) {
+        issues.push({ path, message: localized("出典名と任意の URL を指定してください", "Supply a source name and optional URL.") });
+        continue;
+      }
+      const name = info.name, url = info.url ?? null;
+      attempt(path, () => world.source(source, { name, url }));
+    }
+  }
   for (const key of Object.keys(json)) {
-    if (!["individuals", "same", "different"].includes(key)) issues.push({ path: `$.${key}`, message: localized("未知のキーです（使えるキー: individuals, same, different）", "Unknown key. Use individuals, same or different.") });
+    if (!["individuals", "same", "different", "sources"].includes(key)) issues.push({ path: `$.${key}`, message: localized("未知のキーです（使えるキー: individuals, same, different, sources）", "Unknown key. Use individuals, same, different or sources.") });
   }
   const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [value]);
-  const allowed = ["types", "notTypes", "values", "notValues", "closed"];
+  const citationFields = ["typeSources", "notTypeSources", "valueSources", "notValueSources", "closedSources"];
+  const allowed = ["types", "notTypes", "values", "notValues", "closed", ...citationFields];
   for (const [id, facts] of Object.entries(json.individuals)) {
     const base = `$.individuals.${id}`;
     if (!isObj(facts)) {
@@ -106,6 +137,34 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
       for (const [prop, v] of Object.entries(map)) attempt(`${base}.${field}.${prop}`, () => apply(prop, v));
     }
     strings(facts.closed, `${base}.closed`).forEach((p, i) => attempt(`${base}.closed[${i}]`, () => rec.closeProperty(p)));
+    for (const field of citationFields) {
+      const map = facts[field];
+      if (map === undefined) continue;
+      if (!isObj(map)) {
+        issues.push({ path: base + "." + field, message: localized("出典 ID の対応表が必要です", "Expected a map of source IDs.") });
+        continue;
+      }
+      for (const [key, ids] of Object.entries(map)) {
+        const path = base + "." + field + "." + key;
+        const slots: string[] = [];
+        if (field === "typeSources" && rec.assertedTypes.has(key)) slots.push(typeSlotKey(key));
+        if (field === "notTypeSources" && rec.negativeTypes.has(key)) slots.push(negTypeSlotKey(key));
+        if (field === "closedSources" && rec.closedProperties.has(key)) slots.push(closedSlotKey(key));
+        if (field === "notValueSources") {
+          for (const value of rec.negativeAssertions.get(key) ?? []) slots.push(negativeSlotKey(key, value));
+        }
+        if (field === "valueSources") {
+          const raw = rec.props.get(key);
+          if (raw != null) for (const v of Array.isArray(raw) ? raw : [raw]) slots.push(valueSlotKey(key, v));
+        }
+        if (!slots.length) issues.push({ path, message: localized("対応する事実がありません", "No matching fact.") });
+        strings(ids, path).forEach((source, i) => {
+          if (!world.sources.has(source)) {
+            issues.push({ path: path + "[" + i + "]", message: localized("未登録の出典 " + source, "Unregistered source " + source) });
+          } else for (const slot of slots) rec.factSources.add(slot, source);
+        });
+      }
+    }
   }
   for (const field of ["same", "different"] as const) {
     const pairs = json[field];

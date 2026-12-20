@@ -7,6 +7,7 @@
     "types": [],
     "outDir": "dist",
     "rootDir": "src",
+    "allowJs": true,
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
@@ -19,5 +20,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/editor-view.js", "src/editor-cases-view.js"]
 }

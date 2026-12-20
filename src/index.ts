@@ -39,6 +39,11 @@ export {
   type CardinalityQualifier,
   type DataCardinalityMode,
 } from "./cardinality.ts";
+export { aggregate, type AggregateOperation, type AggregateRange, type AggregateOptions, type AggregateResult } from "./aggregate.ts";
+export { generateTypes } from "./generate-types.ts";
+export { questions, answerQuestion, type Question, type QuestionOptions } from "./questions.ts";
+export { SchemaTimeline, schemaTimeline, type SchemaPeriod } from "./schema-timeline.ts";
+export { auditSnapshot, replayAudit, type AuditOptions, type AuditRecord } from "./audit.ts";
 export { ConceptMeta } from "./concept.ts";
 export {
   Conflict,
@@ -153,8 +158,10 @@ export {
   evaluateFacts,
   evaluateOntologyTest,
   extractOntologyFacts,
+  extractOntologyTests,
   extractOntologyJSON,
   ontologyDocument,
+  updateOntologyDocument,
   summarizeOntology,
   validateOntology,
   type EvaluateOptions,
@@ -164,6 +171,7 @@ export {
   type OntologySummary,
   type OntologyValidation,
 } from "./okf.ts";
+export { evaluateOntologySuite, generateBoundaryTests, type OntologySuiteResult, type SuiteOptions } from "./test-suite.ts";
 export { SchemaDiff, SchemaPreview, SemanticDiff } from "./schema-diff.ts";
 export {
   Snapshot,

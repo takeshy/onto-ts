@@ -14,7 +14,34 @@ Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from onto
 
 Explanations, missing facts and validation messages default to English. For Japanese, pass `{ lang: "ja" }` to each call, for example `validateOntology(note, { lang: "ja" })` and `evaluateOntologyTest(schema, facts, { lang: "ja" })`.
 
+## Try the rules in the web editor
+
+To run **onto-ts Studio** from a checkout, use Node.js 22.18.0 or later. Run `npm ci` once in the repository root, then start the editor.
+
+```bash
+npm run editor
+```
+
+Open the local URL printed in the terminal. The editor loads the [free shipping example](examples/shipping.md). The interface is in Japanese.
+
+1. In **図解** (diagram), click `Order total ≥ 5000`, change the lower bound to `4000`, and click **適用** (apply).
+2. Open **テストデータ** (test data) to see a card for each order. The expectations stay the same, so only the order totaling 4,200 shows **不一致** (mismatch). Click the comparison row to see why.
+
+| Order | Total | Saved expectation | Result after the edit |
+| --- | ---: | --- | --- |
+| `order` | 4,200 | Refuted | **Entailed (mismatch)** |
+| `exact` | 5,000 | Entailed | Entailed |
+| `pending` | Missing | Unknown | Unknown |
+
+Use **編集** (edit) on a card to change inputs or expectations. Duplicate the case first to keep the original for comparison. Select **JSON** to edit the underlying data directly.
+
+Click **＋ 境界値テストを追加** (add boundary tests) to check totals of 3,999, 4,000, and 4,001 around the new threshold. The editor generates expectations from the current rules, so check them against your requirements before saving.
+
+Use **開く** (open) to load Markdown, JSON-LD, or draft JSON. Files stay in the browser. There is no autosave, so use **Markdown 保存** (save Markdown) to download your changes.
+
 ## Quick Start
+
+Install the library in your TypeScript project with `npm install onto-ts`.
 
 ```ts
 import { allValuesFrom, define } from "onto-ts";
@@ -88,13 +115,23 @@ snap.missingFacts("pc", "ChushoTokureiOption"); // what values/relations would s
 - **Datatypes**: `integer` / `string` / `boolean` / `date` (`YYYY-MM-DD`). `dataSome` / `dataAll` ranges accept integer or date bounds (e.g., `{ "gte": "2006-04-01", "lte": "2029-03-31" }`), and Turtle preserves `owl:withRestrictions` and typed values.
 - **Citations**: Register sources in `sources` and reference them from concepts, rules, and properties. `report` collects only the sources used in the proof under `citations`.
 
+Use `snap.aggregate()` to compute the sum, average, minimum, or maximum of integer values. Aggregates do not automatically affect OWL reasoning. To use a result in a rule, supply it as a fact.
+
 ## Test an ontology from the command line
 
-Run `npx onto-ts test examples/shipping.md` after building the checkout. The [CLI and decision support guide](guides/decision-support.md) shows how to generate form fields, trace missing facts across references, search for changes that alter a classification and check an undecided result with HermiT.
+From the repository root, run the three checks saved in the sample and inspect rule and concept coverage.
+
+```bash
+npm run build
+npx onto-ts test examples/shipping.md --coverage
+```
+
+To test your edits, replace `examples/shipping.md` with the path to the file you downloaded. The [CLI and decision support guide](guides/decision-support.md) covers boundary tests, generated TypeScript types, guided questions, aggregates, dated rules, audit replay and HermiT verification.
 
 ## Commands
 
 ```bash
+npm run editor         # Build and start onto-ts Studio (local web editor)
 npm run typecheck
 npm run build
 npm test
@@ -113,6 +150,7 @@ New to `onto-ts`? Start with the [User Manual](MANUAL.md), or look up specific e
 | Compose fragments, SKOS vocabularies, and taxonomy analysis | [Concepts, Vocabularies & Taxonomy](guides/schema.md) |
 | Query snapshots, validate with profiles/SHACL, Turtle, and SPARQL | [Querying, Validation, SHACL & SPARQL](guides/validation.md) |
 | Preview edits, diff, merge, search repairs, and track timelines | [What-If, Diff, Repairs & Timeline](guides/changes.md) |
+| Use the CLI, web editor, counterfactuals, questions, audits, aggregates, dated rules, and HermiT | [CLI & Decision Support](guides/decision-support.md) |
 | Run tests, W3C OWL 2 conformance checks, and local docs preview | [Development & Testing](guides/development.md) |
 
 ## W3C OWL 2 Conformance Tests

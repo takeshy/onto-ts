@@ -1,6 +1,6 @@
 {
   "name": "onto-ts",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Infer TypeScript object capabilities from ontology rules (TypeScript port of Onto)",
   "license": "Apache-2.0",
   "type": "module",
@@ -18,6 +18,7 @@
   },
   "files": [
     "dist",
+    "editor",
     "README.md",
     "LICENSE",
     "NOTICE",
@@ -32,6 +33,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "editor": "npm run build && node dist/node/cli.js editor",
     "build": "tsc",
     "prepare": "tsc",
     "typecheck": "tsc -p tsconfig.check.json",

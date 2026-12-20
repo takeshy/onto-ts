@@ -556,14 +556,18 @@ You can also use `world.repairsFor(contract)` to search edits that satisfy a `Co
 
 ## 6. Practical Advanced Features (Read When Needed)
 
+- **Web Editor (`onto-ts Studio`) & CLI (`npx onto-ts`)**: Visually edit diagrams and test cases locally with `npm run editor`, or run `validate`, `lint`, `test --coverage`, `boundaries`, `types`, `question`, `audit`, `aggregate`, `reason`, `diff`, `facts-schema`, `counterfactuals`, and `verify` from the command line. See [CLI & Decision Support](guides/decision-support.md).
+- **Decision Support, Questions, Counterfactuals & Audits**: Generate JSON Schema input forms (`factsJSONSchema`), trace missing facts across references (`missingFacts(..., { recursive: true })`), prioritize next questions (`snap.nextQuestion` / `answerQuestion`), search threshold changes (`snap.counterfactuals`), compute integer aggregates (`snap.aggregate`), and record/replay audits (`snap.audit` / `replayAudit`).
+- **Effective-Dated Schema Revisions (`schemaTimeline`)**: Register multiple schema versions with `validFrom` / `validUntil` dates, evaluate facts against the revision active at a given date, and diff decisions across a revision boundary.
+- **Test Suites, Boundary Generation & Type Generation**: Run Markdown test suites with coverage (`evaluateOntologySuite`), generate integer/date boundary cases (`generateBoundaryTests`), and emit standalone TypeScript types (`generateTypes`).
 - **JSON-LD, AI Drafts & OKF Bundles**: Store OWL rules as offline JSON-LD (`schemaToJSONLD` / `schemaFromJSONLD`), attach human-readable comments (`s.comment` / `c.comment`), validate AI drafts (`validateOntology(input, { draft: true })`), and run embedded test expectations (`evaluateOntologyTest`). See [JSON, JSON-LD, LLM & OKF](guides/json-and-llm.md).
-- **Temporal Facts (`world.timeline()`)**: Attach `validFrom` / `validUntil` ranges, query any timestamp via `timeline.reason({ at })`, and find active intervals with `timeline.intervals(...)`.
+- **Temporal Facts (`world.timeline()`)**: Attach `validFrom` / `validUntil` ranges to individual facts, query any timestamp via `timeline.reason({ at })`, and find active intervals with `timeline.intervals(...)`.
 - **Contracts (`contract`)**: Define expected classifications and method providers and enforce them across `transaction`, `merge`, `repairsFor`, `SchemaDiff#preview`, and `Timeline#validate`.
 - **Modular Schemas (`fragment` / `import`)**: Split domain rules across files and compose them cleanly.
-- **Persistence, Diffs & 3-Way Merge**: Serialize worlds with `toJSON()` / `save()`, compute reversible `factDiff`, and merge concurrent edits with `base.merge(local, remote)`.
+- **Persistence, Diffs & 3-Way Merge**: Serialize worlds with `toJSON()` / `save()`, compute compact reversible `factDiff`, and merge concurrent edits with `base.merge(local, remote)`.
 - **Provenance Auditing**: Track fact sources with `world.source`, inspect `evidence.sources` / `essentialSources`, and retract a source with `world.retractSource`.
 - **SKOS Vocabularies (`vocabulary`)**: Manage controlled term hierarchies, codes, label lookup, and deprecation migration (`withTermReplacements`).
-- **Interop**: Mermaid diagrams, OWL Turtle export/import, SHACL export (`profile.toShacl()`), and SPARQL (`snap.sparql(...)`).
+- **Independent Verification & Interop**: Cross-check `unknown` results with HermiT (`onto-ts/hermit`), plus Mermaid diagrams, OWL Turtle export/import, SHACL export (`profile.toShacl()`), and SPARQL (`snap.sparql(...)`).
 
 ---
 
@@ -590,7 +594,7 @@ To resolve precedence explicitly, define a sub-concept that inherits from both a
 
 ### Q3. I edited `world`, so why didn't my earlier `snap` change?
 
-`Snapshot` is **immutable**. Call `world.reason()` again after editing (optionally passing `world.reason({ previous: snap })`).
+`Snapshot` is **immutable**. Call `world.reason()` again after editing. Passing the previous snapshot via `world.reason({ previous: snap })` performs incremental reasoning, reusing unaffected types and proofs (inspect `snap.incremental` and `snap.recomputedIds`).
 
 ### Q4. When should I use `define` vs. `profile`?
 

@@ -228,6 +228,11 @@ export class SnapshotDiff {
     Object.freeze(this);
   }
 
+  /** Status changes for concepts present in both schemas. Evidence-only changes are excluded. */
+  get changedDecisionIds(): readonly string[] {
+    return this.changedIds.filter(id => Object.keys(this.byId.get(id)!.changedClassifications).length > 0);
+  }
+
   get(id: string): IndividualDiff | undefined {
     return this.byId.get(id);
   }

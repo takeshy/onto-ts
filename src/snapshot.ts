@@ -1,6 +1,9 @@
 import { english, localized, type LanguageOptions } from "./language.ts";
 import { MethodConflictError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
+import { aggregate, type AggregateOptions, type AggregateResult } from "./aggregate.ts";
+import { questions, type Question, type QuestionOptions } from "./questions.ts";
+import { auditSnapshot, type AuditOptions, type AuditRecord } from "./audit.ts";
 import { counterfactuals, type CounterfactualOptions, type CounterfactualReport } from "./counterfactuals.ts";
 import { SnapshotDiff } from "./diff.ts";
 import { Evidence } from "./evidence.ts";
@@ -405,6 +408,22 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
     return collectCitations(this.schema, evidence);
   }
 
+  aggregate(target: IndividualRef, options: AggregateOptions): AggregateResult {
+    return aggregate(this, individualId(target), options);
+  }
+
+  questions(target: IndividualRef, options: QuestionOptions = {}): Question[] {
+    return questions(this, individualId(target), options);
+  }
+
+  nextQuestion(target: IndividualRef, options: QuestionOptions = {}): Question | null {
+    return this.questions(target, options)[0] ?? null;
+  }
+
+  audit(options: AuditOptions = {}): AuditRecord {
+    return auditSnapshot(this, options);
+  }
+
   /** 入力のコピーで試し、目的の判定に変わった値の組だけを返す。 */
   counterfactuals(target: IndividualRef, concept: ConceptRef, options: CounterfactualOptions = {}): CounterfactualReport {
     return counterfactuals(this, individualId(target), conceptName(concept), options);
@@ -732,6 +751,10 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
 
   identityEvidence(a: string, b: string): Evidence {
     return this.identity.proof(a, b) ?? new Evidence("identity", a, "same_as", b);
+  }
+
+  aliases(id: string): readonly string[] {
+    return [...this.identity.members(id)];
   }
 
   sameAs(a: string, b: string): boolean {

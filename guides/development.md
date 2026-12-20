@@ -9,10 +9,13 @@
 ## コマンド一覧
 
 ```bash
-npm run typecheck      # 型チェック（src・test・examples）
-npm run build          # dist/ へビルド（型定義・ソースマップ生成）
-npm test               # すべてのテストを実行
-npm run example:latte  # ラテのサンプルを実行
+npm run editor                # ビルドして onto-ts Studio（Web エディタ）を起動
+npm run typecheck             # 型チェック（src・test・examples）
+npm run build                 # dist/ へビルド（型定義・ソースマップ生成）
+npm test                      # すべてのテストを実行
+npm run example:latte         # ラテのサンプルを実行
+npm run test:hermit           # HermiT 照合テスト（要 JDK 17 + Maven）
+npm run test:hermit:generated # 生成ケースによる HermiT 差分テスト
 ```
 
 ## W3C OWL 2 Conformance・JSON-LD テスト
@@ -33,6 +36,7 @@ node --test test/jsonld.test.ts
 # 例: _site を組み立ててローカルで確認
 mkdir -p _site/ja
 cp -r docs/. _site/
-cp -r MANUAL.md README.md API.md guides _site/ja/
+cp -r MANUAL.md API.md guides _site/ja/
+cp README.ja.md _site/ja/README.md
 npx --yes serve _site
 ```

@@ -41,9 +41,11 @@ const diff = beforeWorld.factDiff(afterWorld);
 diff.applyTo(beforeWorld);           // throws StaleWorldError if world diverged
 diff.reverse().applyTo(beforeWorld); // undo
 
-// Serialize (compact: true uses onto/fact-diff/2)
+// Serialize (compact: true uses onto/fact-diff/3)
 const json = diff.toJSON({ compact: true });
 ```
+
+The compact format stores only changed slots and checks the base and resulting world. Load it with `FactDiff.fromJSON(schema, parsed, { base })` using the same facts and registration order. The reader also accepts previous onto-ts formats `/1` and `/2`.
 
 Merge concurrent edits (`local` and `remote`) against a common `base`:
 

@@ -16,6 +16,7 @@ import {
 } from "./axioms.ts";
 import { DataCardinality, ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { collectCitations, type Citation } from "./citations.ts";
+import type { SourceInfo } from "./fact-sources.ts";
 import type { EvidenceJSON } from "./evidence.ts";
 import { fillerLabel, type Filler } from "./filler.ts";
 import type { PropertyScalar } from "./property.ts";
@@ -82,6 +83,7 @@ export interface ConceptReport {
   readonly evidence?: EvidenceJSON;
   /** 根拠に関わる規則の出典。 */
   readonly citations: readonly Citation[];
+  readonly factSources?: readonly SourceInfo[];
   readonly missing?: readonly FactNeed[];
 }
 
@@ -320,6 +322,8 @@ export function individualReport(snapshot: Snapshot, id: string, options: Report
       status,
       explanation: status === "unknown" ? ev.explainNot(options) : ev.toText(options),
     };
+    if (ev.sources.length) report.factSources = ev.sources.map(source =>
+      snapshot.sources.get(source) ?? { id: source, name: source, url: null });
     if (options.evidence !== false) report.evidence = ev.toJSON(options);
     // 未確定なら、判定に関わる規則として概念自体の出典を示す。
     report.citations = collectCitations(schema, ev, status === "unknown" ? [name] : []);

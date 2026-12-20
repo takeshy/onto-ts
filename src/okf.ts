@@ -12,7 +12,7 @@ import { worldFromFacts, type FactsJSON } from "./facts-json.ts";
 import { lintSchema, type LintIssue } from "./lint.ts";
 import type { IndividualReport, ReportOptions } from "./report.ts";
 import type { Schema } from "./schema.ts";
-import type { ClassificationStatus } from "./snapshot.ts";
+import type { ClassificationStatus, Snapshot } from "./snapshot.ts";
 import { checkPrefix, schemaToJSONLD } from "./jsonld.ts";
 import { schemaFromJSONLD } from "./jsonld-reader.ts";
 import { SCHEMA_JSON_FORMAT, SchemaJSONError, schemaFromJSON, type SchemaJSON, type SchemaJSONIssue } from "./schema-json.ts";
@@ -35,16 +35,22 @@ export function extractOntologyJSON(markdown: string): string | null {
 
 /** テスト用の事実を含む最初の json ブロック。壊れた入力もエディタで修正できるようにする。 */
 export function extractOntologyFacts(markdown: string): string | null {
+  return extractOntologyTests(markdown)[0] ?? null;
+}
+
+/** All fact blocks, in document order. Each defines an independent world. */
+export function extractOntologyTests(markdown: string): string[] {
+  const tests: string[] = [];
   for (const [, , language, body] of markdown.matchAll(FENCE)) {
     if (language!.toLowerCase() !== "json") continue;
     try {
       const data = JSON.parse(body!);
-      if (data && Object.hasOwn(data, "individuals") && !Object.hasOwn(data, "@graph")) return body!;
+      if (data && Object.hasOwn(data, "individuals") && !Object.hasOwn(data, "@graph")) tests.push(body!);
     } catch {
-      if (/"individuals"\s*:/.test(body!) && !/"@graph"\s*:/.test(body!)) return body!;
+      if (/"individuals"\s*:/.test(body!) && !/"@graph"\s*:/.test(body!)) tests.push(body!);
     }
   }
-  return null;
+  return tests;
 }
 
 function diagnostic(error: unknown, options: LanguageOptions): string {
@@ -61,7 +67,7 @@ export interface OntologyTestJSON extends FactsJSON {
 /** 定義と任意のテスト用事実を別々のコードブロックに保存する。 */
 export function ontologyDocument(
   schema: Schema | SchemaJSON,
-  options: { readonly title?: string; readonly description?: string; readonly body?: string; readonly facts?: OntologyTestJSON } = {},
+  options: { readonly title?: string; readonly description?: string; readonly body?: string; readonly facts?: OntologyTestJSON | readonly OntologyTestJSON[] } = {},
 ): string {
   const title = options.title ?? schema.title ?? "Ontology";
   const lines = ["---", `type: ${ONTOLOGY_DOCUMENT_TYPE}`, `title: ${JSON.stringify(title)}`];
@@ -70,8 +76,33 @@ export function ontologyDocument(
   if (options.body) lines.push(options.body.trim(), "");
   const ld = schemaToJSONLD("format" in schema ? schemaFromJSON(schema) : schema);
   lines.push("```jsonld", JSON.stringify(ld, null, 2), "```", "");
-  if (options.facts) lines.push("```json", JSON.stringify(options.facts, null, 2), "```", "");
+  for (const test of Array.isArray(options.facts) ? options.facts : options.facts ? [options.facts] : []) {
+    lines.push("```json", JSON.stringify(test, null, 2), "```", "");
+  }
   return lines.join("\n");
+}
+
+/** Update the editable fences, preserving the surrounding Markdown and unrelated examples. */
+export function updateOntologyDocument(markdown: string, schema: Schema, tests: readonly OntologyTestJSON[]): string {
+  const definition = extractOntologyJSON(markdown);
+  if (definition === null) throw new TypeError("Missing ontology definition.");
+  const original = extractOntologyTests(markdown);
+  const newline = markdown.includes("\r\n") ? "\r\n" : "\n";
+  const stringify = (value: unknown) => JSON.stringify(value, null, 2).replaceAll("\n", newline);
+  let replaced = false, index = 0;
+  let result = markdown.replace(FENCE, (block, _fence, language: string, body: string) => {
+    if (!replaced && body === definition) {
+      replaced = true;
+      return block.replace(body, () => stringify(schemaToJSONLD(schema)));
+    }
+    if (language.toLowerCase() !== "json" || body !== original[index]) return block;
+    const test = tests[index++];
+    return test ? block.replace(body, () => stringify(test)) : block.endsWith("\r") ? "\r" : "";
+  });
+  for (const test of tests.slice(index)) {
+    result += [newline, "```json", stringify(test), "```", ""].join(newline);
+  }
+  return result;
 }
 
 export interface OntologySummary {
@@ -140,6 +171,14 @@ export type EvaluationResult =
 
 /** 事実の JSON を読み込んで推論し、個体ごとの判定を返す。例外は投げない。 */
 export function evaluateFacts(schema: Schema, facts: unknown, options: EvaluateOptions = {}): EvaluationResult {
+  const run = reasonFacts(schema, facts, options);
+  return run.status === "ok" ? reportFacts(run.snapshot, options) : run;
+}
+
+type EvaluationError = Exclude<EvaluationResult, { status: "ok" }>;
+
+function reasonFacts(schema: Schema, facts: unknown, options: LanguageOptions):
+  EvaluationError | { status: "ok"; snapshot: Snapshot } {
   let world;
   try {
     world = worldFromFacts(schema, facts);
@@ -161,8 +200,13 @@ export function evaluateFacts(schema: Schema, facts: unknown, options: EvaluateO
       })),
     };
   }
-  const ids = options.individuals ?? [...world.recordMap.keys()];
-  const missing = ids.filter((id) => !world.has(id));
+  return { status: "ok", snapshot };
+}
+
+function reportFacts(snapshot: Snapshot, options: EvaluateOptions): EvaluationResult {
+  const schema = snapshot.schema;
+  const ids = options.individuals ?? [...snapshot.records.keys()];
+  const missing = ids.filter((id) => !snapshot.hasRecord(id));
   if (missing.length > 0) {
     return { status: "invalid_facts", issues: missing.map((id) => ({ path: "individuals", message: english(options.lang) ? `No facts were provided for individual ${id}.` : `事実にない個体です: ${id}` })) };
   }
@@ -193,34 +237,44 @@ export interface OntologyCheck {
 export function evaluateOntologyTest(
   schema: Schema, input: unknown, options: ReportOptions = {},
 ): EvaluationResult & { readonly checks?: readonly OntologyCheck[] } {
+  const run = checkOntologyCase(schema, input, options);
+  if (run.status !== "ok") return run;
+  return { ...reportFacts(run.snapshot, options), ...(run.checks ? { checks: run.checks } : {}) };
+}
+
+/** A suite can use the same snapshot for assertions and coverage without rendering every report. */
+export function checkOntologyCase(schema: Schema, input: unknown, options: ReportOptions):
+  EvaluationError | { status: "ok"; snapshot: Snapshot; checks?: readonly OntologyCheck[] } {
   if (typeof input === "string") {
     try { input = JSON.parse(input); }
     catch (error) { return { status: "invalid_facts", issues: [{ path: "$", message: diagnostic(error, options) }] }; }
   }
-  if (!input || typeof input !== "object" || !Object.hasOwn(input, "expected")) return evaluateFacts(schema, input, options);
+  if (!input || typeof input !== "object" || !Object.hasOwn(input, "expected")) return reasonFacts(schema, input, options);
   const { expected, ...facts } = input as Record<string, unknown>;
-  const result = evaluateFacts(schema, facts, options);
+  const result = reasonFacts(schema, facts, options);
   if (result.status !== "ok") return result;
   const invalid = (path: string, message: string) => ({ status: "invalid_facts" as const, issues: [{ path, message }] });
   if (!expected || typeof expected !== "object" || Array.isArray(expected) || !Object.keys(expected).length) {
     return invalid("$.expected", english(options.lang) ? "Provide expected results for each individual ID." : "個体 ID ごとに期待する判定を指定してください");
   }
-  const reports = new Map(result.individuals.map(i => [i.individual, i.concepts]));
+  const { snapshot } = result;
   const checks: OntologyCheck[] = [];
   for (const [individual, entries] of Object.entries(expected)) {
     const path = "$.expected." + individual;
-    const concepts = reports.get(individual);
-    if (!concepts) return invalid(path, english(options.lang) ? "The individual is missing from the facts." : "事実にない個体です");
+    if (!snapshot.hasRecord(individual)) return invalid(path, english(options.lang) ? "The individual is missing from the facts." : "事実にない個体です");
     if (!entries || typeof entries !== "object" || Array.isArray(entries) || !Object.keys(entries).length) {
       return invalid(path, english(options.lang) ? "Provide an expected result for each concept." : "概念名ごとに期待する判定を指定してください");
     }
     for (const [concept, status] of Object.entries(entries)) {
-      const report = concepts.find(c => c.concept === concept);
-      if (!report) return invalid(path + "." + concept, english(options.lang) ? "The concept is not included in the evaluation." : "判定対象にない概念です");
+      const meta = schema.concepts.get(concept);
+      if (!meta || (options.concepts && !options.concepts.includes(concept))) {
+        return invalid(path + "." + concept, english(options.lang) ? "The concept is not included in the evaluation." : "判定対象にない概念です");
+      }
       if (status !== "entailed" && status !== "refuted" && status !== "unknown") {
         return invalid(path + "." + concept, english(options.lang) ? "Expected entailed, refuted or unknown." : "entailed / refuted / unknown のいずれかを指定してください");
       }
-      checks.push({ individual, concept, label: report.label ?? concept, expected: status, actual: report.status });
+      checks.push({ individual, concept, label: displayLabel(meta, options.lang ?? null) ?? concept,
+        expected: status, actual: snapshot.status(individual, concept) });
     }
   }
   return { ...result, checks };

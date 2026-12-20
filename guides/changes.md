@@ -41,9 +41,11 @@ const diff = beforeWorld.factDiff(afterWorld);
 diff.applyTo(beforeWorld);           // 適用（状態が変わっていれば StaleWorldError）
 diff.reverse().applyTo(beforeWorld); // 取り消し
 
-// JSON 化（compact: true で軽量版 onto/fact-diff/2）
+// JSON 化（compact: true で軽量版 onto/fact-diff/3）
 const json = diff.toJSON({ compact: true });
 ```
+
+軽量版は変更部分だけを保存し、適用前後の世界を照合します。保存時と同じ事実・登録順の世界を用意し、`FactDiff.fromJSON(schema, parsed, { base })` で読み込みます。従来の onto-ts の `/1` と `/2` も読み込めます。
 
 並行編集された `local` と `remote` を共通の祖先 `base` から統合できます。
 

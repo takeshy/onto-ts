@@ -1,3 +1,4 @@
+import { compactDiff, restoreCompact } from "./compact-diff.ts";
 import { StaleWorldError } from "./conflict.ts";
 import { readJSONFile, writeJSONFile } from "./file-io.ts";
 import type { Contract } from "./contract.ts";
@@ -6,6 +7,12 @@ import type { Schema } from "./schema.ts";
 import type { Snapshot } from "./snapshot.ts";
 import type { ValidationProfile } from "./validation.ts";
 import { World } from "./world.ts";
+import type { FactSources } from "./fact-sources.ts";
+
+/** Order-independent, like World.factsSignature. */
+function sourceSignature(sources: FactSources): string {
+  return JSON.stringify([...sources.entries()].sort(([a], [b]) => a.localeCompare(b)));
+}
 
 export const UNSET: unique symbol = Symbol("onto.unset");
 
@@ -131,7 +138,7 @@ export class FactDiff {
         for (const p of [...propNames].sort()) {
           const bv = bRec.props.has(p) ? bRec.props.get(p)! : UNSET;
           const av = aRec.props.has(p) ? aRec.props.get(p)! : UNSET;
-          if (JSON.stringify(bv === UNSET ? "__UNSET__" : bv) !== JSON.stringify(av === UNSET ? "__UNSET__" : av)) {
+          if (JSON.stringify(bv) !== JSON.stringify(av)) {
             changedProps[p] = Object.freeze([bv, av] as const);
           }
         }
@@ -152,7 +159,8 @@ export class FactDiff {
           closedProperties.length > 0 ||
           openedProperties.length > 0 ||
           Object.keys(changedProps).length > 0 ||
-          hasNegChange;
+          hasNegChange ||
+          sourceSignature(bRec.factSources) !== sourceSignature(aRec.factSources);
 
         if (hasChange) {
           this.changesById.set(
@@ -247,16 +255,7 @@ export class FactDiff {
   }
 
   toJSON(options: { readonly compact?: boolean } = {}): unknown {
-    if (options.compact) {
-      return {
-        format: "onto/fact-diff/2",
-        schemaFingerprint: this.schema.fingerprint,
-        beforeSignature: this.beforeWorld.factsSignature(),
-        afterSignature: this.afterWorld.factsSignature(),
-        changedIds: this.changedIds,
-        after: serializeWorldRaw(this.afterWorld),
-      };
-    }
+    if (options.compact) return compactDiff(this.beforeWorld, this.afterWorld);
     return {
       format: "onto/fact-diff/1",
       schemaFingerprint: this.schema.fingerprint,
@@ -280,6 +279,13 @@ export class FactDiff {
     options: { readonly base?: World | null } = {},
   ): FactDiff {
     const format = raw["format"];
+    if (raw.schemaFingerprint !== undefined && raw.schemaFingerprint !== schema.fingerprint) {
+      throw new TypeError("Schema fingerprint does not match this fact diff.");
+    }
+    if (format === "onto/fact-diff/3") {
+      if (!options.base || options.base.schema !== schema) throw new TypeError("Expected a base world of this schema.");
+      return new FactDiff(options.base, restoreCompact(options.base, raw));
+    }
     if (format === "onto/fact-diff/1") {
       const before = deserializeWorldRaw(schema, raw["before"] as SerializedWorldRaw);
       const after = deserializeWorldRaw(schema, raw["after"] as SerializedWorldRaw);
@@ -354,7 +360,7 @@ export function deserializeWorldRaw(schema: Schema, raw: SerializedWorldRaw): Wo
     for (const nt of r.negativeTypes ?? []) rec.assertNotType(nt);
     for (const c of r.closed ?? []) rec.closeProperty(c);
     for (const [k, v] of Object.entries(r.props ?? {})) {
-      if (v !== null) rec.set(k, v);
+      rec.set(k, v);
     }
     for (const [k, vals] of Object.entries(r.negative ?? {})) {
       for (const v of vals) rec.assertNot(k, v);

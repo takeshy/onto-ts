@@ -16,7 +16,34 @@
 
 判定理由・不足している事実・検証エラーの既定言語は英語です。日本語で表示するには、`validateOntology(note, { lang: "ja" })` と `evaluateOntologyTest(schema, facts, { lang: "ja" })` のように各呼び出しで指定します。
 
+## Web エディタでルールを試す
+
+Node.js 22.18.0 以上で、リポジトリのルートから **onto-ts Studio** を起動します。初回は `npm ci` で依存パッケージをインストールしてください。
+
+```bash
+npm run editor
+```
+
+ターミナルに表示されたローカル URL を開くと、[送料無料のサンプル](examples/shipping.md) が表示されます。
+
+1. **図解** で `Order total ≥ 5000` をクリックし、下限を `4000` に変更して **適用** を押します。
+2. **テストデータ** で注文ごとのカードを確認します。期待値は元のままなので、4,200円の注文だけに **不一致** が表示されます。判定の行をクリックすると根拠を確認できます。
+
+| 注文 | 合計金額 | 保存済みの期待値 | 変更後の判定 |
+| --- | ---: | --- | --- |
+| `order` | 4,200円 | 不成立 | **成立（不一致）** |
+| `exact` | 5,000円 | 成立 | 成立 |
+| `pending` | 未入力 | 未確定 | 未確定 |
+
+カードの **編集** から入力値や期待値を変更できます。元のケースを残して試すには、先にケースを複製します。**JSON** を選ぶとテストデータを直接編集できます。
+
+**＋ 境界値テストを追加** を押すと、変更後の下限の前後と下限ちょうど（3,999円、4,000円、4,001円）を試せます。期待値は現在のルールから生成されるため、保存前に仕様と照らし合わせてください。
+
+**開く** で選んだ Markdown、JSON-LD、下書き JSON はブラウザ内で処理します。自動保存はないので、変更を残すには **Markdown 保存** でファイルをダウンロードしてください。
+
 ## クイックスタート
+
+TypeScript プロジェクトで使うには `npm install onto-ts` でインストールします。
 
 ```ts
 import { allValuesFrom, define } from "onto-ts";
@@ -90,15 +117,23 @@ snap.missingFacts("pc", "ChushoTokureiOption", { lang: "ja" }); // 未確定な�
 - **出典**：`sources` に出典を登録し、概念の `sources`、各規則の `sources`、プロパティの `sources` から id で参照します。`report` の `citations` に、判定の根拠に関わった出典が `resource`（例: `/sources/sochiho-28-2.md`）つきで並びます。TypeScript の DSL では `s.source(...)`、`c.cites(...)`、`c.equivalentTo(rule, { sources })` です。
 - `schemaToJSON(schema)` で、DSL で書いたスキーマを JSON にできます（メソッドは含みません）。
 
-金額の合計（「その年の合計が300万円以内」など）や償却費の計算は、推論の対象外です。アプリ側で計算した結果を事実として渡してください。
+整数値の合計・平均・最小・最大は `snap.aggregate()` で計算できます。集計結果は OWL の推論に自動では反映されません。ルールで使う場合は、計算結果を事実として渡してください。
 
 ## CLIでオントロジをテストする
 
-ビルド後に `npx onto-ts test examples/shipping.md` を実行すると、送料無料の境界と未入力の注文を検証できます。[CLIと判定の確認](guides/decision-support.md) では、入力用JSON Schemaの生成、参照先の不足項目の探索、判定を変える条件の確認、HermiTとの照合を紹介します。
+リポジトリで次のコマンドを実行すると、サンプルに保存された3件の判定と、ルール・概念の網羅状況を確認できます。
+
+```bash
+npm run build
+npx onto-ts test examples/shipping.md --coverage
+```
+
+エディタで保存した内容をテストするには、`examples/shipping.md` をダウンロードしたファイルのパスに置き換えます。[CLIと判定の確認](guides/decision-support.md) では、境界値テストと TypeScript 型の生成、質問の選択、集計、適用日ごとのルール管理、監査記録の再判定、HermiT との照合を紹介します。
 
 ## コマンド
 
 ```bash
+npm run editor         # ビルドして onto-ts Studio（Web エディタ）を起動
 npm run typecheck
 npm run build
 npm test
@@ -117,6 +152,7 @@ npm run example:latte
 | 定義を合成する、SKOS 語彙・タクソノミを扱う | [概念・語彙・タクソノミ](guides/schema.md) |
 | 入力を検証する、SHACL・SPARQL・Turtle を使う | [検索・検証・SHACL・SPARQL](guides/validation.md) |
 | 仮編集・差分・マージ・修正探索・有効期間を使う | [仮編集・差分・修正案・履歴](guides/changes.md) |
+| CLI・Web エディタ・反実仮想・質問選択・監査・集計・適用日別ルール・HermiT を使う | [CLIと判定の確認](guides/decision-support.md) |
 | テスト・W3C 回帰・ドキュメント確認を行う | [開発とテスト](guides/development.md) |
 
 ## W3C OWL 2 の回帰テスト

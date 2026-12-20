@@ -3,21 +3,28 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
-  evaluateFacts, evaluateOntologyTest, extractOntologyFacts, factsJSONSchema,
+  evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
   validateOntology, worldFromFacts, type FactsJSON,
 } from "../index.ts";
+import { serveEditor } from "./editor.ts";
 import { verifyUnknown } from "./hermit.ts";
 
 const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
+  editor [--port 4317]                   Start the local ontology editor
   validate <ontology>                    Check a Markdown, JSON-LD or draft JSON definition
   lint <ontology>                        List lint issues
-  test <ontology> [facts]                Compare classifications with expected results
+  test <ontology> [facts] [--coverage]   Run every test block or a JSON array
+  boundaries <ontology> [facts]          Generate integer/date examples (optional --concept and --id)
+  types <ontology> [--concept C]         Write TypeScript declarations to stdout
+  question <ontology> [facts] --id ID [--concept C]
+  audit <ontology> [facts] [--id ID] [--concept C]
+  aggregate <ontology> [facts] --id ID --op sum|average|min|max --property P [--via P] [--range JSON] [--complete]
   reason <ontology> [facts]              Return reports (optional --id and --concept)
   diff <before> <after> [facts]          Compare schemas and optionally preview facts
   facts-schema <ontology> [--concept C]  Generate an input JSON Schema
   counterfactuals <ontology> [facts] --id ID --concept C [--target entailed|refuted]
   verify <ontology> [facts] --id ID --concept C   Verify unknown with HermiT (JDK 17 + Maven)
-Use - for stdin. Omit facts to use the Markdown test block. Output is JSON.`;
+Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types.`;
 
 function output(value: unknown, status = 0): void {
   console.log(JSON.stringify(value, null, 2));
@@ -32,19 +39,30 @@ function main(): void {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
+      port: { type: "string" },
       lang: { type: "string", default: "en" },
       recursive: { type: "boolean" },
+      coverage: { type: "boolean" },
       id: { type: "string" },
       concept: { type: "string" },
+      op: { type: "string" },
+      property: { type: "string" },
+      via: { type: "string" },
+      range: { type: "string" },
+      complete: { type: "boolean" },
       target: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
   const [command, path, second, third] = positionals;
   if (values.help || !command) { console.log(usage); return; }
-  const commands = ["validate", "lint", "test", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
+  if (command === "editor") {
+    if (positionals.length > 1) throw new Error(usage);
+    return serveEditor(values.port === undefined ? undefined : Number(values.port));
+  }
+  const commands = ["validate", "lint", "test", "boundaries", "types", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
   if (!commands.includes(command) || !path || (command === "diff" && !second) ||
-    positionals.length > (command === "diff" ? 4 : ["validate", "lint", "facts-schema"].includes(command) ? 2 : 3)) {
+    positionals.length > (command === "diff" ? 4 : ["validate", "lint", "facts-schema", "types"].includes(command) ? 2 : 3)) {
     throw new Error(usage);
   }
   const source = read(path);
@@ -54,6 +72,10 @@ function main(): void {
   const { schema, lint, summary } = validated;
   if (command === "validate") return output({ ok: true, summary, lint });
   if (command === "lint") return output(lint, lint.some(i => i.level === "error") ? 1 : 0);
+  if (command === "types") {
+    process.stdout.write(generateTypes(schema, values.concept ? { concept: values.concept } : {}));
+    return;
+  }
   if (command === "facts-schema") return output(factsJSONSchema(schema, values.concept ? { concept: values.concept } : {}));
 
   const readFacts = (file?: string): unknown => {
@@ -80,7 +102,7 @@ function main(): void {
     const preview = diff.preview(before);
     const changes = preview.diff;
     const impact = changes && {
-      added: changes.addedIds, removed: changes.removedIds,
+      added: changes.addedIds, removed: changes.removedIds, changedDecisionIds: changes.changedDecisionIds,
       changed: changes.changedIds.map(id => changes.get(id)),
       explanation: changes.explain(opts),
     };
@@ -88,24 +110,44 @@ function main(): void {
       conflicts: preview.conflicts.map(c => c.toText(opts)) }, preview.success ? 0 : 1);
   }
 
-  const data = readFacts(second);
   if (command === "test") {
-    const result = evaluateOntologyTest(schema, data, opts);
-    if (result.status !== "ok") return output(result, 1);
-    const checks = result.checks ?? [];
-    if (!checks.length) throw new Error("No expected classifications were provided.");
-    const failed = checks.filter(c => c.actual !== c.expected).length;
-    return output({ passed: checks.length - failed, failed, checks }, failed ? 1 : 0);
+    // Without a facts file, use only the Markdown test blocks, never the definition itself.
+    const embedded = second ? [] : extractOntologyTests(source);
+    if (!second && !embedded.length) throw new Error("Provide facts in a file or an embedded JSON block.");
+    const result = evaluateOntologySuite(schema, second ? read(second) : embedded, { ...opts, coverage: values.coverage ?? false });
+    if (!result.checks.length && result.errors.length === 1 && result.errors[0]!.code === "no_expectations") {
+      throw new Error(result.errors[0]!.message);
+    }
+    return output(result, result.failed ? 1 : 0);
   }
-  const facts = asserted(data);
+  if (command === "boundaries") {
+    return output(generateBoundaryTests(schema, {
+      ...(values.concept ? { concept: values.concept } : {}),
+      ...(values.id ? { individual: values.id } : {}),
+      ...(second ? { facts: asserted(readFacts(second)) as FactsJSON } : {}),
+    }));
+  }
+  const facts = asserted(readFacts(second));
   const { id, concept, target = "entailed" } = values;
   if (command === "reason") {
     const result = evaluateFacts(schema, facts, { ...opts,
       ...(id ? { individuals: [id] } : {}), ...(concept ? { concepts: [concept] } : {}) });
     return output(result, result.status === "ok" ? 0 : 1);
   }
-  if (!id || !concept) throw new Error("Specify --id and --concept.");
   const snap = worldFromFacts(schema, facts).reason();
+  const selection = { lang: values.lang, ...(concept ? { concepts: [concept] } : {}) };
+  if (command === "audit") return output(snap.audit({ ...selection, ...(id ? { individuals: [id] } : {}) }));
+  if (!id) throw new Error("Specify --id.");
+  if (command === "question") return output(snap.nextQuestion(id, selection));
+  if (command === "aggregate") {
+    if (!values.op || !values.property) throw new Error("Specify --op and --property.");
+    return output(snap.aggregate(id, {
+      op: values.op as AggregateOperation, property: values.property,
+      ...(values.via ? { via: values.via } : {}), ...(values.range ? { range: JSON.parse(values.range) } : {}),
+      complete: values.complete ?? false,
+    }));
+  }
+  if (!concept) throw new Error("Specify --concept.");
   if (command === "verify") return output({ individual: id, concept, result: verifyUnknown(snap, id, concept) });
   if (target !== "entailed" && target !== "refuted") throw new Error("Use --target entailed or refuted.");
   output(snap.counterfactuals(id, concept, { target }));

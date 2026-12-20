@@ -6,7 +6,7 @@
 
 | 用途 | 主な入口 |
 | --- | --- |
-| [CLIと判定の確認](guides/decision-support.md) | `factsJSONSchema(schema, { concept })`, `snap.missingFacts(id, concept, { recursive: true })`, `snap.counterfactuals(id, concept, { target, inputs, maxChanges, maxTrials, limit })`, `snap.incremental`, `snap.recomputedIds`, `before.diff(after).explain({ lang })` |
+| [CLIと判定の確認](guides/decision-support.md) | `evaluateOntologySuite`, `generateBoundaryTests`, `generateTypes`, `snap.nextQuestion`, `answerQuestion`, `snap.audit`, `replayAudit`, `schemaTimeline`, `snap.aggregate`, `factsJSONSchema(schema, { concept })`, `snap.missingFacts(id, concept, { recursive: true })`, `snap.counterfactuals(id, concept, { target, inputs, maxChanges, maxTrials, limit })`, `snap.incremental`, `snap.recomputedIds`, `before.diff(after).explain({ lang })` |
 | HermiT (Node.js) | `import { verifyUnknown, checkWithHermit } from "onto-ts/hermit"` |
 | スキーマ定義・合成 | `define({ prefix, fragments })`、`fragment(name, fn)`、`s.import(...)`、`s.title(...)`、`s.comment(...)`、`s.version(...)`、`s.concept(...)`、`s.propertyChain(...)`、`s.disjointProperties(...)` |
 | 規則の出典・注釈 | `s.source(id, info)`、`c.cites(...)`、`c.comment(...)`、`c.prefLabel` / `altLabel` / `definition`、`schema.lookup(text, { lang })` |

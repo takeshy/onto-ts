@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ontologyDocument, schemaFromJSON } from "../src/index.ts";
+import { ontologyDocument, schemaFromJSON, schemaToJSON } from "../src/index.ts";
 
 const cli = fileURLToPath(new URL("../src/node/cli.ts", import.meta.url));
 function run(code: number, args: string[], input?: string) {
@@ -30,6 +30,7 @@ it("reads stdin and Markdown, returns machine-readable results and signals faile
   assert.deepEqual(run(0, ["lint", "-"], note), []);
   assert.equal(run(0, ["test", "-"], note).passed, 1);
   assert.equal(run(1, ["test", "-"], note.replace('"refuted"', '"unknown"')).failed, 1);
+  assert.match(run(2, ["test", "-"], JSON.stringify(schemaToJSON(shop(5000)))).error, /Provide facts/);
   assert.equal(run(1, ["validate", "-"], "missing").ok, false);
   assert.equal(run(0, ["reason", "-", "--id", "order", "--concept", "Free", "--lang", "ja"], note)
     .individuals[0].concepts[0].status, "refuted");
@@ -37,6 +38,27 @@ it("reads stdin and Markdown, returns machine-readable results and signals faile
   assert.equal(run(0, ["counterfactuals", "-", "--id", "order", "--concept", "Free"], note)
     .candidates[0].changes[0].difference, 800);
   assert.match(run(2, ["verify", "-", "--id", "order", "--concept", "Free"], note).error, /unknown/);
+});
+
+it("checks every block and exposes coverage, boundary examples, questions, audits and types", () => {
+  const combined = ontologyDocument(shop(5000), { facts: [facts, { ...facts, expected: { order: { Free: "unknown" } } }] });
+  const suite = run(1, ["test", "-", "--coverage"], combined);
+  assert.equal(suite.cases, 2);
+  assert.equal(suite.failed, 1);
+  assert.equal(suite.checks[1].caseNumber, 2);
+  assert.equal(suite.coverage.rules.covered, 1);
+  const generated = run(0, ["boundaries", "-", "--concept", "Free"], note);
+  assert.equal(run(0, ["test", "examples/shipping.md", "-"], JSON.stringify(
+    run(0, ["boundaries", "examples/shipping.md"]))).passed, 3);
+  assert.equal(generated[1].individuals.example.values.total, 5000);
+  const file = "examples/shipping.md";
+  assert.equal(run(0, ["question", file, "--id", "pending", "--concept", "FreeShipping"]).property, "total");
+  assert.equal(run(0, ["audit", file, "--id", "order"]).format, "onto/audit/1");
+  assert.equal(run(0, ["aggregate", file, "--id", "order", "--op", "sum", "--property", "total",
+    "--range", '{"gte":5000}']).status, "refuted");
+  const types = spawnSync(process.execPath, [cli, "types", file], { encoding: "utf8", windowsHide: true });
+  assert.equal(types.status, 0);
+  assert.match(types.stdout, /export type ConceptName = "Order" \| "FreeShipping"/);
 });
 
 it("previews the change against embedded facts, or accepts an explicit facts file", () => {

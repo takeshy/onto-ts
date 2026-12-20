@@ -6,7 +6,7 @@ An overview of public entry points in `onto-ts`. See the [User Manual](MANUAL.md
 
 | Area | Main Entry Points |
 | --- | --- |
-| [CLI & Decision Support](guides/decision-support.md) | `factsJSONSchema(schema, { concept })`, `snap.missingFacts(id, concept, { recursive: true })`, `snap.counterfactuals(id, concept, { target, inputs, maxChanges, maxTrials, limit })`, `snap.incremental`, `snap.recomputedIds`, `before.diff(after).explain({ lang })` |
+| [CLI & Decision Support](guides/decision-support.md) | `evaluateOntologySuite`, `generateBoundaryTests`, `generateTypes`, `snap.nextQuestion`, `answerQuestion`, `snap.audit`, `replayAudit`, `schemaTimeline`, `snap.aggregate`, `factsJSONSchema(schema, { concept })`, `snap.missingFacts(id, concept, { recursive: true })`, `snap.counterfactuals(id, concept, { target, inputs, maxChanges, maxTrials, limit })`, `snap.incremental`, `snap.recomputedIds`, `before.diff(after).explain({ lang })` |
 | HermiT (Node.js) | `import { verifyUnknown, checkWithHermit } from "onto-ts/hermit"` |
 | Schema & Composition | `define({ prefix, fragments })`, `fragment(name, fn)`, `s.import(...)`, `s.title(...)`, `s.comment(...)`, `s.version(...)`, `s.concept(...)`, `s.propertyChain(...)`, `s.disjointProperties(...)` |
 | Rule Sources & Annotations | `s.source(id, info)`, `c.cites(...)`, `c.comment(...)`, `c.prefLabel` / `altLabel` / `definition`, `schema.lookup(text, { lang })` |
