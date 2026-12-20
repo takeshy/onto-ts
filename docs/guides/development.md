@@ -13,6 +13,7 @@ npm run editor                # Build and start onto-ts Studio (local web editor
 npm run typecheck             # Type-check src, test, and examples
 npm run build                 # Emit dist/ with declaration files and source maps
 npm test                      # Run all tests
+npm run test:package          # Pack and install into an isolated consumer
 npm run example:latte         # Run the latte example
 npm run test:hermit           # Run HermiT verification tests (requires JDK 17 + Maven)
 npm run test:hermit:generated # Run generated HermiT differential tests
@@ -36,7 +37,8 @@ The documentation site uses Docsify (English by default at `/`, Japanese at `/ja
 # Assemble _site locally and preview
 mkdir -p _site/ja
 cp -r docs/. _site/
-cp -r MANUAL.md API.md guides _site/ja/
+cp CHANGELOG.md COMPATIBILITY.md _site/
+cp -r MANUAL.md API.md CHANGELOG.md COMPATIBILITY.md guides _site/ja/
 cp README.ja.md _site/ja/README.md
 npx --yes serve _site
 ```

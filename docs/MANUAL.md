@@ -556,8 +556,8 @@ You can also use `world.repairsFor(contract)` to search edits that satisfy a `Co
 
 ## 6. Practical Advanced Features (Read When Needed)
 
-- The [guide to decision forms and revision comparisons](guides/decision-support.md) covers input mapping, saved sessions, repeated items, combined tests, formulas and local ontology dependencies. It also explains how to prioritize exceptions in a decision table, export reports and check compatibility and evidence in CI.
-- **Web Editor (`onto-ts Studio`) & CLI (`npx onto-ts`)**: Visually edit diagrams and test cases locally with `npm run editor`, or run `validate`, `lint`, `test --coverage`, `boundaries`, `types`, `question`, `audit`, `aggregate`, `reason`, `diff`, `facts-schema`, `counterfactuals`, and `verify` from the command line. See [CLI & Decision Support](guides/decision-support.md).
+- **Decision Forms, Decision Tables, Formulas & Revision CI**: The [CLI & Decision Support guide](guides/decision-support.md) covers interactive decision forms (`schema.form` / `schema.mapping`), saved sessions, repeated nested items, decision tables with priority/exclusions/diagnostics (`compileDecisionTable`), integer formulas & derived facts (`snap.calculate` / `snap.derive`), Markdown/HTML reports (`renderDecisionReport`), combination/MC/DC tests, local module composition (`composeOntologies`), and CI revision checks (`checkOntologyRevision`).
+- **Web Editor (`onto-ts Studio`) & CLI (`npx onto-ts`)**: Visually edit diagrams, test cases, decision forms, and decision tables locally with `npm run editor`, or run `validate`, `lint`, `test --coverage`, `boundaries`, `combinations`, `compare`, `form`, `table`, `calculate`, `derive`, `compose`, `report`, `ci`, `types`, `question`, `audit`, `aggregate`, `reason`, `diff`, `facts-schema`, `counterfactuals`, and `verify` from the command line. See [CLI & Decision Support](guides/decision-support.md).
 - **Decision Support, Questions, Counterfactuals & Audits**: Generate JSON Schema input forms (`factsJSONSchema`), trace missing facts across references (`missingFacts(..., { recursive: true })`), prioritize next questions (`snap.nextQuestion` / `answerQuestion`), search threshold changes (`snap.counterfactuals`), compute integer aggregates (`snap.aggregate`), and record/replay audits (`snap.audit` / `replayAudit`).
 - **Effective-Dated Schema Revisions (`schemaTimeline`)**: Register multiple schema versions with `validFrom` / `validUntil` dates, evaluate facts against the revision active at a given date, and diff decisions across a revision boundary.
 - **Test Suites, Boundary Generation & Type Generation**: Run Markdown test suites with coverage (`evaluateOntologySuite`), generate integer/date boundary cases (`generateBoundaryTests`), and emit standalone TypeScript types (`generateTypes`).
@@ -610,4 +610,4 @@ Yes. `onto-ts` has zero runtime dependencies and avoids static imports of Node.j
 
 ## Next Steps
 
-Explore the [Guides](README.md#guides) for deep dives into each area, or browse the [Public API Reference](API.md).
+Explore the [Guides](README.md#guides) for deep dives into each area, browse the [Public API Reference](API.md), or review the [Changelog](CHANGELOG.md) and [Compatibility Policy](COMPATIBILITY.md).

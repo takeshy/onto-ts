@@ -182,6 +182,8 @@ Choose `sum`, `average`, `min` or `max`. Omit `via` for direct values. Each know
 
 Open the [purchase example](../examples/purchase.md) in Studio. The fictional policy requires a purchase below 30,000 and confirmation that it is within budget. Click **Try form**, enter 29800, and choose **Evaluate**. The decision stays unknown until you answer the budget question. A total of 30000 rules out simplified approval regardless of budget. **Show all fields** reveals hidden inputs.
 
+![onto-ts Studio decision form](../images/studio-form.png)
+
 Expand the result for its explanation. **Save answers** downloads the session, including undone answers. Use **Resume** with the same definition. **Add as test** saves a separate case in the editor. Check its expectation against the requirements before you use **Save Markdown**.
 
 ```ts
@@ -283,6 +285,8 @@ Only populated rows create individuals. The form asserts that sibling rows are d
 ## Decision tables, exceptions and diagnostics
 
 Open [the purchase policy](../examples/purchase-policy.md) in Studio, choose **Decision table** and load [the table](../examples/purchase-table.json) with **Open table**. The fictional policy excludes personal purchases, requires manager approval for special items and standard approval for new vendors, and permits simplified approval for purchases below 30,000 within budget. Standard approval is the fallback. For `specialItem`, the special-item row at priority 30 wins over the new-vendor row. For `pending`, the special-item answer is missing and the decision remains unknown.
+
+![onto-ts Studio decision table](../images/studio-table.png)
 
 - `subject` is the concept in scope. Each row's `id` names a new concept. Conditions in `when` are conjunctive. An empty object matches every subject. Use bounds such as `{"gte": 1000, "lt": 30000}` for integers and dates, or equality for any supported column including strings and booleans. Columns must be functional data properties.
 - The highest `priority` wins. Use `outcome: null` for exclusions. Tied winners with different outcomes cause `conflict`. An unresolved higher priority gives `unknown`. If all rows are refuted the result is `noMatch`. Inspect `trace`, `selected` and `pending` for row decisions.

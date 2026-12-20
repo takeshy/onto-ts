@@ -11,3 +11,6 @@
   - [仮編集・差分・修正案・履歴](/ja/guides/changes.md)
   - [CLIと判定の確認](/ja/guides/decision-support.md)
   - [開発とテスト](/ja/guides/development.md)
+- リリースと方針
+  - [変更履歴・移行ガイド](/ja/CHANGELOG.md)
+  - [互換性方針](/ja/COMPATIBILITY.md)

@@ -11,3 +11,6 @@
   - [What-If, Diff, Repairs & Timeline](/guides/changes.md)
   - [CLI & Decision Support](/guides/decision-support.md)
   - [Development & Testing](/guides/development.md)
+- Release & Policy
+  - [Changelog & Migration](/CHANGELOG.md)
+  - [Compatibility Policy](/COMPATIBILITY.md)
