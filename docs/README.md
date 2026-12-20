@@ -50,6 +50,14 @@ Open [the policy example](examples/purchase-policy.md), choose **Decision table*
 
 Run `npx onto-ts ci before.md after.md` to check old expectations, compatibility, coverage and embedded decisions. For separate tables add `--before-table old.json --after-table new.json`. Use `--strict-basis` to fail on changed evidence or citations too.
 
+### Real-world example: jp-tax-okf ontologies
+
+For a real-world bundle with statutory citations, [takeshy/jp-tax-okf](https://github.com/takeshy/jp-tax-okf) models Japanese individual business income tax rules (depreciation, expenses, mixed-use allocation, and blue return deductions). Its `ontologies/asset.md` loads directly into Studio, TypeScript, the CLI, and LLMs (16 test cases / 80 checks; unverified sample).
+
+![onto-ts Studio displaying jp-tax-okf/ontologies/asset.md](images/jp-tax-studio-diagram.png)
+
+See [Example: jp-tax-okf Ontologies](guides/jp-tax-okf.md) for Studio, TypeScript, CLI, Function Calling, and Agent Skills walkthroughs.
+
 ## Quick Start
 
 Install the library in your TypeScript project with `npm install onto-ts`.

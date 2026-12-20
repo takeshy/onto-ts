@@ -52,6 +52,14 @@ Studio で [購入申請のサンプル](examples/purchase.md) を開き、**判
 
 `npx onto-ts ci before.md after.md` は、旧版の期待値、互換性、網羅率の低下、埋め込んだ決定表の最終結果を検査します。表を別に保存した場合は `--before-table old.json --after-table new.json` を追加します。`--strict-basis` を付けると、根拠や出典だけの変更も失敗として扱います。
 
+### 実践例: jp-tax-okf のオントロジーを使う
+
+より実務に近い例として、日本の個人事業向け所得税ルール（減価償却・必要経費・家事按分・青色申告特別控除）を条文出典つきで収録した [takeshy/jp-tax-okf](https://github.com/takeshy/jp-tax-okf) のオントロジー（`ontologies/asset.md` など）をそのまま Studio・TypeScript・CLI・LLM から使えます（16 ケース・80 項目のテストと条文出典つき ※見本・専門家未確認）。
+
+![jp-tax-okf/ontologies/asset.md を読み込んだ onto-ts Studio](docs/images/jp-tax-studio-diagram-ja.png)
+
+Studio での確認、TypeScript からの判定と不足事実・条文出典の取得、CLI 実行、LLM（Function Calling / Agent Skills / Obsidian プラグイン）での使い方は [実践例: jp-tax-okf を使う](guides/jp-tax-okf.md) を参照してください。
+
 ## クイックスタート
 
 TypeScript プロジェクトで使うには `npm install onto-ts` でインストールします。
