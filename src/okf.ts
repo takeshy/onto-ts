@@ -1,3 +1,4 @@
+import { bindDocumentTable, policyFor } from "./decision-table.ts";
 import { displayLabel, english, type LanguageOptions } from "./language.ts";
 /**
  * OKF（Open Knowledge Format）バンドルや LLM のツールから使うための入口。
@@ -23,6 +24,8 @@ export const ONTOLOGY_DOCUMENT_TYPE = "Ontology";
 export const ONTOLOGY_DOCUMENT_PATH = "ontology.md";
 
 const FENCE = /^(```+|~~~+)[ \t]*(jsonld|json-ld|application\/ld\+json|json)[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*\r?$/gim;
+
+const TABLE_FENCE = /^(```+|~~~+)[ \t]*decision-table[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*\r?$/gim;
 
 /** Markdown から定義の JSON-LD コードブロックだけを取り出す。 */
 export function extractOntologyJSON(markdown: string): string | null {
@@ -74,6 +77,8 @@ export function ontologyDocument(
   if (options.description) lines.push(`description: ${JSON.stringify(options.description)}`);
   lines.push("---", "");
   if (options.body) lines.push(options.body.trim(), "");
+  const policy = "format" in schema ? undefined : policyFor(schema);
+  if (policy && !options.body?.match(TABLE_FENCE)) lines.push("```decision-table", policy.json, "```", "");
   const ld = schemaToJSONLD("format" in schema ? schemaFromJSON(schema) : schema);
   lines.push("```jsonld", JSON.stringify(ld, null, 2), "```", "");
   for (const test of Array.isArray(options.facts) ? options.facts : options.facts ? [options.facts] : []) {
@@ -99,6 +104,17 @@ export function updateOntologyDocument(markdown: string, schema: Schema, tests: 
     const test = tests[index++];
     return test ? block.replace(body, () => stringify(test)) : block.endsWith("\r") ? "\r" : "";
   });
+  const policy = policyFor(schema);
+  if (policy) {
+    const table = policy.json.replaceAll("\n", newline);
+    const blocks = [...result.matchAll(TABLE_FENCE)];
+    if (blocks.length > 1) throw new TypeError("Expected only one decision-table block.");
+    if (blocks.length) {
+      result = result.replace(TABLE_FENCE, (block, _fence, body: string) => block.replace(body, () => table));
+    } else {
+      result += [newline, "```decision-table", table, "```", ""].join(newline);
+    }
+  }
   for (const test of tests.slice(index)) {
     result += [newline, "```json", stringify(test), "```", ""].join(newline);
   }
@@ -147,6 +163,12 @@ export function validateOntology(input: string | object, options: LanguageOption
     const schema = options.draft && !markdown && data?.format === SCHEMA_JSON_FORMAT
       ? schemaFromJSON(data) : schemaFromJSONLD(data);
     checkPrefix(schema.prefix);
+    if (markdown) {
+      const tables = [...input.matchAll(TABLE_FENCE)];
+      const count = input.match(/^(?:```+|~~~+)[ \t]*decision-table[ \t]*\r?$/gim)?.length ?? 0;
+      if (count > 1 || tables.length !== count) throw new TypeError("Expected one complete decision-table block.");
+      if (tables.length) bindDocumentTable(schema, JSON.parse(tables[0]![2]!));
+    }
     return { ok: true, schema, lint: lintSchema(schema, options), summary: summarizeOntology(schema, options.lang) };
   } catch (error) {
     if (error instanceof SchemaJSONError) return { ok: false, issues: error.issuesFor(options) };

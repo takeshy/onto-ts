@@ -4,6 +4,7 @@ import type { LanguageOptions } from "./language.ts";
 import { assertName } from "./name.ts";
 import type { PropertyScalar } from "./property.ts";
 import { schemaFromJSON, schemaToJSON, type ConceptJSON, type FillerJSON } from "./schema-json.ts";
+import type { Snapshot } from "./snapshot.ts";
 import type { Schema } from "./schema.ts";
 import { neighbors } from "./suite-analysis.ts";
 
@@ -56,8 +57,27 @@ function condition(schema: Schema, property: string, cell: DecisionCell, samples
   return { rule: { op: "dataSome", property, range: range.options } as const, matches: (v: PropertyScalar) => range.includes(v) };
 }
 
+// Priorities are application data. They must travel with the predicates, without changing OWL fingerprints.
+const policies = new WeakMap<Schema, ReturnType<typeof buildPolicy>>();
+
+export function policyFor(schema: Schema, table?: DecisionTable) {
+  return table === undefined ? policies.get(schema) : buildPolicy(schema, table, true);
+}
+
+export function bindDocumentTable(schema: Schema, table: DecisionTable) {
+  const policy = buildPolicy(schema, table, true);
+  policies.set(schema, policy);
+}
+
 /** Compile the monotonic predicates only. Priority and exclusion are resolved after classification. */
 export function compileDecisionTable(base: Schema, table: DecisionTable) {
+  const policy = buildPolicy(base, table, false);
+  policies.set(policy.schema, policy);
+  const { schema, evaluate, diagnose } = policy;
+  return { schema, evaluate, diagnose } as const;
+}
+
+function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean) {
   requireObject(table, ["subject", "rows"]);
   const { subject } = table;
   base.conceptMeta(subject);
@@ -70,7 +90,7 @@ export function compileDecisionTable(base: Schema, table: DecisionTable) {
     requireObject(row, ["id", "priority", "when", "outcome", "sources"]);
     const { id, priority, outcome, when, sources } = row;
     assertName(id);
-    if (base.concepts.has(id) || base.properties.has(id) || concepts.has(id) || id === "__proto__") {
+    if (subject === id || (!allowExisting && base.concepts.has(id)) || base.properties.has(id) || concepts.has(id) || id === "__proto__") {
       throw new TypeError("Duplicate decision name: " + id);
     }
     if (!Number.isSafeInteger(priority) || (outcome !== null && (typeof outcome !== "string" || !outcome.trim()))) {
@@ -97,9 +117,17 @@ export function compileDecisionTable(base: Schema, table: DecisionTable) {
     while (values.has(other)) other += "_";
     values.add(other);
   }
-  const schema = schemaFromJSON({ ...draft, concepts: { ...draft.concepts, ...Object.fromEntries(concepts) } });
+  const compiled = schemaFromJSON({ ...draft, concepts: { ...draft.concepts, ...Object.fromEntries(concepts) } });
+  // Studio exports the row predicates too. Reuse them only when all definitions agree.
+  const existing = rows.filter(row => base.concepts.has(row.id));
+  const sourcesOf = (schema: Schema, id: string) => JSON.stringify([...schema.conceptMeta(id).allSources()].sort());
+  if (existing.length && (existing.length !== rows.length || compiled.fingerprint !== base.fingerprint ||
+      existing.some(({ id }) => sourcesOf(base, id) !== sourcesOf(compiled, id)))) {
+    throw new TypeError("Decision table disagrees with the exported row predicates.");
+  }
+  const schema = existing.length ? base : compiled;
 
-  function evaluate(facts: FactsJSON, individual: string, options: LanguageOptions = {}) {
+  function prepare(facts: FactsJSON) {
     // Row concepts are conclusions only. Prevent input from asserting or denying a decision directly.
     for (const item of Object.values(facts.individuals)) {
       for (const name of [...(item.types ?? []), ...(item.notTypes ?? [])]) {
@@ -107,6 +135,14 @@ export function compileDecisionTable(base: Schema, table: DecisionTable) {
       }
     }
     const snapshot = worldFromFacts(schema, facts).reason();
+    return (individual: string, options: LanguageOptions = {}) => decide(snapshot, individual, options);
+  }
+
+  function evaluate(facts: FactsJSON, individual: string, options: LanguageOptions = {}) {
+    return prepare(facts)(individual, options);
+  }
+
+  function decide(snapshot: Snapshot, individual: string, options: LanguageOptions) {
     const report = snapshot.report(individual, { ...options, concepts: [...concepts.keys()] });
     const trace = rows.map(({ id, priority, outcome }) => ({ id, priority, outcome, status: snapshot.status(individual, id) }));
     const matched = trace.filter(r => r.status === "entailed");
@@ -173,5 +209,5 @@ export function compileDecisionTable(base: Schema, table: DecisionTable) {
     else for (const row of rows) if (!possible.has(row.id)) add("unreachable", [row.id], false);
     return { examined, truncated, issues: [...issues.values()] };
   }
-  return { schema, evaluate, diagnose };
+  return { schema, evaluate, diagnose, prepare, json: JSON.stringify(table, null, 2) };
 }

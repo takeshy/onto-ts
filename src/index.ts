@@ -179,7 +179,7 @@ export {
   type OntologyValidation,
 } from "./okf.ts";
 export { generateCombinationTests, type CombinationOptions } from "./suite-analysis.ts";
-export { createSuiteRunner, compareOntologySuites, evaluateOntologySuite, generateBoundaryTests, type OntologySuiteResult, type SuiteOptions } from "./test-suite.ts";
+export { createSuiteRunner, compareOntologySuites, evaluateOntologySuite, generateBoundaryTests, type OntologySuiteResult, type SuiteOptions, type ComparisonOptions } from "./test-suite.ts";
 export { SchemaDiff, SchemaPreview, SemanticDiff } from "./schema-diff.ts";
 export {
   Snapshot,

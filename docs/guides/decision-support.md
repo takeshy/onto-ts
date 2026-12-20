@@ -328,6 +328,20 @@ const markdown = renderDecisionReport(next.snapshot.report("approved"), {
 
 `calculate` preserves the input facts and records the operation, arguments and result of each step in `steps`. Every operator validates its keys. Mixing `field` and `op` throws. Pass property-to-formula bindings such as `{ "net": "half" }` to `derive`. It copies known values and their sources into single integer fields on a separate world and reasons again. Half of 29,800 is 14,900, which establishes `LowNet`. Missing inputs go into `skipped`. Writing to known or closed properties throws.
 
-`renderDecisionReport` and `report` default to Markdown. Use `format: "html"` for standalone HTML. Studio offers both formats in test results, forms and tables. Check before sharing because the report includes the entire supplied facts or test block and source information.
+`renderDecisionReport` and `report` default to Markdown. Use `format: "html"` for standalone HTML. Studio offers both formats in test results, forms and tables. The inputs section shows the selected record and its cited sources. Check for related IDs, supporting evidence and calculation values before sharing. Use `--all-facts` or `{ scope: "all" }` to include every input, identity pair and source in the block.
 
 `compareOntologySuites` counts `basisChanges` separately from classification changes. An unavailable side increments `uncomparable` and counts as neither a regression nor a fix. Use `checkOntologyRevision(before, after, tests, { candidateTests, failOnBasisChange: true })` or `ci` to check for regressions on the original tests, unavailable checks, failing new tests, incompatible storage or tightened multiplicity, and lower coverage for concepts, rules, outcomes, conditions and MC/DC. Providing a third file to the CLI fixes the tests for both revisions. Otherwise the candidate Markdown supplies its own coverage tests. Use `--strict-basis` to fail on evidence-only changes. Failed checks exit with code 1 and invalid arguments with 2.
+
+### Checking changes to a decision table
+
+```bash
+npx onto-ts ci before.md after.md --before-table old.json --after-table new.json
+npx onto-ts compare before.md after.md --table common.json
+npx onto-ts report examples/purchase-policy.md --id approved --format markdown
+```
+
+Both `ci` and `compare` read the `decision-table` block in Studio Markdown. Supply two files for separate tables or `--table` for a shared one. In TypeScript pass `beforeTable` and `afterTable` objects, or use the schemas returned by `compileDecisionTable` or `validateOntology`.
+
+Each original block is replayed for every individual. Lowering the priority of `Special` from 30 to 15 changes `specialItem` from `manager` to `standard`. CI fails with `decision_change` even though the OWL checks still match. Inspect `comparison.decisions` for the count, original and new selected rows, outcomes and errors. A missing table on one side also fails. Removed vocabulary terms appear in `compatibility.removedTerms` even when no test uses them.
+
+Form keys stay the same. To distinguish literal underscores from path separators, look up generated IDs using `key` and `individual` in `form.layout(answers).groups`. Avoid persisting generated IDs as external keys.

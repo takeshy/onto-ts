@@ -328,6 +328,20 @@ const markdown = renderDecisionReport(next.snapshot.report("approved"), {
 
 `calculate` は入力事実を保ち、各式の `steps` に演算、引数、結果を記録します。演算ごとにキーを検証するため、`field` と `op` の混在はエラーになります。`derive` は `{ "net": "half" }` のようにプロパティ名から式名への対応を指定します。コピー上で確定値と出典を単一の整数項目に渡して再推論します。例では29,800の半額14,900で `LowNet` が成立します。入力不足は `skipped` に入り、既知または閉鎖済みの値への書き込みはエラーです。
 
-`renderDecisionReport` と `report` の既定は Markdown です。`format: "html"` で単体の HTML になります。Studio のテスト結果、フォーム、決定表からも保存できます。渡された `facts` またはテストブロックの入力全体と出典が含まれるので共有前に確認してください。
+`renderDecisionReport` と `report` の既定は Markdown です。`format: "html"` で単体の HTML になります。Studio のテスト結果、フォーム、決定表からも保存できます。入力欄には対象個体の明示事実とその出典だけを載せます。関連先の ID や判定に使った根拠・計算の値は表示されるため、共有前に確認してください。テストブロックの全個体、同一・別個体の組、全出典も含める場合は `--all-facts` または `{ scope: "all" }` を明示します。
 
 `compareOntologySuites` は判定の変更と `basisChanges`（根拠・出典の変更）を個別に集計します。片側の判定を取得できないケースは `uncomparable` とし、回帰と修正の集計から外します。`checkOntologyRevision(before, after, tests, { candidateTests, failOnBasisChange: true })` と `ci` は旧テストでの回帰、比較不能、新テストの失敗、保存形式の非互換や複数値から単一値への変更、概念・規則・判定別・条件・MC/DC の網羅率低下を検査します。CLI で第3引数にテストファイルを渡すと両版で同じテストを使います。省略時は改定後の網羅率に改定後の Markdown 内のテストを使います。根拠だけの変更を失敗にするには `--strict-basis` を付けます。検査失敗は終了コード1、コマンド引数の誤りは2です。
+
+### 決定表の改定検査
+
+```bash
+npx onto-ts ci before.md after.md --before-table old.json --after-table new.json
+npx onto-ts compare before.md after.md --table common.json
+npx onto-ts report examples/purchase-policy.md --id approved --format markdown
+```
+
+`ci` と `compare` は Studio の Markdown 内の `decision-table` を読み込みます。表が別ファイルなら新旧のパスを指定します。共通の表には `--table` を使えます。API では `beforeTable` と `afterTable` に表のオブジェクトを渡すか、`compileDecisionTable` または `validateOntology` の返すスキーマを使います。
+
+旧テストの各ブロックの全個体で最終状態と結果を比較します。例えば `Special` の優先度を30から15に下げると、`specialItem` が `manager` から `standard` に変わり、OWL の判定が同じでも CI は `decision_change` で失敗します。`comparison.decisions` に変更件数・新旧の採用行・結果・比較エラーが入ります。片方の表が欠けた場合も失敗します。用語の削除はテストに登場しなくても `compatibility.removedTerms` に表示されます。
+
+フォームの入力キーはそのまま使えます。下線を含む名前と階層の区切りを区別するため、生成した個体 ID を外部キーとして固定せず、`form.layout(answers).groups` の `key` と `individual` を参照してください。

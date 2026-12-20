@@ -49,7 +49,7 @@ Open [examples/purchase.md](examples/purchase.md) in Studio and click **Try form
 
 Open [the policy example](examples/purchase-policy.md), choose **Decision table** and load [purchase-table.json](examples/purchase-table.json) with **Open table**. Select `specialItem` to see why manager approval takes priority over the new-vendor rule. Edit a threshold to check for gaps, export the row predicates as an ontology, or save a Markdown or HTML report. [Order lines](examples/order-lines.md) demonstrates nested forms with repeated items.
 
-Run `npx onto-ts ci before.md after.md` to check old expectations, compatibility and coverage. Use `--strict-basis` to fail on changed evidence or citations too.
+Run `npx onto-ts ci before.md after.md` to check old expectations, compatibility, coverage and embedded decisions. For separate tables add `--before-table old.json --after-table new.json`. Use `--strict-basis` to fail on changed evidence or citations too.
 
 ## Quick Start
 
@@ -147,10 +147,13 @@ npm run editor         # Build and start onto-ts Studio (local web editor)
 npm run typecheck
 npm run build
 npm test
+npm run test:package   # Pack and install into an isolated consumer
 npm run example:latte
 ```
 
 ## Guides
+
+For the 1.0 upgrade, see the [changelog and migration notes](../CHANGELOG.md) and [compatibility policy](../COMPATIBILITY.md).
 
 New to `onto-ts`? Start with the [User Manual](MANUAL.md), or look up specific exports in the [Public API Reference](API.md).
 

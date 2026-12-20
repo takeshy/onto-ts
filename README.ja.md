@@ -51,7 +51,7 @@ Studio で [購入申請のサンプル](examples/purchase.md) を開き、**判
 
 [例外付き購入申請](examples/purchase-policy.md) を開き、**決定表** → **表を開く** で [purchase-table.json](examples/purchase-table.json) を読み込みます。`specialItem` を選ぶと、新規取引先のルールより特別品の管理者承認が優先されます。条件の抜けを診断し、各行の条件をオントロジーに変換したり、判定レポートを Markdown・HTML で保存したりできます。[複数明細の例](examples/order-lines.md) では、判定フォームで明細ごとの商品情報を入力できます。
 
-`npx onto-ts ci before.md after.md` は、旧版の期待値、互換性、網羅率の低下を検査します。`--strict-basis` を付けると、根拠や出典だけの変更も失敗として扱います。
+`npx onto-ts ci before.md after.md` は、旧版の期待値、互換性、網羅率の低下、埋め込んだ決定表の最終結果を検査します。表を別に保存した場合は `--before-table old.json --after-table new.json` を追加します。`--strict-basis` を付けると、根拠や出典だけの変更も失敗として扱います。
 
 ## クイックスタート
 
@@ -149,10 +149,13 @@ npm run editor         # ビルドして onto-ts Studio（Web エディタ）を
 npm run typecheck
 npm run build
 npm test
+npm run test:package   # 配布用パッケージを独立したプロジェクトで検査
 npm run example:latte
 ```
 
 ## 目的別ガイド
+
+1.0 への更新には[変更履歴と移行手順](CHANGELOG.md)と[互換性方針](COMPATIBILITY.md)を参照してください。
 
 初めてルールを書く方は [使い方マニュアル](MANUAL.md) へ。メソッド名や引数を調べるには [公開 API 一覧](API.md) を使えます。
 

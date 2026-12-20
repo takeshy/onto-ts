@@ -7,6 +7,8 @@ import type { compileDecisionTable } from "./decision-table.ts";
 export interface DecisionReportOptions extends LanguageOptions {
   readonly format?: "markdown" | "html";
   readonly facts?: FactsJSON;
+  /** Include every input record only by explicit request. */
+  readonly scope?: "individual" | "all";
   readonly calculations?: Calculations;
   readonly applied?: Readonly<Record<string, number>>;
   readonly decision?: Omit<ReturnType<ReturnType<typeof compileDecisionTable>["evaluate"]>, "report">;
@@ -14,6 +16,17 @@ export interface DecisionReportOptions extends LanguageOptions {
 
 function escapeHTML(s: string) {
   return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+function scopedFacts(facts: FactsJSON, individual: string): FactsJSON {
+  if (!Object.hasOwn(facts.individuals, individual)) return { individuals: {} };
+  const row = facts.individuals[individual]!;
+  const used = new Set<string>();
+  for (const refs of [row.typeSources, row.notTypeSources, row.valueSources, row.notValueSources, row.closedSources]) {
+    if (refs) for (const list of Object.values(refs)) for (const id of list) used.add(id);
+  }
+  const sources = Object.entries(facts.sources ?? {}).filter(([id]) => used.has(id));
+  return { individuals: { [individual]: row }, ...(sources.length ? { sources: Object.fromEntries(sources) } : {}) };
 }
 
 /** Render untrusted content only as text, including source titles, URLs and formula inputs. */
@@ -24,7 +37,8 @@ export function renderDecisionReport(report: IndividualReport, options: Decision
   const title = (en ? "Decision report · " : "判定レポート · ") + report.individual;
   const sections: [string, string][] = [];
   const json = (value: unknown) => JSON.stringify(value, null, 2);
-  const facts = options.facts ?? ("facts" in report ? report.facts : undefined);
+  const input = options.facts ?? (report as IndividualReport & { facts?: FactsJSON }).facts;
+  const facts = input && options.scope !== "all" ? scopedFacts(input, report.individual) : input;
   sections.push([en ? "Inputs" : "入力", json(facts ?? { types: report.types, values: report.values })]);
   if (calculations) {
     const lines = Object.entries(calculations.results).map(([name, result]) => {

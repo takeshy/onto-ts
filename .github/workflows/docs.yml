@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'MANUAL.md'
+      - 'CHANGELOG.md'
+      - 'COMPATIBILITY.md'
       - 'README.md'
       - 'README.ja.md'
       - 'API.md'
@@ -36,7 +38,9 @@ jobs:
         run: |
           mkdir -p _site/ja
           cp -r docs/. _site/
-          cp -r MANUAL.md API.md guides _site/ja/
+          cp CHANGELOG.md COMPATIBILITY.md _site/
+          sed -i -E 's@\]\(\.\./(COMPATIBILITY|CHANGELOG)\.md\)@](\1.md)@g' _site/API.md _site/README.md
+          cp -r MANUAL.md API.md CHANGELOG.md COMPATIBILITY.md guides _site/ja/
           cp README.ja.md _site/ja/README.md
           sed -i 's@\[English\](README.md) | \*\*日本語\*\* · \[ドキュメントサイト\](https://takeshy.github.io/onto-ts/#/ja/)@[English](/) | **日本語**@' _site/ja/README.md
           sed -i 's@](docs/images/@](../images/@g' _site/ja/README.md

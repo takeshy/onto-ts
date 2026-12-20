@@ -5,16 +5,29 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.18.0', '24']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: hermit/pom.xml
       - run: npm test
+        env:
+          ONTO_HERMIT: '1'
+      - run: npm run test:package
       - run: node dist/node/cli.js table examples/purchase-policy.md --table examples/purchase-table.json
       - name: Check pull request against original example policies
         if: github.event_name == 'pull_request'
@@ -22,9 +35,14 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           git fetch --depth=1 origin "$BASE"
-          for policy in examples/shipping.md examples/purchase.md examples/purchase-policy.md; do
+          for policy in examples/shipping.md examples/purchase.md examples/purchase-policy.md examples/order-lines.md; do
             if git cat-file -e "$BASE:$policy"; then
               git show "$BASE:$policy" > "$RUNNER_TEMP/before.md"
-              node dist/node/cli.js ci "$RUNNER_TEMP/before.md" "$policy"
+              args=()
+              if [[ "$policy" == examples/purchase-policy.md ]] && git cat-file -e "$BASE:examples/purchase-table.json"; then
+                git show "$BASE:examples/purchase-table.json" > "$RUNNER_TEMP/before-table.json"
+                args=(--before-table "$RUNNER_TEMP/before-table.json" --after-table examples/purchase-table.json)
+              fi
+              node dist/node/cli.js ci "$RUNNER_TEMP/before.md" "$policy" "${args[@]}"
             fi
           done

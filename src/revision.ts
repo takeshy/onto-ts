@@ -1,8 +1,7 @@
-import type { LanguageOptions } from "./language.ts";
 import type { Schema } from "./schema.ts";
-import { compareOntologySuites, evaluateOntologySuite } from "./test-suite.ts";
+import { compareOntologySuites, evaluateOntologySuite, type ComparisonOptions } from "./test-suite.ts";
 
-export interface RevisionOptions extends LanguageOptions {
+export interface RevisionOptions extends ComparisonOptions {
   readonly candidateTests?: unknown;
   readonly failOnBasisChange?: boolean;
 }
@@ -15,7 +14,7 @@ export function checkOntologyRevision(before: Schema, after: Schema, tests: unkn
   const candidate = options.candidateTests === undefined ? comparison.after :
     evaluateOntologySuite(after, options.candidateTests, settings);
   const diff = before.diff(after);
-  const { storageCompatible, removedProperties, removedConcepts, changedProperties } = diff;
+  const { storageCompatible, removedProperties, removedConcepts, removedVocabularies, removedTerms, changedProperties } = diff;
   const tightened = changedProperties.filter(key => {
     const prev = before.property(key), next = after.property(key);
     return !prev.functional && prev.multiple !== false && (next.functional || next.multiple === false);
@@ -36,11 +35,13 @@ export function checkOntologyRevision(before: Schema, after: Schema, tests: unkn
   const failures = [];
   if (!compatible) failures.push("incompatible");
   if (original.errors.length || comparison.after.errors.length || comparison.uncomparable) failures.push("uncomparable");
+  if (comparison.decisions?.errors.length) failures.push("decision_unavailable");
+  if (comparison.decisions?.changed) failures.push("decision_change");
   if (comparison.regressions) failures.push("regression");
   if (candidate.failed) failures.push("failed_tests");
   if (coverageDrops.length) failures.push("coverage_drop");
-  if (options.failOnBasisChange && comparison.basisChanges) failures.push("basis_change");
+  if (options.failOnBasisChange && (comparison.basisChanges || comparison.decisions?.basisChanges)) failures.push("basis_change");
   return { ok: !failures.length, failures, coverageDrops,
-    compatibility: { compatible, storageCompatible, removedConcepts, removedProperties, changedProperties, tightened },
+    compatibility: { compatible, storageCompatible, removedConcepts, removedProperties, removedVocabularies, removedTerms, changedProperties, tightened },
     comparison, ...(candidate === comparison.after ? {} : { candidate }) };
 }

@@ -156,6 +156,8 @@ export class SchemaDiff {
   readonly addedProperties: readonly string[];
   readonly removedProperties: readonly string[];
   readonly changedProperties: readonly string[];
+  readonly removedVocabularies: readonly string[];
+  readonly removedTerms: readonly { readonly vocabulary: string; readonly term: string }[];
 
   constructor(before: Schema, after: Schema) {
     this.before = before;
@@ -180,6 +182,12 @@ export class SchemaDiff {
       }
     }
     this.changedProperties = Object.freeze(changedProps.sort());
+    this.removedVocabularies = Object.freeze([...before.vocabularies.keys()].filter(k => !after.vocabularies.has(k)).sort());
+    this.removedTerms = Object.freeze([...before.vocabularies.keys()].sort().flatMap(vocabulary => {
+      const next = after.vocabularies.get(vocabulary);
+      return [...before.vocabulary(vocabulary).terms.keys()].filter(term => !next?.terms.has(term)).sort()
+        .map(term => Object.freeze({ vocabulary, term }));
+    }));
     Object.freeze(this);
   }
 
@@ -188,7 +196,7 @@ export class SchemaDiff {
   }
 
   get storageCompatible(): boolean {
-    if (this.before.prefix !== this.after.prefix) return false;
+    if (this.before.prefix !== this.after.prefix || this.removedVocabularies.length || this.removedTerms.length) return false;
     if (this.removedConcepts.length > 0 || this.removedProperties.length > 0) return false;
     for (const name of this.changedProperties) {
       const b = this.before.property(name);

@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  compileDecisionTable, renderDecisionReport, checkOntologyRevision,
+  renderDecisionReport, checkOntologyRevision,
   compareOntologySuites, composeOntologies, generateCombinationTests,
   evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
   schemaToJSON, validateOntology, worldFromFacts, type FactsJSON,
 } from "../index.ts";
+import { policyFor } from "../decision-table.ts";
 import { serveEditor } from "./editor.ts";
 import { verifyUnknown } from "./hermit.ts";
 
@@ -18,9 +19,10 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   lint <ontology>                        List lint issues
   test <ontology> [facts] [--coverage]   Run every test block or a JSON array
   ci <before> <after> [tests]            Check compatibility, regression and coverage [--strict-basis]
-  table <ontology> [facts] --table file.json [--id ID | --compile | --limit N]
+  ci / compare accept embedded tables or --before-table old.json --after-table new.json
+  table <ontology> [facts] [--table file.json] [--id ID | --compile | --limit N]
   derive <ontology> [facts] --id ID --formulas file.json --bind file.json
-  report <ontology> [facts] --id ID [--format markdown|html] [--formulas file.json] [--bind file.json] [--table file.json]
+  report <ontology> [facts] --id ID [--format markdown|html] [--all-facts] [--formulas file.json] [--bind file.json] [--table file.json]
   compare <before> <after> [tests]       Compare the same checks on two revisions
   combinations <ontology> [facts]        Generate combined tests (--concept C --limit N)
   form <ontology> [answers] --concept C  Describe a form or evaluate answers (--map paths.json)
@@ -56,7 +58,10 @@ function main(): void {
       "strict-basis": { type: "boolean" },
       compile: { type: "boolean" },
       table: { type: "string" },
+      "before-table": { type: "string" },
+      "after-table": { type: "string" },
       format: { type: "string" },
+      "all-facts": { type: "boolean" },
       bind: { type: "string" },
       formulas: { type: "string" },
       limit: { type: "string" },
@@ -76,6 +81,10 @@ function main(): void {
   });
   const [command, path, second, third] = positionals;
   if (values.help || !command) { console.log(usage); return; }
+  if ((values["before-table"] !== undefined || values["after-table"] !== undefined) && !["ci", "compare"].includes(command)) {
+    throw new Error("Use --before-table and --after-table with ci or compare.");
+  }
+  if (values["all-facts"] && command !== "report") throw new Error("Use --all-facts with report.");
   if (command === "editor") {
     if (positionals.length > 1) throw new Error(usage);
     return serveEditor(values.port === undefined ? undefined : Number(values.port));
@@ -129,9 +138,10 @@ function main(): void {
     return output(values.map ? schema.mapping(values.concept, JSON.parse(read(values.map)), options).evaluate(data) : form.evaluate(data));
   }
 
+  const policy = () => policyFor(schema, values.table ? JSON.parse(read(values.table)) : undefined);
   if (command === "table") {
-    if (!values.table) throw new Error("Specify --table.");
-    const table = compileDecisionTable(schema, JSON.parse(read(values.table)));
+    const table = policy();
+    if (!table) throw new Error("Specify --table or embed a decision-table block.");
     if (values.compile) return output(schemaToJSON(table.schema));
     if (values.id) return output(table.evaluate(asserted(readFacts(second)) as FactsJSON, values.id, opts));
     const report = table.diagnose(values.limit === undefined ? undefined : Number(values.limit));
@@ -142,24 +152,34 @@ function main(): void {
     const candidate = read(second!);
     const after = validateOntology(candidate, { ...opts, draft: true });
     if (!after.ok) return output(after, 1);
+    const oldFile = values["before-table"], newFile = values["after-table"];
+    if (values.table && (oldFile || newFile)) throw new Error("Use --table or --before-table and --after-table.");
+    const shared = values.table ? JSON.parse(read(values.table)) : undefined;
+    const tables = {
+      beforeTable: oldFile !== undefined ? JSON.parse(read(oldFile)) : shared,
+      afterTable: newFile !== undefined ? JSON.parse(read(newFile)) : shared,
+    };
     if (command === "ci") {
       const tests = third ? read(third) : extractOntologyTests(source);
       const report = checkOntologyRevision(schema, after.schema, tests, {
-        ...opts, ...(!third ? { candidateTests: extractOntologyTests(candidate) } : {}),
+        ...opts, ...tables, ...(!third ? { candidateTests: extractOntologyTests(candidate) } : {}),
         failOnBasisChange: values["strict-basis"] ?? false,
       });
       return output(report, report.ok ? 0 : 1);
     }
     if (command === "compare") {
       const tests = third ? read(third) : extractOntologyTests(source);
-      const report = compareOntologySuites(schema, after.schema, tests, { ...opts, coverage: values.coverage ?? false });
-      return output(report, report.regressions || report.after.errors.length || report.before.errors.length ? 1 : 0);
+      const report = compareOntologySuites(schema, after.schema, tests, { ...opts, ...tables, coverage: values.coverage ?? false });
+      return output(report, report.regressions || report.decisions?.changed || report.decisions?.errors.length ||
+        report.after.errors.length || report.before.errors.length || (values["strict-basis"] &&
+        (report.basisChanges || report.decisions?.basisChanges)) ? 1 : 0);
     }
     const diff = schema.diff(after.schema);
     const { directlyLoadable, storageCompatible, addedConcepts, removedConcepts,
       addedProperties, removedProperties, changedProperties } = diff;
     const result = { directlyLoadable, storageCompatible, addedConcepts, removedConcepts, addedProperties,
-      removedProperties, changedProperties, semantic: diff.semanticDiff() };
+      removedProperties, changedProperties, removedVocabularies: diff.removedVocabularies,
+      removedTerms: diff.removedTerms, semantic: diff.semanticDiff() };
     if (!third && extractOntologyFacts(source) === null) return output(result);
     const before = worldFromFacts(schema, asserted(readFacts(third))).reason();
     const preview = diff.preview(before);
@@ -224,8 +244,8 @@ function main(): void {
       valueSources: { ...row.valueSources, ...Object.fromEntries(Object.keys(derived.applied).map(key =>
         [key, derived.snapshot.valueEvidence(id, key, derived.applied[key]!).sources])) },
     } } } : input;
-    const decision = values.table ? compileDecisionTable(schema, JSON.parse(read(values.table))).evaluate(nextFacts, id, opts) : undefined;
-    process.stdout.write(renderDecisionReport(decision?.report ?? report, { format, facts: input, ...opts,
+    const decision = policy()?.evaluate(nextFacts, id, opts);
+    process.stdout.write(renderDecisionReport(decision?.report ?? report, { format, facts: input, scope: values["all-facts"] ? "all" : "individual", ...opts,
       ...(calculations ? { calculations } : {}), ...(derived ? { applied: derived.applied } : {}), ...(decision ? { decision } : {}) }));
     return;
   }

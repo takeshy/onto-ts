@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ontologyDocument, schemaFromJSON, schemaToJSON } from "../src/index.ts";
+import { compileDecisionTable, extractOntologyTests, ontologyDocument, schemaFromJSON, schemaToJSON, validateOntology, type DecisionTable } from "../src/index.ts";
 
 const cli = fileURLToPath(new URL("../src/node/cli.ts", import.meta.url));
 function run(code: number, args: string[], input?: string) {
@@ -118,4 +118,43 @@ it("executes policy, derived reasoning, report and CI commands", () => {
   assert.match(report.stdout, /simplified/);
   assert.equal(run(0, ["ci", file, file]).ok, true);
   assert.ok(run(1, ["ci", file, "examples/purchase.md"]).failures.includes("incompatible"));
+});
+
+it("compares standalone and Studio decision tables, including an outcome-only regression", () => {
+  const file = "examples/purchase-policy.md", table = "examples/purchase-table.json";
+  const md = readFileSync(file, "utf8"), saved = validateOntology(md);
+  assert.ok(saved.ok);
+  const before: DecisionTable = JSON.parse(readFileSync(table, "utf8"));
+  const after = { ...before, rows: before.rows.map(row => row.id === "Special" ? { ...row, priority: 15 } : row) };
+  const args = [file, file, "--before-table", table, "--after-table", "-"];
+  const checked = run(1, ["ci", ...args, "--strict-basis"], JSON.stringify(after));
+  assert.ok(checked.failures.includes("decision_change"));
+  assert.equal(checked.comparison.decisions.changed, 1);
+  assert.equal(run(0, ["ci", file, file, "--table", table]).comparison.decisions.changed, 0);
+  assert.equal(run(1, ["compare", ...args], JSON.stringify(after)).decisions.changed, 1);
+  const doc = (policy: DecisionTable) => ontologyDocument(compileDecisionTable(saved.schema, policy).schema,
+    { facts: JSON.parse(extractOntologyTests(md)[0]!) });
+  const dir = mkdtempSync(join(tmpdir(), "onto-ci-"));
+  try {
+    const candidate = join(dir, "candidate.md");
+    writeFileSync(candidate, doc(after));
+    const result = run(1, ["ci", "-", candidate, "--strict-basis"], doc(before));
+    assert.equal(result.comparison.decisions.changed, 1);
+    assert.equal(run(0, ["table", candidate, "--id", "specialItem"]).outcome, "standard");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("writes only the selected report inputs unless the caller explicitly requests the whole block", () => {
+  for (const format of ["markdown", "html"]) {
+    const args = [cli, "report", "examples/purchase-policy.md", "--id", "approved", "--format", format];
+    const single = spawnSync(process.execPath, args, { encoding: "utf8", windowsHide: true });
+    assert.equal(single.status, 0, single.stderr);
+    assert.match(single.stdout, /approved/);
+    assert.doesNotMatch(single.stdout, /specialItem|newVendor|excluded|pending|limit/);
+    const all = spawnSync(process.execPath, [...args, "--all-facts"], { encoding: "utf8", windowsHide: true });
+    assert.equal(all.status, 0, all.stderr);
+    assert.match(all.stdout, /specialItem/);
+  }
 });

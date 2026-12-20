@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "description": "Infer TypeScript object capabilities from ontology rules (TypeScript port of Onto)",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/takeshy/onto-ts.git"
+  },
+  "homepage": "https://takeshy.github.io/onto-ts/",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -32,8 +37,16 @@
     "examples/purchase-table.json",
     "examples/purchase-formulas.json",
     "examples/purchase-bindings.json",
-    "guides/decision-support.md",
-    "docs/guides/decision-support.md"
+    "CHANGELOG.md",
+    "COMPATIBILITY.md",
+    "API.md",
+    "MANUAL.md",
+    "docs/API.md",
+    "docs/MANUAL.md",
+    "guides/*.md",
+    "docs/guides/*.md",
+    "docs/images/*.png",
+    "test/fixtures/shori-kubun.json"
   ],
   "engines": {
     "node": ">=22.18.0"
@@ -44,6 +57,7 @@
     "prepare": "tsc",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "node --test test/*.test.ts",
+    "test:package": "node scripts/check-package.mjs",
     "example:latte": "node examples/latte.ts",
     "test:hermit": "node test/hermit.integration.ts",
     "test:hermit:generated": "node test/hermit.generated.ts"

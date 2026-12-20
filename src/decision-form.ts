@@ -71,6 +71,15 @@ function inputs(schema: Schema, rules: FillerJSON[], memberships = new Set<strin
 function path(parent: string, key: string) { return parent ? parent + "/" + key : key; }
 const indexPattern = /\[([1-9]\d*)\]/g;
 
+// Keep the old readable IDs when separators cannot occur in a property name.
+// A double underscore after the root is reserved for escaped paths.
+function groupId(root: string, key: string): string {
+  if (!key.includes("_") && !/\/\d+(?=\/|\[|$)/.test(key)) {
+    return root + "_" + key.replaceAll("/", "_").replace(indexPattern, "_$1");
+  }
+  return root + "__" + key.replaceAll("_", "_u").replaceAll("/", "_s").replaceAll("[", "_l").replaceAll("]", "_r");
+}
+
 export class DecisionForm {
   readonly schema: Schema;
   readonly concept: string;
@@ -118,7 +127,7 @@ export class DecisionForm {
         if (prop.isObject() && !ancestors.includes(property) && ancestors.length < 8) {
           if (prop.range) targets.unshift(prop.range);
           if (inputs(schema, targets).size) {
-            groups.push(Object.freeze({ key, parent, property, individual: this.individual + "_" + key.replaceAll("/", "_"),
+            groups.push(Object.freeze({ key, parent, property, individual: groupId(this.individual, key),
               label: prop.label ?? property, concept: prop.range, multiple }));
             expand(targets, key, [...ancestors, property]);
             continue;
@@ -159,7 +168,7 @@ export class DecisionForm {
         }
         for (const index of [...indices].sort((a, b) => a - b)) {
           const key = index ? base + "[" + index + "]" : base;
-          const individual = this.individual + "_" + key.replaceAll("/", "_").replace(indexPattern, "_$1");
+          const individual = groupId(this.individual, key);
           if (ids.has(individual)) throw new TypeError("Duplicate group ID: " + individual);
           ids.add(individual);
           expanded.push(key);

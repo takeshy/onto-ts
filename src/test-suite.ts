@@ -1,3 +1,4 @@
+import { policyFor, type DecisionTable } from "./decision-table.ts";
 import { decisionBasis, sameBasis } from "./audit.ts";
 import { DataValuesFrom, ComplementOf, IntersectionOf, UnionOf } from "./axioms.ts";
 import { InconsistencyError } from "./conflict.ts";
@@ -10,6 +11,11 @@ import type { ClassificationStatus } from "./snapshot.ts";
 import type { Axiom } from "./types.ts";
 
 export interface SuiteOptions extends LanguageOptions { readonly coverage?: boolean; readonly basis?: boolean }
+
+export interface ComparisonOptions extends SuiteOptions {
+  readonly beforeTable?: DecisionTable;
+  readonly afterTable?: DecisionTable;
+}
 
 const statuses = ["entailed", "refuted", "unknown"] as const;
 
@@ -164,13 +170,71 @@ export function generateBoundaryTests(schema: Schema, options: {
   return tests;
 }
 
+type Policy = NonNullable<ReturnType<typeof policyFor>>;
+type Decision = ReturnType<Policy["evaluate"]>;
+
+function decisionSummary({ status, outcome, selected, pending }: Decision) {
+  return { status, outcome, selected: [...selected].sort(), pending: [...pending].sort() };
+}
+
+function sameDecisionBasis(a: Decision, b: Decision) {
+  // Only the winning tier and unanswered exceptions can determine the choice.
+  // If no rule matched, keep the refutations that explain why.
+  const relevant = (d: Decision) => {
+    const top = Math.max(...d.trace.filter(r => r.status === "entailed").map(r => r.priority));
+    const rows = d.trace.filter(r => d.status === "noMatch" || (r.status !== "refuted" && r.priority >= top));
+    return new Map(rows.map(r => [r.id, r]));
+  };
+  const prior = relevant(a), next = relevant(b);
+  if (prior.size !== next.size) return false;
+  const proofs = new Map(a.report.concepts.map(c => [c.concept, decisionBasis(c)]));
+  return b.report.concepts.every(c => {
+    const row = next.get(c.concept);
+    if (!row) return true;
+    const old = prior.get(c.concept);
+    return old && old.priority === row.priority && old.outcome === row.outcome && old.status === row.status &&
+      sameBasis(proofs.get(c.concept)!, decisionBasis(c));
+  });
+}
+
+// The original test block is a single world. Reason once per side, then compare every individual,
+// including ones without a saved OWL expectation. A missing table must never silently disable CI.
+function compareDecisions(before: Policy | undefined, after: Policy | undefined, cases: readonly unknown[]) {
+  if (!before && !after) return undefined;
+  type Summary = ReturnType<typeof decisionSummary>;
+  const comparisons: { caseNumber: number; individual: string; before: Summary; after: Summary;
+    changed: boolean; basisChanged: boolean }[] = [];
+  const errors: { caseNumber: number; message: string }[] = [];
+  if (!before || !after) errors.push({ caseNumber: 0, message: "Decision table missing from " + (!before ? "baseline" : "candidate") });
+  else cases.forEach((block, index) => {
+    const caseNumber = index + 1;
+    try {
+      const { expected, ...facts } = parse(block) as OntologyTestJSON;
+      const ids = Object.keys(facts.individuals);
+      if (!ids.length) throw new TypeError("No individuals to compare.");
+      const oldDecision = before.prepare(facts), nextDecision = after.prepare(facts);
+      for (const individual of ids) {
+        const a = oldDecision(individual), b = nextDecision(individual);
+        comparisons.push({ caseNumber, individual, before: decisionSummary(a), after: decisionSummary(b),
+          changed: a.status !== b.status || a.outcome !== b.outcome, basisChanged: !sameDecisionBasis(a, b) });
+      }
+    } catch (error) {
+      errors.push({ caseNumber, message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  if (!cases.length) errors.push({ caseNumber: 0, message: "No decision cases to compare." });
+  return { comparisons, errors, changed: comparisons.filter(c => c.changed).length,
+    basisChanges: comparisons.filter(c => c.basisChanged).length };
+}
+
 /** Keep the original expectations fixed across revisions. Never use the new schema's
  * own test blocks as the baseline. Retain errors on each side for incompatible inputs. */
-export function compareOntologySuites(before: Schema, after: Schema, input: unknown, options: SuiteOptions = {}) {
+export function compareOntologySuites(before: Schema, after: Schema, input: unknown, options: ComparisonOptions = {}) {
   const cases = casesOf(input);
   const oldSuite = evaluateOntologySuite(before, cases, { ...options, basis: true });
   const newSuite = evaluateOntologySuite(after, cases, { ...options, basis: true });
-  return compareResults(oldSuite, newSuite);
+  const decisions = compareDecisions(policyFor(before, options.beforeTable), policyFor(after, options.afterTable), cases);
+  return { ...compareResults(oldSuite, newSuite), decisions };
 }
 
 export function compareResults(oldSuite: OntologySuiteResult, newSuite: OntologySuiteResult) {
