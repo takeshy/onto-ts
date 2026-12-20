@@ -31,7 +31,7 @@ node --test test/jsonld.test.ts
 
 ## ドキュメント（GitHub Pages）のローカル確認
 
-ドキュメントサイトは Docsify（既定は英語 `/`、日本語は `/ja/`）で構成されており、`main` ブランチへの push 時に [.github/workflows/docs.yml](../.github/workflows/docs.yml) が GitHub Pages へ自動デプロイします。
+ドキュメントサイトは Docsify（既定は英語 `/`、日本語は `/ja/`）で構成されており、`main` ブランチへの push 時に [.github/workflows/docs.yml](https://github.com/takeshy/onto-ts/blob/main/.github/workflows/docs.yml) が GitHub Pages へ自動デプロイします。
 
 ```bash
 # 例: _site を組み立ててローカルで確認

@@ -3,7 +3,7 @@
 [English](README.md) | **日本語** · [ドキュメントサイト](https://takeshy.github.io/onto-ts/#/ja/)
 
 [Onto](https://github.com/takeshy/onto) の TypeScript 移植版です。  
-オントロジ規則に沿ってデータを 3 値分類（`entailed` / `refuted` / `unknown`）し、推論結果に応じたメソッドを型安全に使えるようにします。
+オントロジー規則に沿ってデータを 3 値分類（`entailed` / `refuted` / `unknown`）し、推論結果に応じたメソッドを型安全に使えるようにします。
 
 ## 特徴
 
@@ -131,7 +131,7 @@ snap.missingFacts("pc", "ChushoTokureiOption", { lang: "ja" }); // 未確定な�
 
 整数値の合計・平均・最小・最大は `snap.aggregate()` で計算できます。集計結果は OWL の推論に自動では反映されません。ルールで使う場合は、計算結果を事実として渡してください。
 
-## CLIでオントロジをテストする
+## CLI でオントロジーをテストする
 
 リポジトリで次のコマンドを実行すると、サンプルに保存された3件の判定と、ルール・概念の網羅状況を確認できます。
 

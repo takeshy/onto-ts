@@ -31,7 +31,7 @@ node --test test/jsonld.test.ts
 
 ## Local Documentation Preview
 
-The documentation site uses Docsify (English by default at `/`, Japanese at `/ja/`) and deploys automatically to GitHub Pages via [.github/workflows/docs.yml](../.github/workflows/docs.yml).
+The documentation site uses Docsify (English by default at `/`, Japanese at `/ja/`) and deploys automatically to GitHub Pages via [.github/workflows/docs.yml](https://github.com/takeshy/onto-ts/blob/main/.github/workflows/docs.yml).
 
 ```bash
 # Assemble _site locally and preview
