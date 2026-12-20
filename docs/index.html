@@ -124,6 +124,10 @@
         }
       ]
     };
+    // Temporarily default to Japanese on initial root visit; remove this block to restore English default.
+    if (!location.hash || location.hash === '#' || location.hash === '#/') {
+      location.replace('#/ja/');
+    }
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
   <script>
