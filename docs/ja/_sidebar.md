@@ -6,6 +6,7 @@
   - [概念の条件と推論規則](/ja/guides/reasoning.md)
   - [プロパティと同一性](/ja/guides/properties.md)
   - [JSON・JSON-LD・LLM・OKF 連携](/ja/guides/json-and-llm.md)
+  - [実践例: jp-tax-okf を使う](/ja/guides/jp-tax-okf.md)
   - [概念・語彙・タクソノミ](/ja/guides/schema.md)
   - [検索・検証・SHACL・SPARQL](/ja/guides/validation.md)
   - [仮編集・差分・修正案・履歴](/ja/guides/changes.md)

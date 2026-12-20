@@ -6,6 +6,7 @@
   - [Conditions & Reasoning Rules](/guides/reasoning.md)
   - [Properties & Identity](/guides/properties.md)
   - [JSON, JSON-LD, LLM & OKF](/guides/json-and-llm.md)
+  - [Example: jp-tax-okf Ontologies](/guides/jp-tax-okf.md)
   - [Concepts, Vocabularies & Taxonomy](/guides/schema.md)
   - [Querying, Validation, SHACL & SPARQL](/guides/validation.md)
   - [What-If, Diff, Repairs & Timeline](/guides/changes.md)
