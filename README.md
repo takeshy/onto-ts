@@ -1,8 +1,7 @@
 # onto-ts
 
 **English** | [日本語](README.ja.md) · [Documentation Site](https://takeshy.github.io/onto-ts/)
-
-A TypeScript port of [Onto](https://github.com/takeshy/onto).  
+  
 Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from ontology rules, and expose concept methods with full TypeScript type safety.
 
 ## Features
