@@ -86,27 +86,27 @@ npm run test:hermit:generated -- --replay case.json
 
 ## Editor and test suites
 
-Run `npm run editor` from a checkout to build and start the loopback server. Open the printed URL. The shipping example opens in **図解** (diagram view). Click **Order total ≥ 5000**, change the lower bound to 4000 and click **適用** (apply). The 4,200 order now fails its check. Select the undecided row to try a value without changing the test.
+Run `npm run editor` from a checkout to build and start the loopback server. Open the printed URL. The interface defaults to English and can be switched to Japanese from the **EN / 日本語** toggle in the header (or `?lang=ja`). The shipping example opens in **Diagram**. Click **Order total ≥ 5000**, change the lower bound to 4000 and click **Apply**. The 4,200 order now fails its check. Select the undecided row to try a value without changing the test.
 
 ![onto-ts Studio diagram view](../images/studio-diagram.png)
 
 - Expand a concept to see definitions, necessary conditions, disjoint classes and properties. Follow arrows to referenced concepts. Use the filter to return to the full diagram.
-- The pencil beside a concept edits its label and notes. Use **＋ 追加** to add conditions or properties. Click a branch to edit comparisons, values or references. Editing a shared property affects every concept that uses it. Removing a property branch only detaches it from that concept.
+- The pencil beside a concept edits its label and notes. Use **+ Add** to add conditions or properties. Click a branch to edit comparisons, values or references. Editing a shared property affects every concept that uses it. Removing a property branch only detaches it from that concept.
 - Applying a change validates the schema, updates the definition JSON and runs the tests. Diagram undo and redo keep up to 50 edits. Opening another file or changing the definition JSON directly resets this history.
 
 ### Test data
 
-The **テストデータ** tab groups types, inputs, expectations and actual outcomes by individual. Cards distinguish zero, false and missing values. **不一致** marks a mismatch. Select a comparison for its explanation, or select a result to jump to the corresponding case and individual.
+The **Test data** tab groups types, inputs, expectations and actual outcomes by individual. Cards distinguish zero, false and missing values. **Mismatch** marks a mismatch. Select a comparison for its explanation, or select a result to jump to the corresponding case and individual.
 
 ![onto-ts Studio test data view](../images/studio-tests.png)
 
-- Click **編集** to edit types, values or expectations and **適用** to apply. Set the total on `pending` to 5000 to see the actual result change to entailed. Its expectation stays unknown until explicitly edited. Review expectations against the specification.
-- **＋ 個体を追加** adds an individual to the current case. **＋ ケース** starts an independent case. Use the copy button to compare variants. The arrows at the bottom undo and redo card edits.
-- Switch to **JSON** for text editing and **一覧** for cards. Use JSON to edit negative assertions, closure, identity pairs and source references. Replacing a value or removing an asserted type in a card detaches citations for that fact.
+- Click **Edit** to edit types, values or expectations and **Apply** to apply. Set the total on `pending` to 5000 to see the actual result change to entailed. Its expectation stays unknown until explicitly edited. Review expectations against the specification.
+- **+ Add individual** adds an individual to the current case. **+ Case** starts an independent case. Use the copy button to compare variants. The arrows at the bottom undo and redo card edits.
+- Switch to **JSON** for text editing and **Cards** for cards. Use JSON to edit negative assertions, closure, identity pairs and source references. Replacing a value or removing an asserted type in a card detaches citations for that fact.
 
 ### Opening and saving files
 
-The Japanese editor opens Markdown, JSON-LD and draft JSON. The browser processes the selected file locally. Use **Markdown 保存** to download a copy before leaving. It updates definition and test fences, keeping surrounding prose, frontmatter and unrelated examples. There is no autosave.
+The editor opens Markdown, JSON-LD and draft JSON. The browser processes the selected file locally. Use **Save Markdown** to download a copy before leaving. It updates definition and test fences, keeping surrounding prose, frontmatter and unrelated examples. There is no autosave.
 
 ### Generating tests and measuring coverage
 

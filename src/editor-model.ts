@@ -1,3 +1,6 @@
+import {
+  groupLabelsFor, rangeSymbolsFor, sectionLabelsFor, typeLabelsFor, type EditorLang,
+} from "./editor-i18n.ts";
 import { validateOntology } from "./okf.ts";
 import { schemaToJSON, type ConceptJSON, type FillerJSON, type SchemaJSON } from "./schema-json.ts";
 
@@ -7,31 +10,33 @@ type Path = readonly (string | number)[];
 type Fields = Record<string, string | undefined>;
 type Change = { readonly path: Path; readonly value?: unknown };
 
-function validate(input: string | object) {
-  const result = validateOntology(input, { draft: true, lang: "ja" });
-  if (!result.ok) throw new Error(result.issues.map(i => i.path + "　" + i.message).join("\n"));
+function validate(input: string | object, lang: EditorLang = "ja") {
+  const result = validateOntology(input, { draft: true, lang });
+  const sep = lang === "ja" ? "　" : ": ";
+  if (!result.ok) throw new Error(result.issues.map(i => i.path + sep + i.message).join("\n"));
   return result.schema;
 }
 
 /** Keep annotations, source IDs and the original ordering of a draft while editing. */
-export function diagramModel(text: string): SchemaJSON {
-  const schema = validate(text);
+export function diagramModel(text: string, lang: EditorLang = "ja"): SchemaJSON {
+  const schema = validate(text, lang);
   const data = JSON.parse(text);
   return data.format === "onto-schema/1" ? data : schemaToJSON(schema);
 }
 
 /** Apply one user action atomically, including compound actions such as defining and attaching a property. */
-export function editDiagram(model: SchemaJSON, changes: readonly Change[]): string {
+export function editDiagram(model: SchemaJSON, changes: readonly Change[], lang: EditorLang = "ja"): string {
   const draft = structuredClone(model);
+  const missingMsg = lang === "ja" ? "編集対象がありません。" : "No target found to edit.";
   for (const { path, value } of changes) {
     let owner: unknown = draft;
     const key = path.at(-1);
-    if (key === undefined) throw new Error("編集対象がありません。");
+    if (key === undefined) throw new Error(missingMsg);
     for (const step of path.slice(0, -1)) {
-      if (!owner || typeof owner !== "object" || !Object.hasOwn(owner, step)) throw new Error("編集対象がありません。");
+      if (!owner || typeof owner !== "object" || !Object.hasOwn(owner, step)) throw new Error(missingMsg);
       owner = Reflect.get(owner, step);
     }
-    if (!owner || typeof owner !== "object") throw new Error("編集対象がありません。");
+    if (!owner || typeof owner !== "object") throw new Error(missingMsg);
     if (value !== undefined) {
       Object.defineProperty(owner, key, { value, enumerable: true, writable: true, configurable: true });
     } else if (Array.isArray(owner) && typeof key === "number") {
@@ -40,42 +45,43 @@ export function editDiagram(model: SchemaJSON, changes: readonly Change[]): stri
       Reflect.deleteProperty(owner, key);
     }
   }
-  validate(draft);
+  validate(draft, lang);
   return JSON.stringify(draft, null, 2);
 }
 
-const symbols: Record<string, string> = {
-  gt: ">", gte: "≥", lt: "<", lte: "≤", minLength: "文字数 ≥", maxLength: "文字数 ≤", length: "文字数 =",
-};
-export const groupLabels = { union: "いずれかの条件を満たす", intersection: "すべての条件を満たす", not: "この条件を満たさない" };
-export const sectionLabels = { equivalentTo: "条件", subClassOf: "必要条件", disjointWith: "排他関係", properties: "プロパティ" };
-export const typeLabels = { integer: "整数", date: "日付", boolean: "真偽値", string: "文字列", object: "個体" };
+export const groupLabels = groupLabelsFor("ja");
+export const sectionLabels = sectionLabelsFor("ja");
+export const typeLabels = typeLabelsFor("ja");
+export { groupLabelsFor, sectionLabelsFor, typeLabelsFor };
 
 /** Only descend through anonymous expressions. Named references are navigation targets, including cycles. */
-export function describeRule(model: SchemaJSON, rule: Rule) {
+export function describeRule(model: SchemaJSON, rule: Rule, lang: EditorLang = "ja") {
+  const ja = lang === "ja";
+  const groups = groupLabelsFor(lang);
+  const symbols = rangeSymbolsFor(lang);
   const node: { label: string; name?: string; qualifier?: string; value?: string; reference?: string;
     children: { path: Path; rule: FillerJSON }[] } = { label: "", children: [] };
   if (typeof rule === "string" || "parent" in rule || "concept" in rule) {
     node.reference = typeof rule === "string" ? rule : "parent" in rule ? rule.parent : rule.concept;
   } else if ("of" in rule) {
-    node.label = groupLabels[rule.op];
+    node.label = groups[rule.op];
     node.children = rule.op === "not" ? [{ path: ["of"], rule: rule.of }]
       : rule.of.map((r, i) => ({ path: ["of", i], rule: r }));
   } else {
     const prop = model.properties?.[rule.property];
     node.name = rule.property;
     node.label = prop?.label || rule.property;
-    if (rule.op === "all" || rule.op === "dataAll") node.qualifier = "すべての値";
-    else if ((rule.op === "some" || rule.op === "dataSome") && !prop?.functional) node.qualifier = "いずれかの値";
+    if (rule.op === "all" || rule.op === "dataAll") node.qualifier = ja ? "すべての値" : "all values";
+    else if ((rule.op === "some" || rule.op === "dataSome") && !prop?.functional) node.qualifier = ja ? "いずれかの値" : "any value";
     if ("range" in rule) {
-      node.value = Object.entries(rule.range).map(([name, n]) => symbols[name] + " " + n).join("　");
+      node.value = Object.entries(rule.range).map(([name, n]) => symbols[name] + " " + n).join(ja ? "　" : " ");
     } else if ("count" in rule) {
-      node.value = "件数 " + (/min/i.test(rule.op) ? "≥ " : /max/i.test(rule.op) ? "≤ " : "= ") + rule.count;
+      node.value = (ja ? "件数 " : "count ") + (/min/i.test(rule.op) ? "≥ " : /max/i.test(rule.op) ? "≤ " : "= ") + rule.count;
     } else if ("value" in rule) {
-      node.value = "= " + JSON.stringify(rule.value) + (rule.includeNarrower ? "（下位語を含む）" : "");
+      node.value = "= " + JSON.stringify(rule.value) + (rule.includeNarrower ? (ja ? "（下位語を含む）" : " (incl. narrower)") : "");
     }
     if ("notA" in rule) {
-      node.value = "該当しない";
+      node.value = ja ? "該当しない" : "not a";
       node.reference = rule.notA;
     } else if ("isA" in rule && rule.isA) {
       if (typeof rule.isA === "string") node.reference = rule.isA;

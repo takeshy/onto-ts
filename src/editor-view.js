@@ -1,8 +1,162 @@
 import {
-  describeRule, diagramModel, editDiagram, groupLabels, readRule, removeRule, sectionLabels, typeLabels,
+  describeRule, diagramModel, editDiagram, groupLabelsFor, readRule, removeRule, sectionLabelsFor, typeLabelsFor,
 } from "./editor-model.js";
 
 import { el, button, icon, iconButton, select, field, input } from "./editor-controls.js";
+
+function strings(lang) {
+  return lang === "ja"
+    ? {
+        minLen: "文字数 ≥",
+        exactLen: "文字数 =",
+        maxLen: "文字数 ≤",
+        gte: "≥ 以上",
+        gt: "> より大きい",
+        lte: "≤ 以下",
+        lt: "< 未満",
+        lower: "下限",
+        upper: "上限",
+        noBound: (l) => l + "なし",
+        boundValue: (l) => l + "の値",
+        ops: {
+          some: "いずれかが該当",
+          all: "すべてが該当",
+          allNot: "すべてが非該当",
+          hasValueObj: "指定の個体を含む",
+          min: "最小件数",
+          max: "最大件数",
+          exact: "件数が一致",
+          dataSome: "範囲に入る値がある",
+          dataAll: "すべての値が範囲内",
+          hasValueData: "値が一致",
+        },
+        disjoint: "排他関係",
+        propCondition: "プロパティの条件",
+        parentConcept: "親概念",
+        conceptMembership: "概念への所属",
+        conditionKind: "条件の種類",
+        concept1: "概念 1",
+        concept2: "概念 2",
+        targetConcept: "参照する概念",
+        property: "プロパティ",
+        operator: "判定方法",
+        compareValue: "比較する値",
+        includeNarrower: "下位語を含む",
+        count: "件数",
+        nestedHint: "参照先の条件は下の枝で編集できます。",
+        unspecified: "指定なし",
+        defineNew: "新しく定義",
+        propId: "プロパティ ID",
+        displayLabel: "表示名",
+        type: "型",
+        range: "参照先",
+        functional: "単一の値に制限する（functional）",
+        sharedPropNote: "このプロパティを使う全概念に反映されます。",
+        conceptId: "概念 ID",
+        comment: "コメント",
+        definition: "説明",
+        dirtyError: "編集中の内容を適用するか、キャンセルしてください。",
+        deleteBtn: "削除",
+        applyBtn: "適用",
+        cancelBtn: "キャンセル",
+        editName: (n) => n + " を編集",
+        addConceptTitle: "概念を追加",
+        dupConcept: "同じ ID の概念があります。",
+        dupProp: "同じ ID のプロパティがあります。",
+        conditionLabel: "条件",
+        editTitle: (l) => l + "を編集",
+        addTitle: (l) => l + "を追加",
+        addTo: (n) => n + " に追加",
+        addSection: "追加先",
+        singleValue: "単一値",
+        showTarget: (n) => n + " を表示",
+        addToGroup: "グループに条件を追加",
+        addRuleBtn: "＋ 追加",
+        addRuleTitle: (n) => n + " に条件やプロパティを追加",
+        emptyConcept: "条件やプロパティを追加できます。",
+        allConcepts: (n) => "すべての概念 (" + n + ")",
+        filterLabel: "概念を絞り込む",
+        expandAll: "すべて展開",
+        collapseAll: "すべて折りたたむ",
+        newConceptBtn: "＋ 概念",
+        fixInJson: "ルール定義で修正",
+      }
+    : {
+        minLen: "length ≥",
+        exactLen: "length =",
+        maxLen: "length ≤",
+        gte: "≥ at least",
+        gt: "> greater than",
+        lte: "≤ at most",
+        lt: "< less than",
+        lower: "Lower bound",
+        upper: "Upper bound",
+        noBound: (l) => "No " + l.toLowerCase(),
+        boundValue: (l) => l + " value",
+        ops: {
+          some: "Some value matches",
+          all: "All values match",
+          allNot: "No value matches",
+          hasValueObj: "Includes individual",
+          min: "Min count",
+          max: "Max count",
+          exact: "Exact count",
+          dataSome: "Some value in range",
+          dataAll: "All values in range",
+          hasValueData: "Equals value",
+        },
+        disjoint: "Disjoint with",
+        propCondition: "Property condition",
+        parentConcept: "Parent concept",
+        conceptMembership: "Concept membership",
+        conditionKind: "Condition type",
+        concept1: "Concept 1",
+        concept2: "Concept 2",
+        targetConcept: "Target concept",
+        property: "Property",
+        operator: "Operator",
+        compareValue: "Value",
+        includeNarrower: "Include narrower terms",
+        count: "Count",
+        nestedHint: "Edit nested filler conditions in the child branch below.",
+        unspecified: "Not set",
+        defineNew: "Define new",
+        propId: "Property ID",
+        displayLabel: "Label",
+        type: "Type",
+        range: "Range",
+        functional: "Single value only (functional)",
+        sharedPropNote: "Changes apply to every concept that uses this property.",
+        conceptId: "Concept ID",
+        comment: "Comment",
+        definition: "Definition",
+        dirtyError: "Apply or cancel your current edits first.",
+        deleteBtn: "Delete",
+        applyBtn: "Apply",
+        cancelBtn: "Cancel",
+        editName: (n) => "Edit " + n,
+        addConceptTitle: "Add concept",
+        dupConcept: "A concept with this ID already exists.",
+        dupProp: "A property with this ID already exists.",
+        conditionLabel: "Condition",
+        editTitle: (l) => "Edit " + l,
+        addTitle: (l) => "Add " + l,
+        addTo: (n) => "Add to " + n,
+        addSection: "Section",
+        singleValue: "Single",
+        showTarget: (n) => "Focus " + n,
+        addToGroup: "Add condition to group",
+        addRuleBtn: "+ Add",
+        addRuleTitle: (n) => "Add condition or property to " + n,
+        emptyConcept: "You can add conditions or properties here.",
+        allConcepts: (n) => "All concepts (" + n + ")",
+        filterLabel: "Filter concepts",
+        expandAll: "Expand all",
+        collapseAll: "Collapse all",
+        newConceptBtn: "+ Concept",
+        fixInJson: "Fix in Rules JSON",
+      };
+}
 
 function checkbox(parent, label, key, checked) {
   const box = input("checkbox", "yes", false);
@@ -13,17 +167,17 @@ function checkbox(parent, label, key, checked) {
   parent.append(row);
 }
 
-function rangeFields(parent, type, range) {
+function rangeFields(parent, type, range, t) {
   const length = type === "string";
-  const choices = length ? [{ minLength: "文字数 ≥", length: "文字数 =" }, { maxLength: "文字数 ≤" }]
-    : [{ gte: "≥ 以上", gt: "> より大きい" }, { lte: "≤ 以下", lt: "< 未満" }];
+  const choices = length ? [{ minLength: t.minLen, length: t.exactLen }, { maxLength: t.maxLen }]
+    : [{ gte: t.gte, gt: t.gt }, { lte: t.lte, lt: t.lt }];
   const rows = ["lower", "upper"].map((key, i) => {
-    const label = i ? "上限" : "下限";
+    const label = i ? t.upper : t.lower;
     const ops = choices[i];
     const current = Object.keys(ops).find(k => range?.[k] !== undefined);
     const initial = current ?? (!range && !i ? Object.keys(ops)[0] : "");
-    const comparison = field(parent, label, key, select({ "": label + "なし", ...ops }, initial));
-    const value = field(parent, label + "の値", key + "Value", input(type === "date" ? "date" : "number", range?.[current]));
+    const comparison = field(parent, label, key, select({ "": t.noBound(label), ...ops }, initial));
+    const value = field(parent, t.boundValue(label), key + "Value", input(type === "date" ? "date" : "number", range?.[current]));
     if (length) value.min = "0";
     return { comparison, value };
   });
@@ -35,23 +189,24 @@ function rangeFields(parent, type, range) {
   update();
 }
 
-function optionsFor(spec, nested) {
+function optionsFor(spec, nested, t) {
   const kind = spec.vocabulary ? "term" : spec.type || "object";
   const ops = {};
   if (kind === "object") {
-    Object.assign(ops, { some: "いずれかが該当", all: "すべてが該当" });
-    if (!nested) Object.assign(ops, { allNot: "すべてが非該当", hasValue: "指定の個体を含む" });
-    Object.assign(ops, { min: "最小件数", max: "最大件数", exact: "件数が一致" });
+    Object.assign(ops, { some: t.ops.some, all: t.ops.all });
+    if (!nested) Object.assign(ops, { allNot: t.ops.allNot, hasValue: t.ops.hasValueObj });
+    Object.assign(ops, { min: t.ops.min, max: t.ops.max, exact: t.ops.exact });
   } else {
     if (["integer", "string", "date"].includes(kind)) {
-      Object.assign(ops, { dataSome: "範囲に入る値がある", dataAll: "すべての値が範囲内" });
+      Object.assign(ops, { dataSome: t.ops.dataSome, dataAll: t.ops.dataAll });
     }
-    Object.assign(ops, { hasValue: "値が一致", dataMin: "最小件数", dataMax: "最大件数", dataExact: "件数が一致" });
+    Object.assign(ops, { hasValue: t.ops.hasValueData, dataMin: t.ops.min, dataMax: t.ops.max, dataExact: t.ops.exact });
   }
   return ops;
 }
 
-function ruleFields(parent, model, names, section, old) {
+function ruleFields(parent, model, names, section, old, lang, t) {
+  const groupLabels = groupLabelsFor(lang);
   const propChoices = Object.create(null);
   const nested = typeof old?.isA === "object";
   for (const [name, prop] of Object.entries(model.properties ?? {})) {
@@ -62,17 +217,17 @@ function ruleFields(parent, model, names, section, old) {
   const isParent = section === "subClassOf";
   const kind = section === "disjointWith" ? "disjoint" : isParent ? "parent" : "reference";
   let choices = {};
-  if (section === "disjointWith") choices = { disjoint: "排他関係" };
+  if (section === "disjointWith") choices = { disjoint: t.disjoint };
   else if (group) {
     choices = old.op === "not" ? { not: groupLabels.not } : { union: groupLabels.union, intersection: groupLabels.intersection };
   } else {
-    if (Object.keys(propChoices).length) choices.field = "プロパティの条件";
-    if (!nested && !old?.sources) choices[kind] = isParent ? "親概念" : "概念への所属";
-    if (old?.parent) choices.parent = "親概念";
+    if (Object.keys(propChoices).length) choices.field = t.propCondition;
+    if (!nested && !old?.sources) choices[kind] = isParent ? t.parentConcept : t.conceptMembership;
+    if (old?.parent) choices.parent = t.parentConcept;
     if (!old) Object.assign(choices, groupLabels);
   }
   const initial = group ? old.op : old?.property ? "field" : old ? kind : undefined;
-  const mode = field(parent, "条件の種類", "mode", select(choices, initial), true);
+  const mode = field(parent, t.conditionKind, "mode", select(choices, initial), true);
   const body = el("div", "form-grid wide");
   parent.append(body);
   function draw() {
@@ -84,40 +239,40 @@ function ruleFields(parent, model, names, section, old) {
       if (group && (old.op !== "not" || typeof old.of !== "string")) return;
       const pair = ["union", "intersection"].includes(mode.value);
       const target = typeof old === "string" ? old : old?.concept ?? old?.parent ?? old?.of;
-      field(body, pair ? "概念 1" : "参照する概念", "target", select(names, target), !pair);
-      if (pair) field(body, "概念 2", "second", select(names, Object.keys(names)[1]));
+      field(body, pair ? t.concept1 : t.targetConcept, "target", select(names, target), !pair);
+      if (pair) field(body, t.concept2, "second", select(names, Object.keys(names)[1]));
       return;
     }
-    const prop = field(body, "プロパティ", "property", select(propChoices, old?.property));
+    const prop = field(body, t.property, "property", select(propChoices, old?.property));
     const comparison = el("div", "comparison");
     const params = el("div", "form-grid wide");
     body.append(comparison, params);
     function drawProperty() {
       const spec = model.properties[prop.value];
       const original = prop.value === old?.property ? old : null;
-      const options = optionsFor(spec, nested);
+      const options = optionsFor(spec, nested, t);
       const current = original?.notA ? "allNot" : original?.op;
       comparison.replaceChildren();
-      const op = field(comparison, "判定方法", "op", select(options, current));
+      const op = field(comparison, t.operator, "op", select(options, current));
       function drawValues() {
         params.replaceChildren();
         const operation = op.value;
-        if (operation === "dataSome" || operation === "dataAll") rangeFields(params, spec.type, original?.range);
+        if (operation === "dataSome" || operation === "dataAll") rangeFields(params, spec.type, original?.range, t);
         if (operation === "hasValue") {
           let control;
           if (spec.vocabulary) {
             const terms = model.vocabularies[spec.vocabulary].terms;
-            control = select(Object.fromEntries(Object.entries(terms).map(([k, t]) => [k, t.label || k])), original?.value);
+            control = select(Object.fromEntries(Object.entries(terms).map(([k, term]) => [k, term.label || k])), original?.value);
           } else if (spec.type === "boolean") control = select({ true: "true", false: "false" }, original?.value);
           else control = input(({ integer: "number", date: "date" })[spec.type] || "text", original?.value, spec.type !== "string");
-          field(params, "比較する値", "value", control, true);
-          if (spec.vocabulary) checkbox(params, "下位語を含む", "includeNarrower", original?.includeNarrower);
+          field(params, t.compareValue, "value", control, true);
+          if (spec.vocabulary) checkbox(params, t.includeNarrower, "includeNarrower", original?.includeNarrower);
         }
         const count = /min|max|exact/i.test(operation);
-        if (count) field(params, "件数", "count", input("number", original?.count ?? 1)).min = "0";
+        if (count) field(params, t.count, "count", input("number", original?.count ?? 1)).min = "0";
         if (!spec.vocabulary && (!spec.type || spec.type === "object") && operation !== "hasValue") {
-          if (nested) params.append(el("p", "wide", "参照先の条件は下の枝で編集できます。"));
-          else field(params, "参照する概念", "target", select(count ? { "": "指定なし", ...names } : names,
+          if (nested) params.append(el("p", "wide", t.nestedHint));
+          else field(params, t.targetConcept, "target", select(count ? { "": t.unspecified, ...names } : names,
             original?.isA ?? original?.notA), !count);
         }
       }
@@ -131,12 +286,13 @@ function ruleFields(parent, model, names, section, old) {
   draw();
 }
 
-function propertyFields(parent, model, names, owner, existing) {
+function propertyFields(parent, model, names, owner, existing, lang, t) {
+  const typeLabels = typeLabelsFor(lang);
   const unlinked = Object.entries(model.properties ?? {}).filter(([k]) => !model.concepts[owner].properties?.includes(k));
   let name;
   if (!existing) {
-    name = field(parent, "プロパティ", "existing", select({
-      "": "新しく定義", ...Object.fromEntries(unlinked.map(([k, p]) => [k, p.label || k])),
+    name = field(parent, t.property, "existing", select({
+      "": t.defineNew, ...Object.fromEntries(unlinked.map(([k, p]) => [k, p.label || k])),
     }), true);
   }
   const details = el("div", "form-grid wide");
@@ -145,25 +301,25 @@ function propertyFields(parent, model, names, owner, existing) {
     details.replaceChildren();
     if (name?.value) return;
     const prop = existing ? model.properties[existing] : undefined;
-    if (!existing) field(details, "プロパティ ID", "id", input("text"));
-    field(details, "表示名", "label", input("text", prop?.label, false));
-    const type = field(details, "型", "type", select(prop?.vocabulary ? { term: prop.vocabulary } : typeLabels,
+    if (!existing) field(details, t.propId, "id", input("text"));
+    field(details, t.displayLabel, "label", input("text", prop?.label, false));
+    const type = field(details, t.type, "type", select(prop?.vocabulary ? { term: prop.vocabulary } : typeLabels,
       prop?.vocabulary ? "term" : prop?.type || (existing ? "object" : "integer")));
     type.disabled = Boolean(existing);
-    const target = field(details, "参照先", "range", select({ "": "指定なし", ...names }, prop?.range));
+    const target = field(details, t.range, "range", select({ "": t.unspecified, ...names }, prop?.range));
     type.onchange = () => { target.disabled = type.value !== "object"; };
     type.onchange();
-    checkbox(details, "単一の値に制限する（functional）", "functional", !existing || prop?.functional);
-    if (existing) details.append(el("p", "wide", "このプロパティを使う全概念に反映されます。"));
+    checkbox(details, t.functional, "functional", !existing || prop?.functional);
+    if (existing) details.append(el("p", "wide", t.sharedPropNote));
   }
   if (name) name.onchange = draw;
   draw();
 }
 
-function metadataFields(parent, concept) {
-  if (!concept) field(parent, "概念 ID", "id", input("text"));
-  field(parent, "表示名", "label", input("text", concept?.label, false), Boolean(concept));
-  for (const [key, title] of [["comment", "コメント"], ["definition", "説明"]]) {
+function metadataFields(parent, concept, t) {
+  if (!concept) field(parent, t.conceptId, "id", input("text"));
+  field(parent, t.displayLabel, "label", input("text", concept?.label, false), Boolean(concept));
+  for (const [key, title] of [["comment", t.comment], ["definition", t.definition]]) {
     const note = el("textarea", "");
     note.rows = 2;
     note.value = concept?.[key] ?? "";
@@ -172,7 +328,7 @@ function metadataFields(parent, concept) {
 }
 
 /** Render the schema as a tree. Only validated edits escape this view. */
-export function createDiagram(root, onChange, showJSON) {
+export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
   let model, names, active = "", current, form, trigger, expanded, dirty = false;
   const past = [], future = [];
   const undo = document.getElementById("undo");
@@ -183,7 +339,7 @@ export function createDiagram(root, onChange, showJSON) {
     const card = form.closest("details");
     if (card) card.open = true;
     const error = form.querySelector(".form-error");
-    error.textContent = "編集中の内容を適用するか、キャンセルしてください。";
+    error.textContent = strings(getLang()).dirtyError;
     form.scrollIntoView({ block: "nearest" });
     return false;
   }
@@ -212,7 +368,7 @@ export function createDiagram(root, onChange, showJSON) {
     onChange(text);
   }
   function commit(changes) {
-    const next = editDiagram(model, changes);
+    const next = editDiagram(model, changes, getLang());
     if (next === current) return close();
     remember(current, past);
     future.length = 0;
@@ -229,6 +385,7 @@ export function createDiagram(root, onChange, showJSON) {
   function edit(anchor, title, setup, submit, remove) {
     if (!ready()) return;
     close();
+    const t = strings(getLang());
     trigger = anchor;
     anchor.classList.add("editing");
     form = el("form", "branch-form");
@@ -239,10 +396,10 @@ export function createDiagram(root, onChange, showJSON) {
     const run = fn => {
       try { fn(); } catch (e) { error.textContent = e.message; }
     };
-    if (remove) actions.append(button("削除", "remove", () => run(remove)));
-    const apply = el("button", "primary", "適用");
+    if (remove) actions.append(button(t.deleteBtn, "remove", () => run(remove)));
+    const apply = el("button", "primary", t.applyBtn);
     apply.type = "submit";
-    actions.append(button("キャンセル", "quiet", close), apply);
+    actions.append(button(t.cancelBtn, "quiet", close), apply);
     form.append(el("strong", "", title), grid, error, actions);
     anchor.after(form);
     setup(grid);
@@ -261,10 +418,11 @@ export function createDiagram(root, onChange, showJSON) {
   }
 
   function metadata(anchor, name) {
+    const t = strings(getLang());
     const concept = name ? model.concepts[name] : undefined;
-    edit(anchor, name ? name + " を編集" : "概念を追加", grid => metadataFields(grid, concept), data => {
+    edit(anchor, name ? t.editName(name) : t.addConceptTitle, grid => metadataFields(grid, concept, t), data => {
       const id = name || data.id.trim();
-      if (!name && Object.hasOwn(model.concepts, id)) throw new Error("同じ ID の概念があります。");
+      if (!name && Object.hasOwn(model.concepts, id)) throw new Error(t.dupConcept);
       const value = { ...concept };
       for (const key of ["label", "comment", "definition"]) {
         if (data[key]) value[key] = data[key];
@@ -276,10 +434,11 @@ export function createDiagram(root, onChange, showJSON) {
   }
 
   function newProperty(data, owner, path, existing) {
+    const t = strings(getLang());
     const changes = [];
     const id = existing || data.existing || data.id.trim();
     if (!data.existing) {
-      if (!existing && Object.hasOwn(model.properties ?? {}, id)) throw new Error("同じ ID のプロパティがあります。");
+      if (!existing && Object.hasOwn(model.properties ?? {}, id)) throw new Error(t.dupProp);
       const prop = existing ? { ...model.properties[id] } : { type: data.type };
       for (const key of ["label", "range", "functional"]) {
         if (data[key]) prop[key] = key === "functional" ? true : data[key];
@@ -294,20 +453,24 @@ export function createDiagram(root, onChange, showJSON) {
   }
 
   function modify(anchor, path, old, append = false) {
+    const lang = getLang();
+    const t = strings(lang);
+    const sectionLabels = sectionLabelsFor(lang);
     const [, owner, key] = path;
     const existing = old !== undefined;
-    const title = (path.length > 4 ? "条件" : sectionLabels[key]) + (existing ? "を編集" : "を追加");
+    const base = path.length > 4 ? t.conditionLabel : sectionLabels[key];
+    const title = existing ? t.editTitle(base) : t.addTitle(base);
     const remove = existing && typeof path.at(-1) === "number"
       ? () => commit([removeRule(model, path)]) : undefined;
     if (key === "properties") {
-      edit(anchor, title, grid => propertyFields(grid, model, names, owner, old),
+      edit(anchor, title, grid => propertyFields(grid, model, names, owner, old, lang, t),
         data => newProperty(data, owner, path, old), remove);
       return;
     }
     const section = path.length > 4 ? "equivalentTo" : key;
     const allowed = (key === "disjointWith" || section === "subClassOf")
       ? Object.fromEntries(Object.entries(names).filter(([name]) => name !== owner)) : names;
-    edit(anchor, title, grid => ruleFields(grid, model, allowed, section, old), data => {
+    edit(anchor, title, grid => ruleFields(grid, model, allowed, section, old, lang, t), data => {
       let value = readRule(model, data, old);
       if (append) {
         const list = path.reduce((obj, k) => obj?.[k], model);
@@ -318,17 +481,20 @@ export function createDiagram(root, onChange, showJSON) {
   }
 
   function add(anchor, owner) {
-    edit(anchor, names[owner] + " に追加", grid => {
-      const kind = field(grid, "追加先", "section", select(sectionLabels), true);
+    const lang = getLang();
+    const t = strings(lang);
+    const sectionLabels = sectionLabelsFor(lang);
+    edit(anchor, t.addTo(names[owner]), grid => {
+      const kind = field(grid, t.addSection, "section", select(sectionLabels), true);
       const body = el("div", "form-grid wide");
       grid.append(body);
       kind.onchange = () => {
         body.replaceChildren();
-        if (kind.value === "properties") propertyFields(body, model, names, owner);
+        if (kind.value === "properties") propertyFields(body, model, names, owner, undefined, lang, t);
         else {
           const targets = kind.value === "equivalentTo" ? names :
             Object.fromEntries(Object.entries(names).filter(([name]) => name !== owner));
-          ruleFields(body, model, targets, kind.value);
+          ruleFields(body, model, targets, kind.value, undefined, lang, t);
         }
       };
       kind.onchange();
@@ -347,19 +513,19 @@ export function createDiagram(root, onChange, showJSON) {
     root.scrollTop = 0;
   }
 
-  function branch(rule, path) {
+  function branch(rule, path, lang, t, sectionLabels, typeLabels) {
     const item = el("li", "");
     const row = el("div", "branch");
     const property = path[2] === "properties";
     const spec = property ? model.properties[rule] : null;
     const node = spec ? {
       name: rule, label: spec.label || rule, children: [], reference: spec.range,
-      value: spec.vocabulary || typeLabels[spec.type || "object"], qualifier: spec.functional ? "単一値" : "",
-    } : describeRule(model, rule);
+      value: spec.vocabulary || typeLabels[spec.type || "object"], qualifier: spec.functional ? t.singleValue : "",
+    } : describeRule(model, rule, lang);
     const text = [node.label, node.qualifier, node.value, names[node.reference]].filter(Boolean).join(" ");
     const editRule = () => modify(row, path, rule);
     const description = node.reference && !node.label ? sectionLabels[path[2]] + " " + text : text;
-    const tile = button("", "rule-tile", editRule, description + " を編集");
+    const tile = button("", "rule-tile", editRule, t.editName(description));
     if (node.label) {
       const label = el("span", "rule-label", node.label || node.name);
       label.title = node.name ?? node.label;
@@ -374,23 +540,23 @@ export function createDiagram(root, onChange, showJSON) {
     tile.append(icon("edit"));
     row.append(tile);
     if (node.reference) {
-      const visit = iconButton("arrow", (names[node.reference] || node.reference) + " を表示", () => focus(node.reference));
+      const visit = iconButton("arrow", t.showTarget(names[node.reference] || node.reference), () => focus(node.reference));
       visit.classList.add("visit");
       row.append(visit);
     }
     if (rule.op === "union" || rule.op === "intersection") {
-      row.append(button("＋", "icon-action", () => modify(row, [...path, "of"], undefined, true), "グループに条件を追加"));
+      row.append(button("＋", "icon-action", () => modify(row, [...path, "of"], undefined, true), t.addToGroup));
     }
     item.append(row);
     if (node.children.length) {
       const children = el("ul", "tree");
-      for (const child of node.children) children.append(branch(child.rule, [...path, ...child.path]));
+      for (const child of node.children) children.append(branch(child.rule, [...path, ...child.path], lang, t, sectionLabels, typeLabels));
       item.append(children);
     }
     return item;
   }
 
-  function conceptCard(name, open) {
+  function conceptCard(name, open, lang, t, groupLabels, sectionLabels, typeLabels) {
     const concept = model.concepts[name];
     const card = el("details", "concept-card");
     card.dataset.name = name;
@@ -403,13 +569,13 @@ export function createDiagram(root, onChange, showJSON) {
     if (concept.label) nameLabel.append(el("small", "", name));
     heading.append(fold, icon("concept"), nameLabel);
     const actions = el("span", "concept-actions");
-    actions.append(iconButton("edit", names[name] + " を編集", () => {
+    actions.append(iconButton("edit", t.editName(names[name]), () => {
       card.open = true;
       metadata(heading, name);
-    }), button("＋ 追加", "add-rule", () => {
+    }), button(t.addRuleBtn, "add-rule", () => {
       card.open = true;
       add(heading, name);
-    }, names[name] + " に条件やプロパティを追加"));
+    }, t.addRuleTitle(names[name])));
     heading.append(actions);
     card.append(heading);
     if (concept.comment) card.append(el("p", "diagram-note", concept.comment));
@@ -422,23 +588,28 @@ export function createDiagram(root, onChange, showJSON) {
       const section = el("div", "tree-section");
       const head = el("div", "tree-label", key === "equivalentTo" && list.length > 1 ? groupLabels.intersection : label);
       const tree = el("ul", "tree");
-      list.forEach((r, i) => tree.append(branch(r, ["concepts", name, key, i])));
+      list.forEach((r, i) => tree.append(branch(r, ["concepts", name, key, i], lang, t, sectionLabels, typeLabels)));
       section.append(head, tree);
       card.append(section);
     }
-    if (!count) card.append(el("p", "diagram-note", "条件やプロパティを追加できます。"));
+    if (!count) card.append(el("p", "diagram-note", t.emptyConcept));
     return card;
   }
 
   function draw() {
     close();
+    const lang = getLang();
+    const t = strings(lang);
+    const groupLabels = groupLabelsFor(lang);
+    const sectionLabels = sectionLabelsFor(lang);
+    const typeLabels = typeLabelsFor(lang);
     const previous = new Map([...root.querySelectorAll("details")].map(d => [d.dataset.name, d.open]));
     const scroll = root.scrollTop;
     const list = Object.keys(names);
     if (!list.includes(active)) active = "";
     const tools = el("div", "diagram-tools");
-    const filter = select({ "": "すべての概念 (" + list.length + ")", ...names }, active);
-    filter.setAttribute("aria-label", "概念を絞り込む");
+    const filter = select({ "": t.allConcepts(list.length), ...names }, active);
+    filter.setAttribute("aria-label", t.filterLabel);
     filter.onchange = () => {
       focus(filter.value);
       filter.value = active;
@@ -446,7 +617,7 @@ export function createDiagram(root, onChange, showJSON) {
     tools.append(filter);
     let refresh;
     if (!active && list.length > 1) {
-      const toggle = iconButton("expand", "すべて展開", () => {
+      const toggle = iconButton("expand", t.expandAll, () => {
         if (!ready()) return;
         const cards = [...root.querySelectorAll("details")];
         expanded = cards.some(c => !c.open);
@@ -455,20 +626,20 @@ export function createDiagram(root, onChange, showJSON) {
       });
       refresh = () => {
         const allOpen = [...root.querySelectorAll("details")].every(c => c.open);
-        toggle.title = allOpen ? "すべて折りたたむ" : "すべて展開";
+        toggle.title = allOpen ? t.collapseAll : t.expandAll;
         toggle.setAttribute("aria-label", toggle.title);
         toggle.replaceChildren(icon(allOpen ? "collapse" : "expand"));
       };
       tools.append(toggle);
     }
-    tools.append(button("＋ 概念", "new-concept", () => metadata(tools), "概念を追加"));
+    tools.append(button(t.newConceptBtn, "new-concept", () => metadata(tools), t.addConceptTitle));
     root.replaceChildren(tools);
     if (model.comment) root.append(el("p", "diagram-note", model.comment));
     // Show definitions before structural classes so the first screen includes an editable rule.
     list.sort((a, b) => Number(Boolean(model.concepts[b].equivalentTo?.length)) - Number(Boolean(model.concepts[a].equivalentTo?.length)));
     for (const name of list) {
       if (active && name !== active) continue;
-      const card = conceptCard(name, active === name || (previous.get(name) ?? expanded ?? list.length <= 5));
+      const card = conceptCard(name, active === name || (previous.get(name) ?? expanded ?? list.length <= 5), lang, t, groupLabels, sectionLabels, typeLabels);
       if (refresh) card.ontoggle = refresh;
       root.append(card);
     }
@@ -481,12 +652,13 @@ export function createDiagram(root, onChange, showJSON) {
     current = text;
     undo.disabled = !past.length;
     redo.disabled = !future.length;
+    const lang = getLang();
     try {
-      model = diagramModel(text);
+      model = diagramModel(text, lang);
       names = Object.fromEntries(Object.entries(model.concepts).map(([id, c]) => [id, c.label || id]));
       draw();
     } catch (error) {
-      root.replaceChildren(el("p", "error", error.message), button("ルール定義で修正", "accent", showJSON));
+      root.replaceChildren(el("p", "error", error.message), button(strings(lang).fixInJson, "accent", showJSON));
     }
   }
   return { show, reset, ready };

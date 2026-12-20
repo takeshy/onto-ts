@@ -1,5 +1,6 @@
 import { createCaseView } from "/dist/editor-cases-view.js";
-import { statusNames as labels } from "/dist/editor-cases.js";
+import { statusNamesFor } from "/dist/editor-cases.js";
+import { normalizeEditorLang } from "/dist/editor-i18n.js";
 import { createDiagram } from "/dist/editor-view.js";
 import {
   answerQuestion, evaluateOntologySuite, extractOntologyTests, generateBoundaryTests,
@@ -11,20 +12,155 @@ const input = $("input"), output = $("output");
 const pretty = value => JSON.stringify(value, null, 2);
 const content = { definition: "", tests: "" };
 const positions = {};
+const STORAGE_KEY = "onto-ts-studio-lang";
+
+function initialLang() {
+  const param = new URLSearchParams(location.search).get("lang");
+  if (param) return normalizeEditorLang(param);
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) return normalizeEditorLang(saved);
+  } catch {}
+  return "en";
+}
+
+let lang = initialLang();
 let tab = "diagram", original, basename, schema, cases, timer, selected = 0;
 let rawTests = false, selectResult;
+
+function ui() {
+  return lang === "ja"
+    ? {
+        open: "開く",
+        save: "Markdown 保存",
+        loading: "読み込み中",
+        editorAria: "オントロジーエディタ",
+        diagram: "図解",
+        definition: "ルール定義",
+        tests: "テストデータ",
+        undo: "元に戻す",
+        redo: "やり直す",
+        listMode: "一覧",
+        format: "整形",
+        graphAria: "概念と関係図",
+        caseViewAria: "テストデータ一覧",
+        editHint: "条件をクリックして編集",
+        resultsAria: "判定結果",
+        resultsHeading: "テスト結果",
+        run: "再実行",
+        boundaries: "＋ 境界値テストを追加",
+        saveTypes: "型を保存 .ts",
+        numPlaceholder: "数値を入力",
+        valPlaceholder: "値を入力",
+        previewResult: (s) => "試算結果　" + s + "（テストデータは変更されません）",
+        tryBtn: "試算",
+        proofHeading: "判定の根拠",
+        factSource: (s) => "入力の出典　" + s,
+        ruleSource: (s) => "規則の出典　" + s,
+        defErrTitle: "ルール定義\n",
+        testErrTitle: "テストデータ\n",
+        caseErrTitle: (n) => "ケース " + n + "\n",
+        summary: (c, p) => c + " 概念　 /　 " + p + " プロパティ",
+        valid: "検証済み",
+        checkInput: "入力を確認",
+        metricPass: "テスト成功",
+        metricRules: "ルール網羅",
+        metricConcepts: "概念網羅",
+        addTestsWarning: "テストデータを追加してください。",
+        noExpWarning: (n) => "ケース " + n + "　期待値がないので判定のみ表示します。",
+        colHeaders: ["個体 / 概念", "期待値", "判定", ""],
+        noBoundaries: "追加できる境界値テストはありません。",
+        addedBoundaries: (n) => n + " 件を追加しました。現在のルールで生成した期待値を確認してください。",
+        sampleErr: "サンプルを開けません。",
+        sep: "　",
+      }
+    : {
+        open: "Open",
+        save: "Save Markdown",
+        loading: "Loading",
+        editorAria: "Ontology editor",
+        diagram: "Diagram",
+        definition: "Rules JSON",
+        tests: "Test data",
+        undo: "Undo",
+        redo: "Redo",
+        listMode: "Cards",
+        format: "Format",
+        graphAria: "Concepts and relations diagram",
+        caseViewAria: "Test data cards",
+        editHint: "Click a condition to edit",
+        resultsAria: "Test results",
+        resultsHeading: "Test results",
+        run: "Re-run",
+        boundaries: "+ Add boundary tests",
+        saveTypes: "Save types .ts",
+        numPlaceholder: "Enter a number",
+        valPlaceholder: "Enter a value",
+        previewResult: (s) => "Preview: " + s + " (test data is unchanged)",
+        tryBtn: "Try",
+        proofHeading: "Explanation",
+        factSource: (s) => "Input source: " + s,
+        ruleSource: (s) => "Rule citation: " + s,
+        defErrTitle: "Rules JSON\n",
+        testErrTitle: "Test data\n",
+        caseErrTitle: (n) => "Case " + n + "\n",
+        summary: (c, p) => c + (c === 1 ? " concept" : " concepts") + " / " + p + (p === 1 ? " property" : " properties"),
+        valid: "Validated",
+        checkInput: "Check input",
+        metricPass: "Tests passed",
+        metricRules: "Rule coverage",
+        metricConcepts: "Concept coverage",
+        addTestsWarning: "Add test data to run checks.",
+        noExpWarning: (n) => "Case " + n + ": no expectations set; showing actual outcomes only.",
+        colHeaders: ["Individual / Concept", "Expected", "Actual", ""],
+        noBoundaries: "No additional boundary tests to add.",
+        addedBoundaries: (n) => "Added " + n + (n === 1 ? " case" : " cases") + ". Review generated expectations against your specification.",
+        sampleErr: "Failed to load the sample ontology.",
+        sep: ": ",
+      };
+}
+
+function applyStaticLabels() {
+  const t = ui();
+  document.documentElement.lang = lang;
+  $("lang-en").setAttribute("aria-pressed", String(lang === "en"));
+  $("lang-ja").setAttribute("aria-pressed", String(lang === "ja"));
+  $("open-label").textContent = t.open;
+  $("save-label").textContent = t.save;
+  $("editor-section").setAttribute("aria-label", t.editorAria);
+  $("diagram-label").textContent = t.diagram;
+  $("definition").textContent = t.definition;
+  $("tests").textContent = t.tests;
+  $("undo").title = t.undo;
+  $("undo").setAttribute("aria-label", t.undo);
+  $("redo").title = t.redo;
+  $("redo").setAttribute("aria-label", t.redo);
+  $("test-mode").textContent = rawTests ? t.listMode : "JSON";
+  $("format-label").textContent = t.format;
+  $("test-format").textContent = t.format;
+  $("graph").setAttribute("aria-label", t.graphAria);
+  $("case-view").setAttribute("aria-label", t.caseViewAria);
+  $("edit-hint").textContent = t.editHint;
+  $("results-section").setAttribute("aria-label", t.resultsAria);
+  $("results-heading").textContent = t.resultsHeading;
+  $("run-label").textContent = t.run;
+  $("boundaries").textContent = t.boundaries;
+  $("types").textContent = t.saveTypes;
+}
+
 const inList = () => tab === "tests" && !rawTests;
+const getLang = () => lang;
 const caseView = createCaseView($("case-view"), $("case-history"), (text, id) => {
   content.tests = text;
   message();
   render({ internal: true, id });
-}, index => selectResult?.(index, "list"));
+}, index => selectResult?.(index, "list"), getLang);
 const tabs = ["diagram", "definition", "tests"];
 const diagram = createDiagram($("graph"), text => {
   content.definition = text;
   message();
   render();
-}, () => showTab("definition"));
+}, () => showTab("definition"), getLang);
 
 function ready() {
   if (inList()) return caseView.ready();
@@ -88,7 +224,7 @@ function showTab(name, raw = false, initialIndex) {
   $("code").hidden = $("position").hidden = visual || inList();
   $("format").hidden = tab !== "definition";
   $("test-mode").hidden = tab !== "tests";
-  $("test-mode").textContent = rawTests ? "一覧" : "JSON";
+  $("test-mode").textContent = rawTests ? ui().listMode : "JSON";
   $("test-format").hidden = !rawTests;
   $("case-view").hidden = $("case-history").hidden = !inList();
   for (const id of ["graph", "history", "edit-hint"]) $(id).hidden = !visual;
@@ -107,6 +243,8 @@ function showTab(name, raw = false, initialIndex) {
 }
 
 function previewQuestion(panel, snap, check, question) {
+  const t = ui();
+  const labels = statusNamesFor(lang);
   const form = element("form", "question");
   const label = element("label", "", question.question);
   label.htmlFor = "answer";
@@ -117,7 +255,7 @@ function previewQuestion(panel, snap, check, question) {
     for (const v of question.choices) answer.add(new Option(String(v), String(v)));
   } else {
     answer.type = { integer: "number", date: "date" }[question.type] || "text";
-    answer.placeholder = question.type === "integer" ? "数値を入力" : "値を入力";
+    answer.placeholder = question.type === "integer" ? t.numPlaceholder : t.valPlaceholder;
   }
   const result = element("p", "preview");
   form.onsubmit = event => {
@@ -126,59 +264,62 @@ function previewQuestion(panel, snap, check, question) {
       const value = question.type === "integer" ? Number(answer.value)
         : question.type === "boolean" ? answer.value === "true" : answer.value;
       const next = answerQuestion(snap, question, value);
-      result.textContent = "試算結果　" + labels[next.status(check.individual, check.concept)] + "（テストデータは変更されません）";
+      result.textContent = t.previewResult(labels[next.status(check.individual, check.concept)]);
     } catch (error) { result.textContent = error.message; }
   };
-  form.append(label, answer, element("button", "accent", "試算"), result);
+  form.append(label, answer, element("button", "accent", t.tryBtn), result);
   panel.append(form);
 }
 function showProof(panel, check) {
+  const t = ui();
   const { expected, ...facts } = cases[check.caseNumber - 1];
   const snap = worldFromFacts(schema, facts).reason();
   const { individual, concept } = check;
-  const opts = { concepts: [concept], lang: "ja" };
+  const opts = { concepts: [concept], lang };
   const report = snap.report(individual, opts).concepts[0];
-  panel.replaceChildren(element("h3", "", "判定の根拠"));
+  panel.replaceChildren(element("h3", "", t.proofHeading));
   const question = snap.nextQuestion(individual, opts);
   if (question) previewQuestion(panel, snap, check, question);
   for (const line of report.explanation.split("\n")) {
     panel.append(element("p", "reason", line.trim().replace(/(^|\s):(?=\w)/g, "$1")));
   }
-  for (const source of report.factSources ?? []) panel.append(element("p", "source-ref", "入力の出典　" + source.name));
-  for (const citation of report.citations) panel.append(element("p", "source-ref", "規則の出典　" + (citation.title || citation.id)));
+  for (const source of report.factSources ?? []) panel.append(element("p", "source-ref", t.factSource(source.name)));
+  for (const citation of report.citations) panel.append(element("p", "source-ref", t.ruleSource(citation.title || citation.id)));
 }
 
 function render({ internal = false, id, initialIndex } = {}) {
+  const t = ui();
+  const labels = statusNamesFor(lang);
   clearTimeout(timer);
   selectResult = null;
   output.replaceChildren();
   $("save").disabled = $("boundaries").disabled = $("types").disabled = true;
   try {
-    const validated = validateOntology(content.definition, { draft: true, lang: "ja" });
-    if (!validated.ok) throw new Error("ルール定義\n" + validated.issues.map(i => i.path + "　" + i.message).join("\n"));
+    const validated = validateOntology(content.definition, { draft: true, lang });
+    if (!validated.ok) throw new Error(t.defErrTitle + validated.issues.map(i => i.path + t.sep + i.message).join("\n"));
     schema = validated.schema;
     $("types").disabled = false;
     $("title").textContent = schema.title || basename;
-    $("summary").textContent = schema.concepts.size + " 概念　 /　 " + schema.properties.size + " プロパティ";
+    $("summary").textContent = t.summary(schema.concepts.size, schema.properties.size);
     let parsed;
-    try { parsed = JSON.parse(content.tests); } catch (e) { throw new Error("テストデータ\n" + e.message); }
+    try { parsed = JSON.parse(content.tests); } catch (e) { throw new Error(t.testErrTitle + e.message); }
     cases = Array.isArray(parsed) ? parsed : [parsed];
-    const suite = evaluateOntologySuite(schema, cases, { lang: "ja", coverage: true });
+    const suite = evaluateOntologySuite(schema, cases, { lang, coverage: true });
     const invalid = suite.errors.filter(e => e.code !== "no_expectations");
-    if (invalid.length) throw new Error(invalid.map(e => "ケース " + e.caseNumber + "\n" + e.message).join("\n"));
+    if (invalid.length) throw new Error(invalid.map(e => t.caseErrTitle(e.caseNumber) + e.message).join("\n"));
     $("save").disabled = $("boundaries").disabled = false;
     $("validity").className = "ok";
-    $("validity").textContent = "検証済み";
+    $("validity").textContent = t.valid;
     const { passed, coverage } = suite;
     const checks = [...suite.checks];
     const checked = checks.length;
     const summary = element("div", "metrics");
     for (const [title, count, total] of [
-      ["テスト成功", passed, checked], ["ルール網羅", coverage.rules.covered, coverage.rules.total],
-      ["概念網羅", coverage.concepts.covered, coverage.concepts.total],
+      [t.metricPass, passed, checked], [t.metricRules, coverage.rules.covered, coverage.rules.total],
+      [t.metricConcepts, coverage.concepts.covered, coverage.concepts.total],
     ]) {
       const metric = element("div", "metric");
-      const value = element("strong", title === "テスト成功" ? (count === total ? "pass" : "fail") : "", count);
+      const value = element("strong", title === t.metricPass ? (count === total ? "pass" : "fail") : "", count);
       value.append(element("small", "", " / " + total));
       const progress = element("progress", "");
       progress.max = total || 1;
@@ -187,13 +328,13 @@ function render({ internal = false, id, initialIndex } = {}) {
       summary.append(metric);
     }
     output.append(summary);
-    for (const issue of validated.lint) output.append(element("p", "warning", issue.path + "　" + issue.message));
+    for (const issue of validated.lint) output.append(element("p", "warning", issue.path + t.sep + issue.message));
     for (const e of suite.errors) {
       if (!e.caseNumber) {
-        output.append(element("p", "warning", "テストデータを追加してください。"));
+        output.append(element("p", "warning", t.addTestsWarning));
         continue;
       }
-      output.append(element("p", "warning", "ケース " + e.caseNumber + "　期待値がないので判定のみ表示します。"));
+      output.append(element("p", "warning", t.noExpWarning(e.caseNumber)));
       const facts = cases[e.caseNumber - 1];
       const snap = worldFromFacts(schema, facts).reason();
       for (const individual of snap.records.keys()) {
@@ -206,7 +347,7 @@ function render({ internal = false, id, initialIndex } = {}) {
     if (!checks.length) return;
     const rows = element("div", "rows");
     const head = element("div", "row head");
-    for (const text of ["個体 / 概念", "期待値", "判定", ""]) head.append(element("span", "", text));
+    for (const text of t.colHeaders) head.append(element("span", "", text));
     rows.append(head);
     const panel = element("div", "details");
     const choose = (index, origin) => {
@@ -244,13 +385,22 @@ function render({ internal = false, id, initialIndex } = {}) {
   } catch (error) {
     if (inList()) caseView.showError(error.message);
     $("validity").className = "fail";
-    $("validity").textContent = "入力を確認";
+    $("validity").textContent = t.checkInput;
     output.replaceChildren(element("div", "error", error.message));
   }
 }
 
+function switchLang(next) {
+  if (next === lang || !ready()) return;
+  lang = next;
+  try { localStorage.setItem(STORAGE_KEY, lang); } catch {}
+  applyStaticLabels();
+  if (tab === "diagram" && content.definition) diagram.show(content.definition);
+  if (content.definition) render({ internal: true });
+}
+
 function load(text, name) {
-  const valid = validateOntology(text, { draft: true, lang: "ja" });
+  const valid = validateOntology(text, { draft: true, lang });
   if (!valid.ok) throw new Error(valid.issues.map(i => i.path + " " + i.message).join("\n"));
   const tests = extractOntologyTests(text).map(block => JSON.parse(block));
   original = /^\s*[\[{]/.test(text) ? null : text;
@@ -265,6 +415,10 @@ function load(text, name) {
   showTab("diagram");
   render();
 }
+
+applyStaticLabels();
+$("lang-en").onclick = () => switchLang("en");
+$("lang-ja").onclick = () => switchLang("ja");
 
 for (const key of tabs) $(key).onclick = () => {
   if (key !== tab && ready()) showTab(key);
@@ -303,17 +457,18 @@ $("save").onclick = safe(() => ready() && download(basename + ".md", original
 $("types").onclick = safe(() => ready() && download(basename + ".ts", generateTypes(schema)));
 $("boundaries").onclick = safe(() => {
   if (!ready()) return;
+  const t = ui();
   const seen = new Set(cases.map(pretty));
   const tests = generateBoundaryTests(schema).filter(test => !seen.has(pretty(test)));
-  if (!tests.length) return message("追加できる境界値テストはありません。");
+  if (!tests.length) return message(t.noBoundaries);
   content.tests = pretty([...cases, ...tests]);
   selected = 0;
   showTab("tests", false, cases.length);
-  message(tests.length + " 件を追加しました。現在のルールで生成した期待値を確認してください。");
+  message(t.addedBoundaries(tests.length));
 });
 
 await safe(async () => {
   const response = await fetch("/examples/shipping.md");
-  if (!response.ok) throw new Error("サンプルを開けません。");
+  if (!response.ok) throw new Error(ui().sampleErr);
   load(await response.text(), "shipping.md");
 })();

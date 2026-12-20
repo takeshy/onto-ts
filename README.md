@@ -24,12 +24,12 @@ To run **onto-ts Studio** from a checkout, use Node.js 22.18.0 or later. Run `np
 npm run editor
 ```
 
-Open the local URL printed in the terminal. The editor loads the [free shipping example](examples/shipping.md). The interface is in Japanese.
+Open the local URL printed in the terminal. The editor loads the [free shipping example](examples/shipping.md). The interface defaults to English and can be switched between English and Japanese using the **EN / 日本語** toggle in the header (or `?lang=ja`).
 
 ![onto-ts Studio diagram view](docs/images/studio-diagram.png)
 
-1. In **図解** (diagram), click `Order total ≥ 5000`, change the lower bound to `4000`, and click **適用** (apply).
-2. Open **テストデータ** (test data) to see a card for each order. The expectations stay the same, so only the order totaling 4,200 shows **不一致** (mismatch). Click the comparison row to see why.
+1. In **Diagram**, click `Order total ≥ 5000`, change the lower bound to `4000`, and click **Apply**.
+2. Open **Test data** to see a card for each order. The expectations stay the same, so only the order totaling 4,200 shows **Mismatch**. Click the comparison row to see why.
 
 | Order | Total | Saved expectation | Result after the edit |
 | --- | ---: | --- | --- |
@@ -37,11 +37,11 @@ Open the local URL printed in the terminal. The editor loads the [free shipping 
 | `exact` | 5,000 | Entailed | Entailed |
 | `pending` | Missing | Unknown | Unknown |
 
-Use **編集** (edit) on a card to change inputs or expectations. Duplicate the case first to keep the original for comparison. Select **JSON** to edit the underlying data directly.
+Use **Edit** on a card to change inputs or expectations. Duplicate the case first to keep the original for comparison. Select **JSON** to edit the underlying data directly.
 
-Click **＋ 境界値テストを追加** (add boundary tests) to check totals of 3,999, 4,000, and 4,001 around the new threshold. The editor generates expectations from the current rules, so check them against your requirements before saving.
+Click **+ Add boundary tests** to check totals of 3,999, 4,000, and 4,001 around the new threshold. The editor generates expectations from the current rules, so check them against your requirements before saving.
 
-Use **開く** (open) to load Markdown, JSON-LD, or draft JSON. Files stay in the browser. There is no autosave, so use **Markdown 保存** (save Markdown) to download your changes.
+Use **Open** to load Markdown, JSON-LD, or draft JSON. Files stay in the browser. There is no autosave, so use **Save Markdown** to download your changes.
 
 ## Quick Start
 

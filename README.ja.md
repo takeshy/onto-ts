@@ -24,9 +24,9 @@ Node.js 22.18.0 以上で、リポジトリのルートから **onto-ts Studio**
 npm run editor
 ```
 
-ターミナルに表示されたローカル URL を開くと、[送料無料のサンプル](examples/shipping.md) が表示されます。
+ターミナルに表示されたローカル URL を開くと、[送料無料のサンプル](examples/shipping.md) が表示されます。既定は英語表示ですが、ヘッダーの **EN / 日本語** ボタン（または `?lang=ja`）で日本語に切り替えられます。
 
-![onto-ts Studio の図解画面](docs/images/studio-diagram.png)
+![onto-ts Studio の図解画面](docs/images/studio-diagram-ja.png)
 
 1. **図解** で `Order total ≥ 5000` をクリックし、下限を `4000` に変更して **適用** を押します。
 2. **テストデータ** で注文ごとのカードを確認します。期待値は元のままなので、4,200円の注文だけに **不一致** が表示されます。判定の行をクリックすると根拠を確認できます。
