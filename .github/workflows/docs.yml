@@ -39,8 +39,8 @@ jobs:
           cp -r MANUAL.md API.md guides _site/ja/
           cp README.ja.md _site/ja/README.md
           sed -i 's@\[English\](README.md) | \*\*日本語\*\* · \[ドキュメントサイト\](https://takeshy.github.io/onto-ts/#/ja/)@[English](/) | **日本語**@' _site/ja/README.md
-          sed -i 's@](docs/images/@](/images/@g' _site/ja/README.md
-          sed -i 's@](../docs/images/@](/images/@g' _site/ja/guides/*.md
+          sed -i 's@](docs/images/@](../images/@g' _site/ja/README.md
+          sed -i 's@](../docs/images/@](../../images/@g' _site/ja/guides/*.md
           sed -i -E 's@\]\(\.\./(examples|src|test)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/guides/*.md _site/ja/guides/*.md
           sed -i -E 's@\]\((test|examples|src)/@](https://github.com/takeshy/onto-ts/blob/main/\1/@g' _site/README.md _site/ja/README.md
           sed -i 's@](LICENSE)@](https://github.com/takeshy/onto-ts/blob/main/LICENSE)@' _site/README.md _site/ja/README.md
