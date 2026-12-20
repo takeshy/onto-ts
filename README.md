@@ -26,6 +26,8 @@ npm run editor
 
 Open the local URL printed in the terminal. The editor loads the [free shipping example](examples/shipping.md). The interface is in Japanese.
 
+![onto-ts Studio diagram view](docs/images/studio-diagram.png)
+
 1. In **図解** (diagram), click `Order total ≥ 5000`, change the lower bound to `4000`, and click **適用** (apply).
 2. Open **テストデータ** (test data) to see a card for each order. The expectations stay the same, so only the order totaling 4,200 shows **不一致** (mismatch). Click the comparison row to see why.
 

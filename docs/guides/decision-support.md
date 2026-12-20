@@ -88,6 +88,8 @@ npm run test:hermit:generated -- --replay case.json
 
 Run `npm run editor` from a checkout to build and start the loopback server. Open the printed URL. The shipping example opens in **図解** (diagram view). Click **Order total ≥ 5000**, change the lower bound to 4000 and click **適用** (apply). The 4,200 order now fails its check. Select the undecided row to try a value without changing the test.
 
+![onto-ts Studio diagram view](../images/studio-diagram.png)
+
 - Expand a concept to see definitions, necessary conditions, disjoint classes and properties. Follow arrows to referenced concepts. Use the filter to return to the full diagram.
 - The pencil beside a concept edits its label and notes. Use **＋ 追加** to add conditions or properties. Click a branch to edit comparisons, values or references. Editing a shared property affects every concept that uses it. Removing a property branch only detaches it from that concept.
 - Applying a change validates the schema, updates the definition JSON and runs the tests. Diagram undo and redo keep up to 50 edits. Opening another file or changing the definition JSON directly resets this history.
@@ -95,6 +97,8 @@ Run `npm run editor` from a checkout to build and start the loopback server. Ope
 ### Test data
 
 The **テストデータ** tab groups types, inputs, expectations and actual outcomes by individual. Cards distinguish zero, false and missing values. **不一致** marks a mismatch. Select a comparison for its explanation, or select a result to jump to the corresponding case and individual.
+
+![onto-ts Studio test data view](../images/studio-tests.png)
 
 - Click **編集** to edit types, values or expectations and **適用** to apply. Set the total on `pending` to 5000 to see the actual result change to entailed. Its expectation stays unknown until explicitly edited. Review expectations against the specification.
 - **＋ 個体を追加** adds an individual to the current case. **＋ ケース** starts an independent case. Use the copy button to compare variants. The arrows at the bottom undo and redo card edits.
