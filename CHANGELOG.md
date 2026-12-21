@@ -1,6 +1,6 @@
 # Changelog / 変更履歴
 
-## 1.1.0 · Unreleased / 公開準備中
+## 1.1.0 · 2026-12-22
 
 ### Added
 
@@ -21,7 +21,7 @@
 
 `schema.toTurtle()` は題名・版・表示名・出典・用語の詳細も出力し、事実の Turtle は日付を `xsd:date`、用語を語彙の IRI で書きます。以前の形式も `worldFromTurtle` で読み込めます。JSON-LD の定義（`owl:equivalentClass`）には親も条件として含めます。以前のファイルも同じ意味で読み込めますが、旧版の onto-ts は新しいファイルの親を追加の条件として読みます。
 
-## 1.0.0 · Unreleased / 公開準備中
+## 1.0.0 · 2026-12-20
 
 ### Upgrading from 0.6.1
 
