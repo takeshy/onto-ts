@@ -3,9 +3,8 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkPrefix } from "../jsonld.ts";
-import type { Snapshot } from "../snapshot.ts";
-import type { World } from "../world.ts";
+import { axiomsToTurtle, checkPrefix } from "onto-ts-core/integration";
+import type { Snapshot, World } from "onto-ts-core";
 
 export type HermitResult = "entailed" | "refuted" | "both_possible" | "inconsistent";
 export interface HermitQuery {
@@ -23,7 +22,7 @@ function ontology(world: World): string {
       throw new TypeError("HermiT comparison does not support vocabulary or date properties: " + spec.name);
     }
   }
-  const lines = [schema.toTurtle(), world.toTurtle()];
+  const lines = [axiomsToTurtle(schema), world.toTurtle()];
   for (const [id, record] of world.recordMap) {
     for (const prop of record.closedProperties) {
       const spec = schema.property(prop);

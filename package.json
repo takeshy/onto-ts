@@ -1,6 +1,6 @@
 {
   "name": "onto-ts",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Infer TypeScript object capabilities from ontology rules (TypeScript port of Onto)",
   "license": "Apache-2.0",
   "repository": {
@@ -9,6 +9,10 @@
   },
   "homepage": "https://takeshy.github.io/onto-ts/",
   "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/studio"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -16,14 +20,20 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./ai": {
+      "types": "./dist/ai.d.ts",
+      "import": "./dist/ai.js"
+    },
     "./hermit": {
       "types": "./dist/node/hermit.d.ts",
       "import": "./dist/node/hermit.js"
     }
   },
   "files": [
-    "dist",
-    "editor",
+    "dist/index.*",
+    "dist/ai.*",
+    "dist/node/cli.*",
+    "dist/node/hermit.*",
     "skills/onto-ts",
     "README.md",
     "LICENSE",
@@ -54,14 +64,20 @@
   },
   "scripts": {
     "editor": "npm run build && node dist/node/cli.js editor",
-    "build": "tsc",
-    "prepare": "tsc",
+    "storybook": "npm run build && npm run storybook -w onto-ts-studio --",
+    "build-storybook": "npm run build && npm run build-storybook -w onto-ts-studio --",
+    "build": "npm run build -w onto-ts-core && npm run build -w onto-ts-studio && tsc",
+    "prepare": "npm run build",
     "typecheck": "tsc -p tsconfig.check.json",
-    "test": "node --test test/*.test.ts",
-    "test:package": "node scripts/check-package.mjs",
+    "test": "npm run build && node --test test/*.test.ts",
+    "test:package": "npm run build && node scripts/check-package.mjs",
     "example:latte": "node examples/latte.ts",
     "test:hermit": "node test/hermit.integration.ts",
     "test:hermit:generated": "node test/hermit.generated.ts"
+  },
+  "dependencies": {
+    "onto-ts-core": "1.1.0",
+    "onto-ts-studio": "1.1.0"
   },
   "devDependencies": {
     "@types/jsonld": "^1.5.15",

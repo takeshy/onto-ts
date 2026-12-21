@@ -2,7 +2,9 @@
 
 ## Public interfaces in 1.x
 
-The supported interfaces are the documented exports of `onto-ts`, the optional Node.js entry point `onto-ts/hermit`, and the documented `onto-ts` commands, flags and machine-readable fields. The runtime uses ESM and requires Node.js 22.18.0 or later for Node usage. Browser consumers can use the core entry point without the file or Java helpers.
+The main entry points of `onto-ts` and `onto-ts-core` expose the same engine. `onto-ts-studio` depends on that engine and provides the local editor. `onto-ts/ai` re-exports `onto-ts-studio/ai`. The three packages use matching versions. Use package entry points instead of private files under `dist/` or `src/`.
+
+The supported interfaces are the documented exports of `onto-ts` and `onto-ts/ai`, the optional Node.js entry point `onto-ts/hermit`, and the documented `onto-ts` commands, flags and machine-readable fields. The runtime uses ESM and requires Node.js 22.18.0 or later for Node usage. Browser consumers can use the core and AI entry points without the file or Java helpers.
 
 Patch versions can correct inference, validation and diagnostic errors. Minor versions may add exports, optional inputs, result fields and commands. Removing a supported interface, making an optional input mandatory, or changing the meaning of an existing documented field incompatibly requires a major release. Consumers should tolerate additional output fields. Internal file paths, Studio markup, generated individual IDs, localized wording, proof traversal order and report layout may change. Store form answer keys and sessions instead of deriving IDs from path text.
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { describeRule, diagramModel, editDiagram, readRule, removeRule } from "../src/editor-model.ts";
+import { describeRule, diagramModel, editDiagram, readRule, removeRule } from "../packages/studio/src/editor-model.ts";
 import {
   evaluateOntologySuite, extractOntologyTests, schemaToJSON, updateOntologyDocument, validateOntology,
   type SchemaJSON,

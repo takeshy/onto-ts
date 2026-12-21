@@ -4,20 +4,49 @@
 
 - Node.js 22.18.0+ (uses native TypeScript execution for tests)
 - TypeScript 5.8 (`strict: true`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`, `exactOptionalPropertyTypes: true`)
-- Zero runtime dependencies
+- The engine in `onto-ts-core` has zero runtime dependencies
+
+## npm workspaces
+
+Run `npm ci` in the repository root. This builds Core, then Studio, then the root package, each with its own `dist/`.
+
+| Directory | Package | Responsibilities |
+| --- | --- | --- |
+| `packages/core/` | `onto-ts-core` | Inference, validation, data formats, decision tables and tests |
+| `packages/studio/` | `onto-ts-studio` | Browser UI, local server, AI and MCP plugins, Storybook |
+| Repository root | `onto-ts` | Core re-exports, CLI, HermiT and the existing AI entry point |
+
+Core has no Studio dependency. Studio imports the engine from `onto-ts-core` and `onto-ts-core/integration`. Use package entry points across workspaces. Build just the engine with `npm run build -w onto-ts-core`. Start the standalone editor with `npm start -w onto-ts-studio -- --port 4400`.
+
+For releases, keep package versions and internal dependency pins aligned. Release Core, Studio and the root package in that order. `npm run test:package` installs their tarballs offline in sequence into an isolated project and checks both launch commands, type declarations and existing entry points.
 
 ## Commands
 
 ```bash
 npm run editor                # Build and start onto-ts Studio (local web editor)
-npm run typecheck             # Type-check src, test, and examples
-npm run build                 # Emit dist/ with declaration files and source maps
+npm run storybook             # Start the Studio Storybook
+npm run build-storybook       # Generate static files in storybook-static/
+npm run typecheck             # Type-check all packages, tests and examples
+npm run build                 # Emit dist/ in each package with declarations and source maps
 npm test                      # Run all tests
 npm run test:package          # Pack and install into an isolated consumer
 npm run example:latte         # Run the latte example
 npm run test:hermit           # Run HermiT verification tests (requires JDK 17 + Maven)
 npm run test:hermit:generated # Run generated HermiT differential tests
 ```
+
+## Studio Storybook
+
+Run `npm ci` once in the repository root, then `npm run storybook`. Open the URL printed in the terminal (default `http://127.0.0.1:6007`). The preview works without a Studio server or API keys.
+
+- Edit the diagram in **Editor → Diagram**. Switch languages and sample policies in **Controls**.
+- **Workspace** exercises files with matching names in different directories, tabs, linked modules, history and AI/MCP access. Toggle **missing** under **Validate Folder** to simulate a missing dependency.
+- In **AI → Review Proposal**, adjust the minimum order amount and click **Apply** to run the checks again. **History → Restored After AI Edit** applies and restores a change automatically. See the assertions under **Interactions**.
+- Use **AI → Live Call** to switch voice providers and mute the call. Try enabling plugins and starting or stopping sharing under **Plugins** and **MCP**.
+
+Stories use Studio's HTML, CSS, editor and rule engine. In-browser simulations handle AI replies, CLI commands, voice and MCP sharing. They never use the microphone or contact a provider. The sharing URL is a placeholder. Changing stories or controls resets edits and preferences.
+
+Stories and simulated services live in `packages/studio/stories/`. After editing a package's `src/`, run `npm run build` to refresh `dist/`. Storybook stays out of the published packages.
 
 ## W3C OWL 2 Conformance & JSON-LD Tests
 

@@ -103,13 +103,23 @@ Add two order lines. Enter each product price and confirm that the list of lines
         }
       ],
       "owl:equivalentClass": {
-        "@type": "owl:Restriction",
-        "owl:onProperty": {
-          "@id": "ex:lines"
-        },
-        "owl:cardinality": {
-          "@type": "xsd:nonNegativeInteger",
-          "@value": "2"
+        "@type": "owl:Class",
+        "owl:intersectionOf": {
+          "@list": [
+            {
+              "@id": "ex:Order"
+            },
+            {
+              "@type": "owl:Restriction",
+              "owl:onProperty": {
+                "@id": "ex:lines"
+              },
+              "owl:cardinality": {
+                "@type": "xsd:nonNegativeInteger",
+                "@value": "2"
+              }
+            }
+          ]
         }
       }
     },
@@ -123,34 +133,44 @@ Add two order lines. Enter each product price and confirm that the list of lines
         }
       ],
       "owl:equivalentClass": {
-        "@type": "owl:Restriction",
-        "owl:onProperty": {
-          "@id": "ex:lines"
-        },
-        "owl:someValuesFrom": {
-          "@type": "owl:Restriction",
-          "owl:onProperty": {
-            "@id": "ex:product"
-          },
-          "owl:someValuesFrom": {
-            "@type": "owl:Restriction",
-            "owl:onProperty": {
-              "@id": "ex:price"
+        "@type": "owl:Class",
+        "owl:intersectionOf": {
+          "@list": [
+            {
+              "@id": "ex:Order"
             },
-            "owl:someValuesFrom": {
-              "@type": "rdfs:Datatype",
-              "owl:onDatatype": {
-                "@id": "xsd:integer"
+            {
+              "@type": "owl:Restriction",
+              "owl:onProperty": {
+                "@id": "ex:lines"
               },
-              "owl:withRestrictions": {
-                "@list": [
-                  {
-                    "xsd:minInclusive": 5000
+              "owl:someValuesFrom": {
+                "@type": "owl:Restriction",
+                "owl:onProperty": {
+                  "@id": "ex:product"
+                },
+                "owl:someValuesFrom": {
+                  "@type": "owl:Restriction",
+                  "owl:onProperty": {
+                    "@id": "ex:price"
+                  },
+                  "owl:someValuesFrom": {
+                    "@type": "rdfs:Datatype",
+                    "owl:onDatatype": {
+                      "@id": "xsd:integer"
+                    },
+                    "owl:withRestrictions": {
+                      "@list": [
+                        {
+                          "xsd:minInclusive": 5000
+                        }
+                      ]
+                    }
                   }
-                ]
+                }
               }
             }
-          }
+          ]
         }
       }
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import jsonld from "jsonld";
-import { Parser, type Quad } from "n3";
+import { Parser, Writer, type Quad } from "n3";
 import {
   evaluateFacts, evaluateOntologyTest, extractOntologyFacts, extractOntologyJSON, ontologyDocument, schemaFromJSON, schemaFromJSONLD,
   schemaToJSON, schemaToJSONLD, schemaToTurtle, validateOntology, SchemaJSONError,
@@ -140,4 +140,77 @@ it("refuses unsupported expressions, remote contexts and compact drafts as persi
   assert.equal(validateOntology(draft).ok, false);
   assert.equal(validateOntology(draft, { draft: true }).ok, true);
   assert.equal(validateOntology("```json\n" + JSON.stringify(draft) + "\n```").ok, false);
+});
+
+it("exports Turtle with the same graph as JSON-LD", async () => {
+  const canonize = (input: object | string, options = {}) =>
+    jsonld.canonize(input as never, { algorithm: "RDFC-1.0", format: "application/n-quads", canonizeOptions: { maxWorkFactor: 3 }, ...options } as never);
+  const tricky = schemaFromJSON({
+    format: "onto-schema/1", prefix: "https://example.org/x#", title: '「試験」 "quoted"\n2行目 \\', version: "2",
+    sources: { "規程 第1条": { title: "規程", resource: "https://example.org/a b", note: "注" } },
+    vocabularies: { Colors: { title: "色", terms: { red: { label: "赤", code: "01", altLabels: ["あか", "レッド"] }, crimson: { broader: ["red"], deprecated: true, replacedBy: "red" } } } },
+    properties: { amount: { type: "integer", functional: true, label: "金額" }, day: { type: "date" }, ok: { type: "boolean" }, color: { vocabulary: "Colors" }, owner: { type: "object" } },
+    concepts: {
+      Parent: { annotations: [{ kind: "pref_label", text: "Parent", lang: "en" }], keys: [["amount", "day"]] },
+      Child: { sources: ["規程 第1条"], subClassOf: [{ parent: "Parent", sources: ["規程 第1条"] }], equivalentTo: [
+        { op: "union", of: [{ op: "hasValue", property: "ok", value: true }, { op: "not", of: { op: "hasValue", property: "color", value: "red" } }] },
+        { op: "dataSome", property: "day", range: { gte: "2026-01-01" } }, { op: "min", property: "owner", count: 2, isA: "Parent" },
+      ] },
+    },
+  });
+  const schemas = [tricky, ...["../examples/shipping.md", "../examples/purchase-policy.md", "./fixtures/shori-kubun.json"].map(path => {
+    const valid = validateOntology(readFileSync(new URL(path, import.meta.url), "utf8"), { draft: true });
+    assert.ok(valid.ok);
+    return valid.schema;
+  })];
+  for (const schema of schemas) {
+    const nquads = new Writer({ format: "N-Quads" }).quadsToString(new Parser().parse(schemaToTurtle(schema)));
+    assert.equal(await canonize(nquads, { inputFormat: "application/n-quads" }), await canonize(JSON.parse(JSON.stringify(schemaToJSONLD(schema)))));
+  }
+});
+
+it("round-trips terms and dates in facts using the IRIs of the exported schema", () => {
+  const schema = schemaFromJSON({ format: "onto-schema/1", prefix: "https://example.org/t#",
+    vocabularies: { Colors: { terms: { red: {} } } },
+    properties: { color: { vocabulary: "Colors" }, day: { type: "date" } },
+    concepts: { Red: { equivalentTo: [{ op: "hasValue", property: "color", value: "red" }] } } });
+  const world = schema.newWorld();
+  world.individual("a").set("color", "red").set("day", "2026-12-22");
+  world.individual("b").assertNot("color", "red");
+  const objects = (ttl: string, name: string) => new Parser().parse(ttl).filter(q => q.predicate.value.endsWith("#" + name)).map(q => q.object);
+  assert.equal(objects(world.toTurtle(), "color")[0]!.value, objects(schema.toTurtle(), "hasValue")[0]!.value);
+  assert.equal(objects(world.reason().toTurtle(), "day")[0]!.id, '"2026-12-22"^^http://www.w3.org/2001/XMLSchema#date');
+  assert.ok(schema.worldFromTurtle(world.toTurtle()).sameFacts(world));
+  assert.equal(schema.worldFromTurtle(":a :color :red .").get("a").get("color"), "red");
+});
+
+it("lists parents in JSON-LD definitions and reads both current and earlier forms", () => {
+  const some = { op: "some", property: "p", isA: "A" } as const;
+  const definition = (equivalentTo: unknown[], subClassOf: unknown[] = ["A", { parent: "B", sources: ["s"] }, { op: "all", property: "p", isA: "B" }]) => schemaFromJSON({
+    format: "onto-schema/1", prefix: "https://example.org/p#", sources: { s: { title: "S" } }, properties: { p: {} },
+    concepts: { A: {}, B: {}, C: {}, X: { subClassOf, equivalentTo } },
+  });
+  type Definition = Record<string, { "@list": unknown[] }>;
+  const node = (ld: { "@graph": Record<string, unknown>[] }) => ld["@graph"].find(n => n["@id"] === "ex:X")!;
+  const parts = (ld: { "@graph": Record<string, unknown>[] }) => (node(ld)["owl:equivalentClass"] as Definition)["owl:intersectionOf"]!["@list"];
+  for (const conditions of [
+    [some], [some, "C"], ["C"], ["A", some], [{ op: "union", of: ["A", "C"] }],
+    [{ op: "intersection", of: [some, "C"] }], [{ op: "intersection", of: ["A", "B", some] }],
+  ]) {
+    const schema = definition(conditions);
+    const ld = JSON.parse(JSON.stringify(schemaToJSONLD(schema)));
+    assert.deepEqual(parts(ld).slice(0, 2), [{ "@id": "ex:A" }, { "@id": "ex:B" }]);
+    assert.deepEqual(schemaToJSON(schemaFromJSONLD(ld)), schemaToJSON(schema), JSON.stringify(conditions));
+  }
+  // Files saved before parents were listed keep their conditions.
+  for (const conditions of [[some], [some, "C"]]) {
+    const schema = definition(conditions);
+    const ld = JSON.parse(JSON.stringify(schemaToJSONLD(schema)));
+    const rest = parts(ld).slice(2);
+    node(ld)["owl:equivalentClass"] = rest.length === 1 ? rest[0] : { "@type": "owl:Class", "owl:intersectionOf": { "@list": rest } };
+    assert.deepEqual(schemaToJSON(schemaFromJSONLD(ld)), schemaToJSON(schema));
+  }
+  // Without a named parent there is nothing to add.
+  const root = JSON.parse(JSON.stringify(schemaToJSONLD(definition([some], []))));
+  assert.equal((node(root)["owl:equivalentClass"] as Record<string, unknown>)["@type"], "owl:Restriction");
 });

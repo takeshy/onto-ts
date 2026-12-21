@@ -106,7 +106,7 @@ graph TD
 
 #### 便利になること ⑥：ブラウザでも動き、JSON-LD・LLM とそのまま連携できる
 
-ランタイム依存ゼロで Node.js とブラウザの両方で動作します。OWL 規則をオフラインの JSON-LD（`schemaToJSONLD` / `schemaFromJSONLD`）として保存したり、LLM が生成した下書き JSON（`schemaFromJSON` / `SCHEMA_JSON_SCHEMA`）をコード実行なしでそのまま読み込んで判定できます。
+推論エンジンの `onto-ts-core` はランタイム依存ゼロで Node.js とブラウザの両方で動作します。OWL 規則をオフラインの JSON-LD（`schemaToJSONLD` / `schemaFromJSONLD`）として保存したり、LLM が生成した下書き JSON（`schemaFromJSON` / `SCHEMA_JSON_SCHEMA`）をコード実行なしでそのまま読み込んで判定できます。
 
 ---
 
@@ -608,7 +608,7 @@ world.reason({ strictMethods: true });    // MethodConflictError を送出
 
 ### Q5. ブラウザでも動きますか？
 
-はい。ランタイム依存ゼロで Node.js 組み込みモジュールを静的 import しないため、そのままブラウザで動きます。保存・読み込みには `toJSON()` / `worldFromJSON()` を使ってください（ファイルパスの `save` / `load*` だけ Node.js 専用です）。
+はい。`onto-ts-core` はランタイム依存ゼロで Node.js 組み込みモジュールを静的 import しないため、そのままブラウザで動きます。保存・読み込みには `toJSON()` / `worldFromJSON()` を使ってください（ファイルパスの `save` / `load*` だけ Node.js 専用です）。
 
 ---
 

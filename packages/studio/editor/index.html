@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>onto-ts Studio</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/plugins.css">
+  <script type="importmap">
+    {"imports":{"onto-ts-core":"/core/index.js","onto-ts-core/integration":"/core/integration.js","markdown-it/browser":"/dist/markdown-it.js"}}
+  </script>
+  <script type="module" src="/start.js"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect x="0" y="0" width="34" height="34" rx="10" fill="#5846cd"/>
+        <path d="M9 22L17 9L25 22Z" stroke="#cec8ff" stroke-width="1.7" fill="none"/>
+        <g fill="white"><circle cx="9" cy="22" r="3.6"/><circle cx="17" cy="9" r="3.6"/><circle cx="25" cy="22" r="3.6"/></g>
+      </svg>onto-ts <span>Studio</span>
+    </div>
+    <div class="actions">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button id="lang-en" type="button" aria-pressed="true">EN</button>
+        <button id="lang-ja" type="button" aria-pressed="false">日本語</button>
+      </div>
+      <button id="plugins">Plugins</button>
+      <button id="mcp-toggle" hidden>MCP</button>
+      <button id="ai-toggle" class="accent" aria-expanded="false" aria-controls="assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1V7M16 4H22"/></svg>AI</button>
+    </div>
+  </div></header>
+  <main>
+    <button id="expand-tree" aria-controls="explorer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM9 4v16m4-11 3 3-3 3"/></svg><span></span></button>
+    <aside id="explorer">
+      <button id="fold-tree" class="quiet" aria-controls="explorer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM9 4v16m7-11-3 3 3 3"/></svg><span></span></button>
+      <div class="explorer-head">
+        <button id="tree-projects" aria-haspopup="dialog" disabled>
+          <span id="project-switch-label"></span>
+          <strong id="root-name"></strong>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+      <input id="add-files" type="file" multiple accept=".md,.json,.jsonld,.txt" hidden>
+      <input id="add-folder" type="file" webkitdirectory multiple hidden>
+      <div class="tree-actions">
+        <button id="upload-files" class="accent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M12 18v-7m-3 3 3-3 3 3"/></svg><span id="upload-files-label">Add files</span></button>
+        <button id="upload-folder" class="accent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V5h7l2 3h9v12zM12 18v-7m-3 3 3-3 3 3"/></svg><span id="upload-folder-label">Add folder</span></button>
+      </div>
+      <button id="tree-folders" class="quiet" aria-controls="file-tree" hidden></button>
+      <nav id="file-tree"></nav>
+      <small id="folder-count"></small>
+      <button id="check-folder" disabled></button>
+      <div class="batch-save">
+        <button id="save-all" class="primary" disabled></button>
+        <button id="save-all-more" class="accent" aria-controls="save-menu" aria-expanded="false" disabled>▾</button>
+      </div>
+      <div id="save-menu" role="group" aria-labelledby="save-heading" hidden>
+        <strong id="save-heading"></strong>
+        <button data-format="md">Markdown <span>.md</span></button>
+        <button data-format="ttl">Turtle <span>.ttl</span></button>
+        <button data-format="json">JSON <span>.json</span></button>
+        <button data-format="jsonld">JSON-LD <span>.jsonld</span></button>
+        <small id="save-hint"></small>
+      </div>
+    </aside>
+    <div class="workbench">
+    <div id="file-strip" hidden>
+      <nav id="file-tabs"></nav>
+    </div>
+    <div class="heading">
+      <div><div class="document-info">
+        <div class="eyebrow" id="document-kind">ONTOLOGY</div>
+        <button id="recovery" class="quiet" hidden aria-haspopup="dialog"></button>
+      </div><h1 id="title">Loading</h1></div>
+      <div class="heading-tools"><div id="summary"></div><button id="compare" disabled>History</button></div>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <div id="empty-project" hidden>
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="M5 12a3 3 0 0 1 3-3h12l5 5h15a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z" fill="#f1effc"/>
+        <path d="M24 21v11m-5.5-5.5h11"/>
+      </svg>
+      <h2 id="empty-heading"></h2>
+      <div class="empty-actions">
+        <button class="primary" id="empty-add-files"></button>
+        <button id="empty-add-folder"></button>
+      </div>
+      <p id="empty-hint"></p>
+    </div>
+    <div class="workspace">
+      <section class="editor" id="editor-section" aria-label="Ontology editor">
+        <div class="toolbar">
+          <div class="tabs">
+            <button aria-pressed="true" id="diagram"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/><path d="M6 9v6q0 3 3 3h4"/></svg><span id="diagram-label">Diagram</span></button>
+            <button aria-pressed="false" id="definition">Rules JSON</button>
+            <button aria-pressed="false" id="tests">Test data</button>
+          </div>
+          <div id="history">
+            <button id="undo" aria-label="Undo" title="Undo" class="icon-action" disabled><svg viewBox="0 0 24 24"><path d="m9 5-6 6 6 6M4 11h10a6 6 0 0 1 6 6v2"/></svg></button>
+            <button id="redo" aria-label="Redo" title="Redo" class="icon-action" disabled><svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m5-6H10a6 6 0 0 0-6 6v2"/></svg></button>
+          </div>
+          <button class="quiet" id="test-mode" hidden>JSON</button>
+          <button class="quiet" id="format" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16M8 10h12M8 15h9M4 20h10"/></svg><span id="format-label">Format</span></button>
+        </div>
+        <div id="graph" aria-label="Concepts and relations diagram"></div>
+        <div id="case-view" aria-label="Test data cards" hidden></div>
+        <div class="code" id="code" hidden>
+          <pre id="numbers" aria-hidden="true"></pre>
+          <div class="source">
+            <pre id="color" aria-hidden="true"></pre>
+            <textarea id="input" aria-label="Rules JSON" spellcheck="false" autocomplete="off" wrap="off"></textarea>
+          </div>
+        </div>
+        <div class="foot">
+          <span id="validity"></span>
+          <span id="edit-hint">Click a condition to edit</span>
+          <span id="position" hidden></span>
+          <div id="case-history" hidden></div>
+          <button class="quiet" id="test-format" hidden>Format</button>
+        </div>
+      </section>
+      <section class="results" id="results-section" aria-label="Test results">
+        <div class="toolbar">
+          <h2 id="results-heading">Test results</h2>
+          <button id="table" class="quiet" disabled>Decision table</button>
+          <button id="try-form" class="quiet" disabled>Try form</button>
+          <button id="run" class="accent"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></svg><span id="run-label">Re-run</span></button>
+        </div>
+        <div id="output" aria-live="polite"></div>
+        <div class="foot">
+          <button id="boundaries" class="quiet">+ Add boundary tests</button>
+          <button id="combinations" class="quiet" disabled>+ Combinations</button>
+          <button id="types" class="quiet">Save types .ts</button>
+        </div>
+      </section>
+      <section id="assistant" aria-labelledby="ai-title" hidden>
+        <div class="toolbar">
+          <h2 id="ai-title">AI assistant</h2>
+          <div class="ai-modes">
+            <button id="ai-chat-mode" class="quiet" aria-pressed="true">Chat</button>
+            <button id="ai-live-mode" class="quiet" aria-pressed="false">Live</button>
+          </div>
+          <button class="quiet" id="ai-settings">Models</button>
+          <button class="icon-action" id="ai-close" aria-label="Close">×</button>
+        </div>
+        <div class="ai-chats">
+          <div class="studio-line">
+            <button class="quiet" id="ai-history" aria-haspopup="dialog">History</button>
+            <span id="ai-current"></span>
+            <button class="quiet" id="ai-new">+ New</button>
+          </div>
+          <div id="ai-note" role="status" hidden></div>
+        </div>
+        <div id="ai-log" role="log" aria-live="polite">
+          <div id="ai-welcome"></div>
+          <div id="ai-messages"></div>
+          <div id="ai-transcripts" hidden></div>
+        </div>
+        <form id="ai-form">
+          <label id="ai-folder-label" hidden><input id="ai-folder" type="checkbox"><span id="ai-folder-text"></span></label>
+          <select id="ai-provider" aria-label="Model"></select>
+          <select id="ai-live-provider" aria-label="Live model" hidden></select>
+          <select id="ai-effort" aria-label="Reasoning effort" hidden></select>
+          <select id="ai-voice" aria-label="Voice" hidden></select>
+          <small id="ai-privacy"></small>
+          <div id="ai-resources">
+            <div class="ai-options">
+              <input id="ai-file" type="file" multiple hidden>
+              <button class="quiet" type="button" id="ai-attach">+ Attach</button>
+              <button class="quiet" type="button" id="ai-tools" aria-haspopup="dialog">Resources</button>
+              <button class="quiet" type="button" id="ai-web" aria-pressed="false">Web search</button>
+            </div>
+            <small id="ai-web-note" hidden></small>
+            <div id="ai-files" hidden></div>
+            <div id="ai-file-error" role="alert" hidden></div>
+          </div>
+          <textarea id="ai-input" rows="3" maxlength="32000" required></textarea>
+          <div><span id="ai-status" role="status"></span><button type="button" id="ai-mute" hidden></button><button class="primary" id="ai-send" type="submit"></button></div>
+        </form>
+      </section>
+    </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -85,7 +85,7 @@ spec(schema, (s) => {
 
 ## Turtle Export / Import & SPARQL
 
-Turtle export preserves ontology/class comments (`rdfs:comment`), datatype restrictions (`owl:withRestrictions`), and typed literals (`xsd:date`, `xsd:integer`, `xsd:boolean`).
+`schema.toTurtle()` writes the same content as JSON-LD: title, version, labels, comments, sources, terms and datatype restrictions. In both, `owl:equivalentClass` also lists the parents of a defined class, so OWL tools read the definition as onto-ts evaluates it. Earlier JSON-LD without the parents still loads. Dates use `xsd:date`, and term values use their vocabulary IRI.
 
 ```ts
 // Turtle export

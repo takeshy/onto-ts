@@ -9,8 +9,7 @@ import {
   evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
   schemaToJSON, validateOntology, worldFromFacts, type FactsJSON,
 } from "../index.ts";
-import { policyFor } from "../decision-table.ts";
-import { serveEditor } from "./editor.ts";
+import { policyFor } from "onto-ts-core/integration";
 import { verifyUnknown } from "./hermit.ts";
 
 const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
@@ -49,7 +48,7 @@ function read(path: string): string {
   return readFileSync(path === "-" ? 0 : path, "utf8").replace(/^\uFEFF/, "");
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
@@ -87,6 +86,7 @@ function main(): void {
   if (values["all-facts"] && command !== "report") throw new Error("Use --all-facts with report.");
   if (command === "editor") {
     if (positionals.length > 1) throw new Error(usage);
+    const { serveEditor } = await import("onto-ts-studio");
     return serveEditor(values.port === undefined ? undefined : Number(values.port));
   }
   if (command === "compose") {
@@ -269,7 +269,7 @@ function main(): void {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
   process.exitCode = 2;

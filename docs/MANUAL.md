@@ -604,7 +604,7 @@ To resolve precedence explicitly, define a sub-concept that inherits from both a
 
 ### Q5. Can I run `onto-ts` in the browser?
 
-Yes. `onto-ts` has zero runtime dependencies and avoids static imports of Node.js built-ins. Use `toJSON()` / `worldFromJSON()` in browsers (only `save(path)` / `load*(path)` require Node.js).
+Yes. `onto-ts-core` has zero runtime dependencies and avoids static imports of Node.js built-ins. Use `toJSON()` / `worldFromJSON()` in browsers (only `save(path)` / `load*(path)` require Node.js).
 
 ---
 

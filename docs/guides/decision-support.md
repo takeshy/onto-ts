@@ -106,7 +106,135 @@ The **Test data** tab groups types, inputs, expectations and actual outcomes by 
 
 ### Opening and saving files
 
-The editor opens Markdown, JSON-LD and draft JSON. The browser processes the selected file locally. Use **Save Markdown** to download a copy before leaving. It updates definition and test fences, keeping surrounding prose, frontmatter and unrelated examples. There is no autosave.
+The editor opens Markdown, JSON-LD and draft JSON locally in the browser. Writing to disk is always manual.
+
+- Use the save icon beside a file to update it in its original format. Ctrl+S (⌘S on Mac) saves the active file. The browser may request write access. Choose a destination for the sample or a new document. Browsers without direct file access download a copy.
+- Use **▾** next to the save icon to save a copy. Markdown includes tests and retains prose, frontmatter and unrelated examples. Turtle and JSON-LD include rules only. Turtle is export only and cannot be opened in Studio. A module that requires other files for validation can be saved as JSON.
+- If Studio detects an external edit, it stops the overwrite. Save a separate copy, then add the original to a new project. After restoring a previous version from **History**, use the save icon to write it back. Recovery includes revision history.
+
+### Projects and drafts
+
+The first visit opens the **default** project with one file, `shipping.md`. Later visits resume your last project.
+
+Choose **Hide files** above the file tree to close it, and **Show files** on the bar left in its place to bring it back. **Collapse all folders** and **Expand all folders** apply to every folder. An orange dot marks unsaved files, their tabs and their parent folders.
+
+The save icon beside a file saves it without switching tabs. **Save all** writes only modified files. Files with a save location update in place. For a batch with unbound files, choose a folder to write those files with their relative paths intact. Name conflicts, external edits and invalid input leave the affected files marked as unsaved.
+
+Choose a format from **▾** beside **Save all** to export copies of every file, modified or not, with their relative paths intact. Saving a copy leaves the original marked as modified.
+
+Choose **Switch project → + New project** at the top of the file tree, enter a name and select **Create**. The empty project survives a reload even before you add files.
+
+Use **Switch project** to resume, rename or delete individual projects from browser storage.
+
+**Add files** and **Add folder** add rules to the current project and skip existing paths. No files are sent to the server when adding them. On supported browsers, the save icon writes to the original file. Other browsers read a copy and download it on save.
+
+Return to the same hostname and port in the same browser to recover the last file or folder from IndexedDB. Studio restores rules, tests, unsaved JSON (including incomplete input), open tabs, the active document and view, and revision history. Finish changes in diagram and form editors before leaving.
+
+- Drafts save automatically. A status appears above the title only when recovery is off or cannot save. Open the settings from **Switch project → Recovery settings**. Recovery does not reread the disk. Save a separate copy of any drafts before adding the folder to a new project to pick up external edits. Supported browsers can retain file handles and may request write access again.
+- When another browser tab updates the saved workspace, the older tab pauses recovery. Click the status above the title to choose which work to keep. Recovery never enables AI folder access or MCP sharing.
+- Choose **Disable recovery and delete all projects** in **Recovery settings** to remove the local workspace copy. Original files, chat history and Knowledge remain intact. Clearing site data removes local recovery data. Use the save icon for changes that should persist on disk.
+
+### Working with folders
+
+1. Use **Add folder** to select a directory such as `examples`. Studio reads local Markdown, JSON-LD, draft JSON and text rule files recursively. It skips dotfiles, hidden directories, `node_modules` and unrelated documents.
+2. Open a file from the tree. Each tab keeps its own edits and **History**, even if you close it and reopen the file in the tree. A dot marks changes pending in the original file. Ctrl+S saves the active file. To keep rules apart, create a project with **+ New project** before adding them.
+3. **Validate folder** checks current edits, tests and duplicate names in each namespace. Declare dependencies with the CLI `compose` manifest fields `entry`, `modules`, `path` and `requires`. Only relative paths within the folder resolve. Inspect load order, missing dependencies, cycles and version mismatches. Successful compositions can be downloaded as JSON.
+4. Grant folder access in the assistant panel to let AI tools consult relative paths, valid definitions, test results and linked schemas. Proposals apply to the active file. Switching files starts a new chat. Earlier conversations remain in **AI → History**.
+5. Select files in **MCP** independently of AI folder access. Test data needs separate permission. Clients can query all selected files in one call. To target one file, call `list_workspace_files`, then pass an exact `filePath` to `get_current_schema`, `describe_ontology` or `classify_with_ontology`.
+
+### AI assistant
+
+Use **Plugins** to toggle AI and the MCP server independently. The browser remembers your switches. Open **AI → Models**, pick a provider, click **Fetch models** or enter an ID, then click **Add and select**. Switch between models at the bottom of the panel. For text APIs, choose a model supporting Chat Completions tool calls.
+
+Profiles and keys entered here live in server memory, shared between tabs using this Studio instance, until removed or the server stops. Alternatively, configure models at startup using these environment variables. Separate multiple model IDs with commas.
+
+| Model name | API key |
+| --- | --- |
+| `ONTO_TS_AI_OPENAI_MODEL` | `OPENAI_API_KEY` |
+| `ONTO_TS_AI_GEMINI_MODEL` | `GEMINI_API_KEY` |
+| `ONTO_TS_AI_ANTHROPIC_MODEL` | `ANTHROPIC_API_KEY` |
+| `ONTO_TS_AI_OLLAMA_MODEL` | — |
+| `ONTO_TS_AI_LM_STUDIO_MODEL` | — |
+| `ONTO_TS_AI_OPENROUTER_MODEL` | `OPENROUTER_API_KEY` |
+| `ONTO_TS_AI_OPENCODE_GO_MODEL` | `OPENCODE_GO_API_KEY` |
+| `ONTO_TS_AI_CODEX_MODEL` / `ONTO_TS_AI_CLAUDE_MODEL` | CLI |
+| `ONTO_TS_AI_GEMINI_LIVE_MODEL` | `GEMINI_API_KEY` |
+| `ONTO_TS_AI_OPENAI_REALTIME_MODEL` | `OPENAI_API_KEY` |
+| `ONTO_TS_AI_MODEL` + `ONTO_TS_AI_BASE_URL` | `ONTO_TS_AI_API_KEY` (optional) |
+
+Ollama uses `http://127.0.0.1:11434/v1`. For a custom provider, set an HTTPS or loopback HTTP base URL such as `http://127.0.0.1:8080/v1`. Studio appends `/chat/completions`. Keys stay on the Node.js server.
+
+```powershell
+$env:ONTO_TS_AI_OLLAMA_MODEL = "llama3.2"
+npx onto-ts editor
+```
+
+- **Send** shares up to eight earlier exchanges and requested tool results with the displayed provider. These can include the full definition, individual values and citations. Replies appear as they arrive. Studio formats Markdown headings, lists, tables and code when each reply finishes.
+- **AI → History** lists completed exchanges and Live transcripts saved automatically in IndexedDB for this browser, hostname and port. Any information in your messages and replies remains in history. Audio, connection keys, tool results and proposal controls are excluded.
+- **+ New**, switching files or models, and reloading start a fresh conversation. Reopen a chat with the same file name (including the root folder and relative path in folder mode), provider endpoint, model and folder access to continue it. Other chats and Live transcripts open for reading only. Use the trash icon and confirm to delete a conversation from this browser.
+- Ask “Explain the selected decision” or “Find gaps in test coverage.” Expand a tool name to inspect its result.
+- Request rule edits and new tests separately. Review the diff and test results before clicking **Apply**. Existing expectations stay fixed. After manual edits, ask for a fresh proposal. Undo rule changes in the diagram and test additions in the test cards. Save your work before opening a new draft.
+
+### Attachments, web search and resources
+
+Enter your question in **AI → Chat**. Selected material, attachments and tool results go to the answering model.
+
+- Choose **+ Attach**, drop files on the prompt or paste them. Each question can include up to six files and 6 MB total. Studio extracts up to 120,000 characters per UTF-8 text file or searchable PDF in the browser. Scanned PDFs require separate OCR. PNG, JPEG, WebP and GIF need an image-capable model. Claude CLI accepts text and PDFs.
+- Enable **Web search** for one question. For supported OpenAI, Gemini, Anthropic and OpenRouter models, Studio sends the question to search and includes the cited findings in the chat request. If search returns no sources, retry with search off. Codex CLI and Claude CLI choose their own queries and citations. Consider sensitive content and extra fees. Availability also depends on the account, model and CLI version.
+- Use **Resources → Knowledge** to import files or folders. The browser selects up to eight passages from checked files using query terms and opening passages. Attach a short file directly when the entire text matters.
+- Under **Resources → Skill**, select the bundled `onto-ts` skill or import Markdown files or folders containing `SKILL.md`. The model receives the selected instructions. Studio does not execute skill scripts or resolve references automatically. Add needed references under Knowledge.
+- Knowledge and Skills use IndexedDB in this browser. Import up to 100 files and 24 MB at a time. Direct file imports are selected immediately. Choose items after a folder import. Click × to deselect an item or the trash icon to delete it. History retains resource names and conversation text. Select resources and attachments again when reopening a saved chat.
+- Under **Resources → MCP**, enter a trusted Streamable HTTP URL and optional bearer token. Use HTTPS or loopback HTTP. Select the tools the model may see. The model receives tool descriptions and input schemas. Studio keeps endpoint credentials out of the catalog. Review the destination and arguments for each proposed call and click **Run tool** or **Decline**. Idle connections expire after 30 minutes.
+
+### Codex CLI and Claude CLI
+
+Install and sign in to the CLI, select it under **AI → Models** and click **Verify CLI** to check its version. Use `default` for the CLI's default model. Select reasoning effort in the assistant. Set `ONTO_TS_CODEX_PATH` or `ONTO_TS_CLAUDE_PATH` before startup to specify an executable or Node.js script if automatic detection fails.
+
+Studio runs the CLI in a temporary directory, sends the conversation and tool results over stdin and handles structured requests for Studio tools. Codex runs read-only with shell tools disabled. Claude runs in restricted mode. Built-in web search requires explicit selection. The CLI's service terms and costs apply.
+
+### Voice
+
+**AI → Live → Models** offers only Gemini Live and OpenAI Realtime. **AI → Chat → Models** excludes both. Switching tabs preserves the chat model and draft. Attachments, web search and resources are available in Chat.
+
+The voice picker offers `gemini-live-1`, `gpt-realtime-2.1` and `gpt-realtime-2.1-mini`. Spoken replies follow the Studio language. OpenAI Realtime updates the language during a call. Changing the language ends a Gemini Live call. Select **Start Live** again to use the new language.
+
+Add a Gemini Live model supporting BidiGenerateContent or an OpenAI Realtime voice model. Select a voice and click **Start Live**. Allow microphone access to send audio and tool results to the selected provider. Transcripts appear in the panel. Use **Mute** to pause input and **End** or close the panel to disconnect. Gemini uses WebSocket with an ephemeral token. OpenAI uses WebRTC with a server-side SDP exchange. Voice proposals still require **Apply**.
+
+### MCP server
+
+1. Enable the MCP server in **Plugins**. In **MCP**, select files. Use **Add files** to include other rules without replacing the current document. Choose **Start sharing** to publish a snapshot on the loopback address.
+2. Add the displayed Streamable HTTP URL to a trusted client on the same computer. Keep it private. Any local app with this URL can read the shared snapshot.
+3. Clients can call `describe_ontology`, `get_current_schema`, `classify_with_ontology` and `validate_ontology`. Selecting **Include test data** also enables `run_tests` and `analyze_coverage`. The server exposes no editing tools.
+4. Editing or switching files within a folder keeps the published snapshot unchanged. **Update snapshot** replaces the data for everyone with the same URL. Choose **Stop sharing** to revoke it before sharing with a different audience. Closing the browser tab or switching projects ends sharing. The snapshot expires after five minutes without renewal.
+
+Selecting one file uses that file. Selecting several automatically runs the request on all of them when the client omits `filePath`.
+
+In all-files mode, `list_workspace_files` returns `active: null`. Schema reads, descriptions, classifications, tests and coverage return a `results` array with `filePath`, `result` and `isError` for each file. Classification applies the same input to each file independently. An input error in one file leaves other results available. Names are local to each file. For reasoning across linked definitions, select a manifest to share its combined schema including the listed dependencies. `validate_ontology` checks only the supplied draft.
+
+### History
+
+Choose two revisions in **History**. **Diagram** compares the trees for edited concepts and tests. Red highlights removals and previous values, green highlights additions and new values. Use **Changes only** to hide unchanged branches. Check the pass counts and the cases whose verdicts or evidence changed. Switch to **Text** for the exact paths and values.
+
+**Restore this revision** restores the selected rules and tests and records the restoration. Studio keeps the opening version and latest 30 revisions of each file. Modules that only validate after linking can be edited and saved as individual JSON files. Save any revisions you need before opening a new folder or single file.
+
+### Using the shared tools in an app
+
+Here `markdown` contains the [shipping example](../examples/shipping.md). Offer `tools` to the model, then pass the requested name and parsed arguments to `runOntologyTool`. Your app handles all model requests.
+
+```ts
+import { ONTOLOGY_TOOLS, runOntologyTool } from "onto-ts/ai";
+import { validateOntology } from "onto-ts";
+
+const checked = validateOntology(markdown);
+if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
+const tools = ONTOLOGY_TOOLS.map(tool => ({ type: "function", function: tool }));
+const result = await runOntologyTool("classify_with_ontology", {
+  facts: JSON.stringify({ individuals: { order: { types: ["Order"], values: { total: 4200 } } } }),
+  concepts: ["FreeShipping"],
+}, { schema: checked.schema, lang: "en" });
+```
+
+`describe_ontology` returns concepts and typed properties. `classify_with_ontology` returns verdicts and missing facts. `validate_ontology` accepts an `ontology` string and optional test `facts`. Check schema validity and test outcomes separately before saving the returned Markdown. For multiple documents, use `loadSelectedFile` to resolve only explicitly selected IDs. For OKF, provide `activeBundleIds` and `loadOntology`. Never treat a model-supplied ID as a file path.
 
 ### Generating tests and measuring coverage
 
@@ -184,7 +312,7 @@ Open the [purchase example](../examples/purchase.md) in Studio. The fictional po
 
 ![onto-ts Studio decision form](../images/studio-form.png)
 
-Expand the result for its explanation. **Save answers** downloads the session, including undone answers. Use **Resume** with the same definition. **Add as test** saves a separate case in the editor. Check its expectation against the requirements before you use **Save Markdown**.
+Expand the result for its explanation. **Save answers** downloads the session, including undone answers. Use **Resume** with the same definition. **Add as test** saves a separate case in the editor. Check its expectation against the requirements before saving as Markdown.
 
 ```ts
 import { readFileSync } from "node:fs";

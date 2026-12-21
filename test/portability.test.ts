@@ -4,10 +4,11 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import ts from "typescript";
 import { define } from "../src/index.ts";
-import { sha256Hex } from "../src/sha256.ts";
+import { sha256Hex } from "../packages/core/src/sha256.ts";
 
-const srcDir = new URL("../src/", import.meta.url);
+const srcDir = new URL("../packages/core/src/", import.meta.url);
 
 function cafeSchema() {
   return define({ prefix: "https://example.org/cafe#" }, (s) => {
@@ -28,6 +29,17 @@ function withoutBuiltinModules(run: () => void): void {
 }
 
 describe("portability", () => {
+  it("keeps the Core dependency graph inside its workspace", () => {
+    for (const file of readdirSync(srcDir, { recursive: true, encoding: "utf8" }).filter(f => f.endsWith(".ts"))) {
+      const url = new URL(file.replaceAll("\\", "/"), srcDir);
+      const imports = ts.preProcessFile(readFileSync(url, "utf8")).importedFiles;
+      for (const { fileName } of imports) {
+        assert.ok(fileName.startsWith(".") && new URL(fileName, url).href.startsWith(srcDir.href),
+          file + " imports " + fileName);
+      }
+    }
+  });
+
   it("does not statically import Node.js built-in modules from the library", () => {
     for (const file of readdirSync(srcDir).filter((f) => f.endsWith(".ts"))) {
       const text = readFileSync(new URL(file, srcDir), "utf8");

@@ -87,6 +87,9 @@ Simplified approval requires an amount below 30,000 and confirmation that the pu
         "owl:intersectionOf": {
           "@list": [
             {
+              "@id": "ex:PurchaseRequest"
+            },
+            {
               "@type": "owl:Restriction",
               "owl:onProperty": {
                 "@id": "ex:amount"

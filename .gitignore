@@ -1,4 +1,6 @@
 node_modules/
 dist/
 _site/
+storybook-static/
+storybook*.log
 *.tsbuildinfo

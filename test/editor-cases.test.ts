@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import {
-  conceptLabel, editIndividual, individualFields, parseValue, readValues, removeIndividual, valueLabel,
-} from "../src/editor-cases.ts";
+  conceptLabel, editIndividual, individualFields, newTests, parseValue, readValues, removeIndividual, valueLabel,
+} from "../packages/studio/src/editor-cases.ts";
 import {
-  evaluateOntologySuite, extractOntologyTests, schemaFromJSON, updateOntologyDocument, validateOntology,
+  evaluateOntologySuite, extractOntologyTests, generateBoundaryTests, generateCombinationTests, schemaFromJSON, updateOntologyDocument, validateOntology,
   type OntologyTestJSON,
 } from "../src/index.ts";
 
@@ -112,4 +112,52 @@ it("round-trips edited expectations and linked test results across independent M
   const result = evaluateOntologySuite(valid.schema, saved);
   assert.equal(result.passed, 6);
   assert.deepEqual(result.checks.filter(c => c.individual === "pending").map(c => c.actual), ["unknown", "entailed"]);
+});
+
+it("adds only generated tests whose content is not checked yet, regardless of IDs", () => {
+  const text = readFileSync(new URL("../examples/shipping.md", import.meta.url), "utf8");
+  const result = validateOntology(text, { draft: true });
+  assert.ok(result.ok);
+  const existing: OntologyTestJSON[] = extractOntologyTests(text).map(block => JSON.parse(block));
+  const totals = (tests: readonly OntologyTestJSON[]) => tests.map(t => t.individuals.example!.values!.total);
+  const boundaries = newTests(result.schema, existing, generateBoundaryTests(result.schema));
+  assert.deepEqual(totals(boundaries), [4999, 5001]);
+  const combinations = generateCombinationTests(result.schema).tests;
+  assert.deepEqual(totals(newTests(result.schema, existing, combinations)), [4999, 5001]);
+  assert.deepEqual(newTests(result.schema, [...existing, ...boundaries], combinations), []);
+});
+
+it("ignores key order, array form and citations, but not facts, concepts or links", () => {
+  const added = (existing: OntologyTestJSON, generated: OntologyTestJSON) => newTests(schema, [existing], [generated]).length;
+  const goal = { Ready: "entailed" } as const;
+  const generated: OntologyTestJSON = {
+    individuals: { example: { types: ["Order"], values: { posted: true, tags: ["a", "b"] } } }, expected: { example: goal },
+  };
+  const existing: OntologyTestJSON = {
+    sources: { memo: { name: "Memo" } },
+    individuals: { mine: { values: { tags: ["b", "a"], posted: [true] }, types: ["Order"], valueSources: { posted: ["memo"] } } },
+    expected: { mine: goal },
+  };
+  assert.equal(added(existing, generated), 0);
+  assert.equal(added({ ...existing, expected: { mine: { Order: "entailed" } } }, generated), 1);
+  assert.equal(added({ ...existing, individuals: { mine: { ...existing.individuals.mine, closed: ["tags"] } } }, generated), 1);
+  // Another record referring to "mine" may affect its result, so only an identical test matches.
+  const linked = { ...existing, individuals: { ...existing.individuals, other: { values: { owner: "mine" } } } };
+  assert.equal(added(linked, generated), 1);
+  assert.equal(added(linked, linked), 0);
+});
+
+it("does not split tests whose individuals affect each other through a key", () => {
+  const keyed = schemaFromJSON({
+    format: "onto-schema/1", prefix: "https://example.org/keys#",
+    properties: { code: { type: "string", functional: true } },
+    concepts: { Item: { keys: [["code"]] }, Special: {} },
+  });
+  const item = { types: ["Item"], values: { code: "x" } };
+  const pair: OntologyTestJSON = {
+    individuals: { a: item, b: { ...item, types: ["Item", "Special"] } }, expected: { a: { Special: "entailed" } },
+  };
+  assert.equal(evaluateOntologySuite(keyed, pair).passed, 1);
+  const alone: OntologyTestJSON = { individuals: { example: item }, expected: { example: { Special: "unknown" } } };
+  assert.equal(newTests(keyed, [pair], [alone]).length, 1);
 });

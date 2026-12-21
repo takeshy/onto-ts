@@ -85,7 +85,7 @@ spec(schema, (s) => {
 
 ## Turtle 入出力と SPARQL
 
-Turtle 出力ではオントロジー・概念の補足（`rdfs:comment`）、データ型制約（`owl:withRestrictions`）、および型付きリテラル（`xsd:date` / `xsd:integer` / `xsd:boolean`）も保持されます。
+`schema.toTurtle()` は JSON-LD と同じ内容（題名・版・表示名・補足・出典・用語・データ型制約）を出力します。どちらも、親を持つ概念の `owl:equivalentClass` には親を条件として含めます。onto-ts の判定と同じ意味を OWL ツールに伝えるためです。親を含まない以前の JSON-LD も読み込めます。日付は `xsd:date`、用語の値は語彙の IRI で出力します。
 
 ```ts
 // Turtle 出力

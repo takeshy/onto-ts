@@ -2,9 +2,19 @@
  
 Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from ontology rules, and expose concept methods with full TypeScript type safety.
 
+## Packages
+
+| Package | Purpose |
+| --- | --- |
+| `onto-ts-core` | Inference, validation, JSON-LD, testing and decision tools. Use `npm install onto-ts-core` for just the engine. |
+| `onto-ts-studio` | Local editor, AI and MCP plugins. Start it with `npx onto-ts-studio`. |
+| `onto-ts` | Existing library imports, the CLI, `onto-ts/ai`, and `onto-ts/hermit`. The command `npx onto-ts editor` starts Studio. |
+
+In a checkout, run `npm ci` at the repository root. The workspaces use local packages. Run `npm run editor` or `npm start -w onto-ts-studio`.
+
 ## Features
 
-- **Zero-dependency, pure TypeScript (ESM)**: Does not statically import Node.js built-ins, so it runs in both Node.js and browsers. Only file I/O helpers (`world.save` / `schema.loadWorld`, etc.) are Node.js-only; in browsers, use the JSON methods (`toJSON()` / `worldFromJSON()`).
+- **Dependency-free engine** — `onto-ts-core` runs in Node.js and browsers. Use `toJSON()` and `worldFromJSON()` in the browser. File path helpers such as `world.save` require Node.js.
 - **Discriminated-union narrowing with `switch / case`**: Entering `case "entailed":` or `case "DairyFree":` on `classify` / `match` automatically narrows the individual type to include the concept's methods and prevents forgetting the `unknown` case.
 - **Immutable snapshots**: `Snapshot` returned by `world.reason()` is frozen and unaffected by later edits.
 - **Explanations & conflict detection**: `explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`.
@@ -38,7 +48,29 @@ Use **Edit** on a card to change inputs or expectations. Duplicate the case firs
 
 Click **+ Add boundary tests** to check totals of 3,999, 4,000, and 4,001 around the new threshold. The editor generates expectations from the current rules, so check them against your requirements before saving.
 
-Use **Open** to load Markdown, JSON-LD, or draft JSON. Files stay in the browser. There is no autosave, so use **Save Markdown** to download your changes.
+Use **Add files** to load Markdown, JSON-LD, or draft JSON locally. On supported browsers, the save icon in the file tree or Ctrl+S (⌘S on Mac) writes to the original file. Use **▾** beside a file for a copy, or beside **Save all** to copy every file. Markdown includes tests. Turtle and JSON-LD contain rules only, and Studio cannot open Turtle files. Browsers without direct file access download a copy. Writing to disk is always manual.
+
+### Studio plugins and history
+
+- **Add folder** loads nested rules into a file tree with tabs and per-file history. **Validate folder** checks tests and manifest dependencies. AI and MCP folder access are separate opt-ins.
+- Toggle the assistant and MCP server independently in **Plugins**. Editing works with both disabled.
+- Use **AI → Models** to add Codex CLI, Claude CLI, cloud APIs or a local LLM. Select a separate voice model under **Live**.
+- Attach files in **Chat** and enable **Web search** on supported models. Open **Resources** to choose Knowledge, Skills and external MCP tools.
+- **AI → History** lists chats and Live transcripts saved in this browser. Select a chat to reopen it, use its trash icon to delete it, or choose **+ New** to start a separate conversation.
+- In **MCP**, select which rules to share and choose the default ontology. **Start sharing** publishes a read-only snapshot to local clients. Sharing is off by default.
+- **History** compares manual edits and applied AI proposals. Studio restores tabs, drafts and revisions for each project from IndexedDB in this browser.
+- Studio first opens the sample in **default**. Choose **Switch project → + New project** at the top of the file tree to name an empty project. Use **Add files** or **Add folder** to add rules to it without uploading them.
+
+To configure Ollama at startup, use the name of an installed tool-capable model in PowerShell.
+
+```powershell
+$env:ONTO_TS_AI_OLLAMA_MODEL = "llama3.2"
+npm run editor
+```
+
+Ask “Lower the free shipping threshold to 4,000.” Review the diff and test impact before clicking **Apply**. Existing expectations stay fixed. You can also draft a new document, explain a result or propose additional tests.
+
+Sending a message shares chat and tool results, which may include rules, test data and sources, with the selected provider. Keys stay on the Node.js server. See [provider setup and the `onto-ts/ai` API](guides/decision-support.md).
 
 ### Try a purchase approval
 
@@ -167,6 +199,8 @@ Keep the agents you use. Add `-g` to install for your user account. From this ch
 
 ```bash
 npm run editor         # Build and start onto-ts Studio (local web editor)
+npm run storybook      # Explore Studio with simulated AI, voice and MCP services
+npm run build-storybook # Build a static Storybook in storybook-static/
 npm run typecheck
 npm run build
 npm test

@@ -4,9 +4,19 @@
 
 オントロジー規則に沿ってデータを 3 値分類（`entailed` / `refuted` / `unknown`）し、推論結果に応じたメソッドを型安全に使えるようにします。
 
+## パッケージの選び方
+
+| パッケージ | 用途 |
+| --- | --- |
+| `onto-ts-core` | 推論、検証、JSON-LD、テスト、決定表。エンジンだけを使う場合は `npm install onto-ts-core` |
+| `onto-ts-studio` | ローカルエディタと AI・MCP プラグイン。`npx onto-ts-studio` で起動 |
+| `onto-ts` | 既存のライブラリ API、CLI、`onto-ts/ai`、`onto-ts/hermit`。`npx onto-ts editor` でも Studio を起動可能 |
+
+チェックアウトしたリポジトリでは、ルートで `npm ci` を実行するとローカルの各パッケージが連携します。起動は `npm run editor` または `npm start -w onto-ts-studio` です。
+
 ## 特徴
 
-- **ゼロ依存・純粋 TypeScript（ESM）**：Node.js の組み込みモジュールを先頭で import しないため、ブラウザでも動きます。ファイルへの保存・読み込み（`world.save` / `schema.loadWorld` など）だけは Node.js 専用です。ブラウザでは `toJSON()` と `worldFromJSON()` などの JSON 版を使ってください。
+- **ランタイム依存ゼロのエンジン** — `onto-ts-core` は Node.js とブラウザで動きます。ファイルへの保存・読み込み（`world.save` / `schema.loadWorld` など）は Node.js 専用です。ブラウザでは `toJSON()` と `worldFromJSON()` などの JSON 版を使ってください。
 - **判別共用体による `switch / case` 型確定**：`classify` や `match` の結果で `case "entailed":` / `case "DairyFree":` に入ると、概念のメソッド型が自動的に確定し、`unknown` の扱い忘れも防げます。
 - **不変スナップショット**：`world.reason()` が返す `Snapshot` は凍結されており、後続の編集の影響を受けません。
 - **根拠の説明と矛盾検出**：`explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`。
@@ -40,7 +50,29 @@ npm run editor
 
 **＋ 境界値テストを追加** を押すと、変更後の下限の前後と下限ちょうど（3,999円、4,000円、4,001円）を試せます。期待値は現在のルールから生成されるため、保存前に仕様と照らし合わせてください。
 
-**開く** で選んだ Markdown、JSON-LD、下書き JSON はブラウザ内で処理します。自動保存はないので、変更を残すには **Markdown 保存** でファイルをダウンロードしてください。
+**ファイルを追加** で選んだ Markdown、JSON-LD、下書き JSON はブラウザ内で処理します。対応ブラウザではファイル一覧の保存アイコンまたは Ctrl+S（Mac は ⌘S）で元ファイルを上書きします。各ファイルの右の **▾** ではそのファイル、**一括保存** の右の **▾** では全ファイルのコピーを、Markdown（定義とテスト）、Turtle・JSON-LD（定義のみ）で保存できます。Turtle は書き出し専用です。直接書き込めないブラウザではダウンロードします。元ファイルの更新は手動です。
+
+### Studio のプラグインと変更履歴
+
+- **フォルダを追加** でサブフォルダも読み込み、ツリーとタブでルールを切り替えます。**フォルダを検証** でテストやマニフェストの依存関係を確認できます。AI と MCP のフォルダ参照はそれぞれ任意です。
+- **プラグイン** で AI と MCP サーバーを個別に切り替えます。どちらもオフにして編集できます。
+- **AI → モデル** で Codex CLI、Claude CLI、クラウド API、ローカル LLM を登録します。**音声** タブで Gemini Live または OpenAI Realtime を別に選べます。
+- **チャット** でファイルを添付し、対応モデルでは **Web 検索** を使えます。**資料・ツール** で Knowledge、Skill、外部 MCP のツールを選びます。
+- **AI → 履歴** でこのブラウザに自動保存したチャットや Live の文字起こしを開けます。**＋ 新規** で別の会話を始め、履歴のごみ箱で会話ごとに削除できます。
+- **MCP** でルールを選び、**共有を開始** で同じ PC の外部 AI に読み取り専用で公開します。複数選ぶと、ファイル未指定時は各ファイルの結果をまとめて返します。初期状態では非公開です。
+- **変更履歴** で手動編集や AI 適用後の版を比較し、以前のルールとテストを復元できます。未保存の編集、タブ、履歴はプロジェクトごとに IndexedDB から自動復元します。
+- 初回はサンプル入りの **default** が開きます。ファイル一覧上部の **プロジェクトを切り替え → ＋ 新規作成** で空のプロジェクトを作れます。**ファイルを追加** または **フォルダを追加** でルールを今のプロジェクトに追加できます。
+
+Ollama を起動時から使う場合は、インストール済みのツール対応モデル名を PowerShell で指定します。
+
+```powershell
+$env:ONTO_TS_AI_OLLAMA_MODEL = "llama3.2"
+npm run editor
+```
+
+「送料無料の下限を4,000円に変更して」と送信すると、**適用** 前に差分とテストへの影響を確認できます。保存済みの期待値は変わりません。AI による新規作成、判定の説明、テストの追加も可能です。
+
+送信すると、選択したモデルに会話とツールの実行結果（ルール、テストデータ、出典など）が渡ります。キーは Node.js 側で管理します。[クラウドモデルの設定と `onto-ts/ai` の使い方](guides/decision-support.md)も参照してください。
 
 ### 購入申請を試す
 
@@ -169,6 +201,8 @@ npx skills add takeshy/onto-ts --skill onto-ts -a codex claude-code gemini-cli
 
 ```bash
 npm run editor         # ビルドして onto-ts Studio（Web エディタ）を起動
+npm run storybook      # Studio の画面と操作をモックで確認
+npm run build-storybook # 静的な Storybook を storybook-static/ に出力
 npm run typecheck
 npm run build
 npm test

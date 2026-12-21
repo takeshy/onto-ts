@@ -139,6 +139,9 @@ A fictional approval policy. Use purchase-table.json to apply exclusions and pri
         "owl:intersectionOf": {
           "@list": [
             {
+              "@id": "ex:PurchaseRequest"
+            },
+            {
               "@type": "owl:Restriction",
               "owl:onProperty": {
                 "@id": "ex:amount"
@@ -177,22 +180,32 @@ A fictional approval policy. Use purchase-table.json to apply exclusions and pri
         }
       ],
       "owl:equivalentClass": {
-        "@type": "owl:Restriction",
-        "owl:onProperty": {
-          "@id": "ex:net"
-        },
-        "owl:someValuesFrom": {
-          "@type": "rdfs:Datatype",
-          "owl:onDatatype": {
-            "@id": "xsd:integer"
-          },
-          "owl:withRestrictions": {
-            "@list": [
-              {
-                "xsd:maxExclusive": 20000
+        "@type": "owl:Class",
+        "owl:intersectionOf": {
+          "@list": [
+            {
+              "@id": "ex:PurchaseRequest"
+            },
+            {
+              "@type": "owl:Restriction",
+              "owl:onProperty": {
+                "@id": "ex:net"
+              },
+              "owl:someValuesFrom": {
+                "@type": "rdfs:Datatype",
+                "owl:onDatatype": {
+                  "@id": "xsd:integer"
+                },
+                "owl:withRestrictions": {
+                  "@list": [
+                    {
+                      "xsd:maxExclusive": 20000
+                    }
+                  ]
+                }
               }
-            ]
-          }
+            }
+          ]
         }
       }
     }

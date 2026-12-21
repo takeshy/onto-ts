@@ -8,7 +8,7 @@ import {
   factsJSONSchema, generateBoundaryTests, generateTypes, ontologyDocument, replayAudit,
   schemaFromJSON, schemaTimeline, updateOntologyDocument, validateOntology, worldFromFacts,
 } from "../src/index.ts";
-import { editorServer } from "../src/node/editor.ts";
+import { editorServer } from "../packages/studio/src/node/editor.ts";
 
 const shop = (gte = 5000) => schemaFromJSON({
   format: "onto-schema/1", prefix: "https://example.org/shop#", version: "v" + gte,
@@ -268,7 +268,16 @@ it("serves only local editor assets and the example, without a write endpoint", 
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const url = "http://127.0.0.1:" + address.port;
-    assert.match(await (await fetch(url)).text(), /onto-ts Studio/);
+    const page = await fetch(url);
+    const html = await page.text();
+    assert.match(html, /onto-ts Studio/);
+    const nonce = /type="importmap" nonce="([^"]+)"/.exec(html)?.[1];
+    assert.ok(nonce && page.headers.get("content-security-policy")?.includes("'nonce-" + nonce + "'"));
+    assert.match(html, /"onto-ts-core":"\/core\/index.js"/);
+    assert.equal((await fetch(url + "/core/index.js")).status, 200);
+    assert.equal((await fetch(url + "/core/integration.js")).status, 200);
+    assert.equal((await fetch(url + "/core/node/editor.js")).status, 404);
+    assert.match(await (await fetch(url + "/start.js")).text(), /mountStudio\(/);
     const app = await (await fetch(url + "/app.js")).text();
     assert.match(app, /createSuiteRunner\(/);
     assert.match(app, /openDecision\(/);

@@ -2,8 +2,15 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowJs": true,
     "types": ["node"],
+    "paths": {
+      "onto-ts-core": ["./packages/core/src/index.ts"],
+      "onto-ts-core/integration": ["./packages/core/src/integration.ts"],
+      "onto-ts-studio": ["./packages/studio/src/node/editor.ts"],
+      "onto-ts-studio/ai": ["./packages/studio/src/ai.ts"]
+    },
     "rootDir": "."
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "examples/**/*.ts"]
+  "include": ["src/**/*.ts", "packages/*/src/**/*.ts", "packages/studio/src/*.js", "test/**/*.ts", "examples/**/*.ts"]
 }

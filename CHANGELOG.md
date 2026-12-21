@@ -1,5 +1,26 @@
 # Changelog / 変更履歴
 
+## 1.1.0 · Unreleased / 公開準備中
+
+### Added
+
+- Split the dependency-free engine into `onto-ts-core` and the local editor into `onto-ts-studio`. The `onto-ts` package preserves its library exports, AI tools, HermiT adapter and CLI. Both `onto-ts editor` and `onto-ts-studio` start the same editor.
+- Studio folder workspaces with nested files, tabs, per-file revisions, cross-file validation and opt-in AI and MCP access.
+- A development Storybook for the Studio editor, AI chat and voice, revision history, plugins and MCP sharing, with simulated services.
+- Optional Studio assistant for rule drafts, test proposals and explanations, with review before applying changes. The `onto-ts/ai` entry point exposes the shared ontology tools.
+- Studio plugins for provider profiles, Codex and Claude CLI, Gemini Live, OpenAI Realtime and read-only MCP sharing. Compare and restore local rule and test revisions in History.
+
+### Changed
+
+- `schema.toTurtle()` now includes the title, version, labels, sources and term details that JSON-LD already had. Facts in Turtle write dates as `xsd:date` and vocabulary terms with the IRI the schema uses. `worldFromTurtle` still reads the previous form.
+- JSON-LD definitions now list the parents of a class in `owl:equivalentClass`, as Turtle does. OWL tools no longer infer the parent from the other conditions alone. Earlier files still load with the same meaning, but older onto-ts versions read the listed parents as extra conditions.
+
+### 1.0.0 からの変更
+
+エンジンを `onto-ts-core`、エディタを `onto-ts-studio` に分けました。`onto-ts` の公開 API と CLI は引き続き使えます。Studio にはフォルダ単位の編集、変更履歴、AI アシスタント、MCP 共有を追加しました。
+
+`schema.toTurtle()` は題名・版・表示名・出典・用語の詳細も出力し、事実の Turtle は日付を `xsd:date`、用語を語彙の IRI で書きます。以前の形式も `worldFromTurtle` で読み込めます。JSON-LD の定義（`owl:equivalentClass`）には親も条件として含めます。以前のファイルも同じ意味で読み込めますが、旧版の onto-ts は新しいファイルの親を追加の条件として読みます。
+
 ## 1.0.0 · Unreleased / 公開準備中
 
 ### Upgrading from 0.6.1

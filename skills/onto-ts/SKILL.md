@@ -20,7 +20,7 @@ The examples use onto-ts 1.x with Node.js 22.18 or later. Check the lockfile and
 
 - In a consuming project with onto-ts installed, use `npx --no-install onto-ts --help`. When adding the dependency, use the project's package manager (e.g. `npm install onto-ts`).
 - In the onto-ts checkout, run `npm run build` if needed and replace `npx --no-install onto-ts` with `node dist/node/cli.js`.
-- For visual editing, start Studio with `npx --no-install onto-ts editor`. Open the printed local URL, try a case and use **Save Markdown** to export edits. Studio keeps changes in memory until saved.
+- For visual editing, start Studio with `npx --no-install onto-ts editor`. Open the printed local URL and try a case. **Save file** updates the selected file on supported browsers. Use **▾ → Markdown** for a copy with tests. Studio can recover drafts and revisions from IndexedDB in the same browser. Only an explicit save writes to disk.
 - For a small reproducible case, use [discount.schema.json](assets/discount.schema.json) and [discount.tests.json](assets/discount.tests.json). Resolve both relative to this skill directory. Run commands from the project, passing the resolved paths.
 
 For the example below, substitute the two asset paths or the user's own files and IDs.

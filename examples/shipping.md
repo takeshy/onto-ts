@@ -56,22 +56,32 @@ Orders qualify for free shipping at a total of 5,000 or more. An order with no r
         }
       ],
       "owl:equivalentClass": {
-        "@type": "owl:Restriction",
-        "owl:onProperty": {
-          "@id": "ex:total"
-        },
-        "owl:someValuesFrom": {
-          "@type": "rdfs:Datatype",
-          "owl:onDatatype": {
-            "@id": "xsd:integer"
-          },
-          "owl:withRestrictions": {
-            "@list": [
-              {
-                "xsd:minInclusive": 5000
+        "@type": "owl:Class",
+        "owl:intersectionOf": {
+          "@list": [
+            {
+              "@id": "ex:Order"
+            },
+            {
+              "@type": "owl:Restriction",
+              "owl:onProperty": {
+                "@id": "ex:total"
+              },
+              "owl:someValuesFrom": {
+                "@type": "rdfs:Datatype",
+                "owl:onDatatype": {
+                  "@id": "xsd:integer"
+                },
+                "owl:withRestrictions": {
+                  "@list": [
+                    {
+                      "xsd:minInclusive": 5000
+                    }
+                  ]
+                }
               }
-            ]
-          }
+            }
+          ]
         }
       }
     }
