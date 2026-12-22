@@ -1,5 +1,13 @@
 # Changelog / 変更履歴
 
+## onto-ts 1.2.0 · onto-ts-core 1.2.0 · Unreleased
+
+- Decide many records at once with `evaluateBatch()` or `onto-ts batch rules.md rows.csv`. Each row is evaluated on its own, so an invalid or inconsistent row never blocks the others. The summary counts results, table outcomes and missing fields.
+- `parseBatchRows()` reads CSV, TSV, JSONL and JSON arrays. The CLI also decodes other encodings such as Shift_JIS.
+- `onto-ts` now requires `onto-ts-core` 1.2.0 or later within 1.x.
+
+`evaluateBatch()` と `onto-ts batch` で、多数のデータをまとめて判定できます。1行ずつ独立に判定するため、入力の誤りや矛盾がある行は他の行に影響しません。判定結果、決定表の結果、不足項目の件数も集計します。CLI は CSV、TSV、JSONL、JSON 配列を読み込み、Shift_JIS などの文字コードも指定できます。
+
 ## onto-ts-studio 1.2.0 · 2026-12-22
 
 - Use **▾ → Delete** to remove a file and its revision history from a Studio project. The original file stays on disk.

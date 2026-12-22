@@ -50,6 +50,7 @@ export { generateTypes } from "./generate-types.ts";
 export { questions, answerQuestion, type Question, type QuestionOptions } from "./questions.ts";
 export { SchemaTimeline, schemaTimeline, type SchemaPeriod } from "./schema-timeline.ts";
 export { auditSnapshot, replayAudit, type AuditOptions, type AuditRecord } from "./audit.ts";
+export { evaluateBatch, parseBatchRows, type BatchDecision, type BatchFormat, type BatchOptions, type BatchResult, type BatchRow, type BatchSummary } from "./batch.ts";
 export { ConceptMeta } from "./concept.ts";
 export {
   Conflict,

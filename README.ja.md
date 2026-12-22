@@ -187,6 +187,12 @@ npx onto-ts test examples/shipping.md --coverage
 
 エディタで保存した内容をテストするには、`examples/shipping.md` をダウンロードしたファイルのパスに置き換えます。[CLIと判定の確認](guides/decision-support.md) では、境界値テストと TypeScript 型の生成、質問の選択、集計、適用日ごとのルール管理、監査記録の再判定、HermiT との照合を紹介します。
 
+多数のデータを判定するには、CSV、JSONL、JSON 配列を `batch` に渡します。1行ずつ独立に判定し、結果と不足項目の件数を集計します。
+
+```bash
+npx onto-ts batch examples/purchase.md examples/purchases.csv --map examples/purchases-map.json --id-column request_no
+```
+
 ## Agent Skills
 
 [onto-ts スキル](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) を使うと、規程からのルール作成、未確定の原因調査、回帰テスト、TypeScript アプリへの組み込みを依頼できます。利用するプロジェクトで [skills CLI](https://github.com/vercel-labs/skills) を実行します。

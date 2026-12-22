@@ -17,6 +17,7 @@
 | AI ツール（`onto-ts/ai`・`onto-ts-studio/ai`） | `ONTOLOGY_TOOLS`, `runOntologyTool`, `isOntologyToolName`, `DESCRIBE_ONTOLOGY_TOOL_NAME`, `CLASSIFY_WITH_ONTOLOGY_TOOL_NAME`, `VALIDATE_ONTOLOGY_TOOL_NAME`, `FACTS_FORMAT` |
 | Studio サーバー（`onto-ts-studio`） | `editorServer`, `serveEditor` |
 | [判定フォームと入力マッピング](guides/decision-support.md) | `schema.formSubjects()`, `schema.form(concept, options)`, `schema.mapping(concept, paths, options)`, `form.evaluate(answers)`, `form.session()`, `form.resume(data)` |
+| [多数のデータの一括判定](guides/decision-support.md) | `evaluateBatch(schema, rows, { map, id, concept, judgements, table, text, details })`, `parseBatchRows(text, format)` |
 | 決定表・例外と診断 | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
 | 1.x の互換性 | [互換性方針](COMPATIBILITY.md)、`before.diff(after).removedTerms`、`removedVocabularies` |
 | 決定表の改定検査 | `compareOntologySuites(before, after, cases, { beforeTable, afterTable }).decisions` |

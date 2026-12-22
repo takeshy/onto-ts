@@ -185,6 +185,12 @@ npx onto-ts test examples/shipping.md --coverage
 
 To test your edits, replace `examples/shipping.md` with the path to the file you downloaded. The [CLI and decision support guide](guides/decision-support.md) covers boundary tests, generated TypeScript types, guided questions, aggregates, dated rules, audit replay and HermiT verification.
 
+To decide many records, pass a CSV, JSONL or JSON array to `batch`. Each row is decided on its own, and the summary counts results and missing fields.
+
+```bash
+npx onto-ts batch examples/purchase.md examples/purchases.csv --map examples/purchases-map.json --id-column request_no
+```
+
 ## Agent Skills
 
 The [onto-ts skill](https://github.com/takeshy/onto-ts/tree/main/skills/onto-ts) helps coding agents turn policies into tested rules, investigate unknown results and use the TypeScript API. Install it in a project with the [skills CLI](https://github.com/vercel-labs/skills).

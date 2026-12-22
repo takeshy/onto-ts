@@ -27,7 +27,7 @@ npx onto-ts verify examples/shipping.md --id pending --concept FreeShipping
 - Use Markdown, JSON-LD or an `onto-schema/1` draft as the definition. A file name of `-` reads stdin.
 - `test` runs every json block containing `individuals` in its own world. A separate JSON file can contain one case or an array. Each case needs at least one `expected` entry. Expectations are excluded from reasoning.
 - Commands operating on a single world use a separate facts JSON file or the first embedded test block. `diff` previews the given facts or the first document's embedded facts under both schemas. Without facts it compares definitions alone.
-- `types` prints TypeScript. `editor` prints its local URL. All other commands print JSON. Exit status 0 means success, 1 indicates failed checks, validation errors or inconsistency, and 2 indicates a usage, input or execution error. Lint warnings alone succeed.
+- `types` prints TypeScript. `editor` prints its local URL. `batch --format csv` prints CSV. All other commands print JSON. Exit status 0 means success, 1 indicates failed checks, validation errors or inconsistency, and 2 indicates a usage, input or execution error. Lint warnings alone succeed.
 
 ## Input fields and proposed changes
 
@@ -343,6 +343,33 @@ reopened.redo();
 - `form.evaluate(answers)` returns a report with explanations and citations, plus `facts`, `questions`, `visible` (answered or currently needed fields), and `missing` (field keys). Use `/` for nested links and `[1]`, `[2]` for subsequent rows. When deciding `FastTrack` directly, answer the parent membership key `@type/PurchaseRequest` in `missing` with a boolean.
 - Mappings follow dot-separated own data properties. They never evaluate code or convert strings to numbers. A missing path throws unless explicitly optional, as in `{ path: "approval.budget", optional: true }`. Null is unanswered. Zero and false are retained. Use `mapping.apply(data)` for facts and `mapping.evaluate(data)` for results. The default individual is `item`.
 - Clear an answer with `session.answer(key, null)`. Use `replace` for a full set of answers and `seek` to move to a history index. A new answer after undo discards subsequent history. Resuming an `onto/session/1` document checks the schema fingerprint, subject, individual, judgements and stored answers.
+
+## Deciding many rows
+
+`batch` evaluates each CSV, TSV, JSONL or JSON array row in its own world. The [sample rows](https://github.com/takeshy/onto-ts/blob/main/examples/purchases.csv) contain an approval, a rejection, a row with no budget answer and an amount with a comma.
+
+```bash
+npx onto-ts batch examples/purchase.md examples/purchases.csv \
+  --map examples/purchases-map.json --id-column request_no
+npx onto-ts batch examples/purchase.md examples/purchases.csv \
+  --map examples/purchases-map.json --id-column request_no --format csv > results.csv
+```
+
+- `--map` uses the same form field to input path mapping as `form --map`. Omit it when the column names match the form field keys. `summary.ignored` lists columns that were not read, which helps find misspellings.
+- A row describes the ontology's only form subject. Use `--concept` if there are several, and repeat `--judge` to choose the concepts to decide. An embedded decision table or `--table` adds the final `decision` for each row.
+- Each row has the status `ok`, `invalid_facts` or `inconsistent`. A row with `ok` contains its `concepts` and the `missing` fields that could settle unknown results. `summary` counts all of these. Exit status 1 means at least one row was invalid or inconsistent. Unknown results alone exit with 0.
+- An empty CSV cell is unanswered, including for text properties. Integers accept digits with an optional sign, booleans accept `true` or `false`, and dates use `YYYY-MM-DD`. Values such as `29,800` are reported as errors instead of guessed. A cell holds a single value.
+- `--format csv` writes the rows to stdout and the summary to stderr. `--details` adds the facts, explanations and citations to JSON output. Use `--encoding shift_jis` for a CSV saved in that encoding, and `--input csv` when reading stdin with `-`.
+
+```ts
+import { evaluateBatch } from "onto-ts";
+
+const { summary, rows } = evaluateBatch(schema, orders, {
+  id: "request_no", map: { amount: "transaction.amount", within_budget: { path: "approval.budget", optional: true } },
+});
+```
+
+For CSV text, pass the rows from `parseBatchRows(text, "csv")` with `text: true`. Rows cannot refer to each other. Use a single facts file when a decision depends on several records.
 
 ## Combined cases and revision impact
 

@@ -12,6 +12,7 @@ Use the project's version of the engine to check the actual rules and facts. Rep
 
 - **Write or revise rules from prose, OKF or other sources.** Read [Modeling and testing](references/modeling.md) for the draft format, citations, Markdown round trips, and regression checks.
 - **Add reasoning to an app.** Read [TypeScript integration](references/typescript.md) for validation, classification, guided input, saved sessions and decision tables.
+- **Decide many records.** Run `onto-ts batch rules.md rows.csv --id-column ID` (1.2 or later), or call `evaluateBatch`. Check `summary.ignored`, invalid rows and `summary.missing` before reporting totals.
 - **Investigate an existing decision.** Start with the commands below. Identify the actual individual ID and target concept from the data. Keep display labels separate from IDs.
 
 ## Run in the target project

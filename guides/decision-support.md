@@ -27,7 +27,7 @@ npx onto-ts verify examples/shipping.md --id pending --concept FreeShipping
 - 定義には Markdown、JSON-LD、`onto-schema/1` の下書き JSON が使えます。ファイル名の `-` は標準入力です。
 - `test` は Markdown 内の `individuals` を含むすべての json ブロックを独立に実行します。別ファイルで1件の JSON または配列も渡せます。各ケースに1件以上の `expected` が必要です。期待値は推論には使いません。
 - 1つの世界を扱うコマンドは、事実の JSON ファイルを省略すると最初のテストブロックを使います。`diff` は旧定義の事実で移行を試し、データがなければ定義だけを比較します。
-- `types` は TypeScript、`editor` は起動 URL、その他のコマンドは JSON を出力します。終了コードは成功が 0、検証・照合の失敗や不整合が 1、引数やファイルの誤り、外部ツールの実行失敗などが 2 です。`lint` は警告だけなら成功します。
+- `types` は TypeScript、`editor` は起動 URL、`batch --format csv` は CSV、その他のコマンドは JSON を出力します。終了コードは成功が 0、検証・照合の失敗や不整合が 1、引数やファイルの誤り、外部ツールの実行失敗などが 2 です。`lint` は警告だけなら成功します。
 
 ## 入力項目と判定を変える条件
 
@@ -343,6 +343,33 @@ reopened.redo();
 - `form.evaluate(answers)` は判定・出典・説明に加え、`visible`（回答済みか現在必要な欄）、`missing`（不足している欄のキー）、`questions`、`facts` を返します。関連先を `/` でつなぎ、明細の2件目以降を `[1]`、`[2]` と指定します。単独の `FastTrack` の判定で親の所属が必要なときは、`missing` にある `@type/PurchaseRequest` に真偽値で回答できます。
 - マッピングは自分自身が持つプロパティをドット区切りでたどります。式の実行や文字列から数値への変換は行いません。未定義のパスは入力ミスとしてエラーになります。省略可能な項目は `{ path: "approval.budget", optional: true }` と明記します。null は未回答、0 と false は回答です。`mapping.apply(data)` は事実、`mapping.evaluate(data)` は判定です。個体 ID の既定値は `item` です。
 - `session.answer(key, null)` は回答を消します。`replace` は全回答の置き換え、`seek` は履歴番号への移動です。取り消し後に新しく回答すると以後の履歴は消えます。`onto/session/1` の復元ではスキーマの指紋、対象、個体、判定項目と回答内容を照合します。
+
+## 多数のデータをまとめて判定する
+
+`batch` は CSV、TSV、JSONL、JSON 配列を読み込み、1行ずつ独立に判定します。[サンプル](../examples/purchases.csv) には、成立、不成立、予算が未回答の行と、金額にカンマが入った行があります。
+
+```bash
+npx onto-ts batch examples/purchase.md examples/purchases.csv \
+  --map examples/purchases-map.json --id-column request_no
+npx onto-ts batch examples/purchase.md examples/purchases.csv \
+  --map examples/purchases-map.json --id-column request_no --format csv > results.csv
+```
+
+- `--map` には `form --map` と同じ、フォームの項目から入力パスへの対応表を渡します。列名がフォームの項目キーと同じなら省略できます。読み取らなかった列は `summary.ignored` に出るので、列名の誤りを確認できます。
+- 1行は、フォームの対象概念1件を表します。候補が複数あるときは `--concept` で対象を選びます。判定する概念は `--judge` で指定でき、繰り返し使えます。決定表が埋め込まれている場合や `--table` を指定した場合は、各行に最終結果の `decision` が付きます。
+- 各行の `status` は `ok`、`invalid_facts`（入力の誤り）、`inconsistent`（矛盾）のいずれかです。`ok` の行には `concepts` の判定と、未確定を解消するための項目 `missing` が入ります。`summary` はそれぞれの件数です。入力の誤りか矛盾が1行でもあれば終了コードは1です。未確定だけなら0です。
+- CSV の空欄は、文字列の項目も含めて未回答です。整数は符号と数字だけ、真偽値は `true` か `false`、日付は `YYYY-MM-DD` で書きます。`29,800` のような値は推測せずエラーにします。1つのセルに書ける値は1つです。
+- `--format csv` は各行を標準出力、集計を標準エラーに出します。`--details` を付けると JSON に事実、説明、出典が加わります。Shift_JIS の CSV には `--encoding shift_jis`、標準入力の `-` には `--input csv` などを指定します。
+
+```ts
+import { evaluateBatch } from "onto-ts";
+
+const { summary, rows } = evaluateBatch(schema, orders, {
+  id: "request_no", map: { amount: "transaction.amount", within_budget: { path: "approval.budget", optional: true } },
+});
+```
+
+CSV の文字列は `parseBatchRows(text, "csv")` で行に分け、`text: true` を付けて渡します。行同士は参照できません。複数のデータにまたがる判定には、1つの事実ファイルを使ってください。
 
 ## 組み合わせテストと改定の影響
 

@@ -158,6 +158,7 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   const cases = join(skill, "assets", "discount.tests.json");
   assert.equal(cli("test", rules, cases, "--coverage").passed, 4);
   assert.equal(cli("question", rules, cases, "--id", "pending", "--concept", "MemberDiscount").property, "member");
+  writeFileSync(join(consumer, "rows.jsonl"), '{"amount":30000}\n');
   const sample = name => join(lib, "examples", name);
   const policy = sample("purchase-policy.md"), table = sample("purchase-table.json");
   assert.equal(cli("test", policy).passed, 12);
@@ -165,6 +166,8 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   assert.equal(cli("ci", policy, policy, "--table", table).ok, true);
   assert.equal(cli("derive", policy, "--id", "approved", "--formulas", sample("purchase-formulas.json"),
     "--bind", sample("purchase-bindings.json")).applied.net, 14900);
+  const batch = run([join(lib, manifest.bin["onto-ts"]), "batch", sample("purchase.md"), join(consumer, "rows.jsonl")]);
+  assert.equal(JSON.parse(batch).summary.concepts.FastTrack.refuted, 1);
   const versions = packages.map(pkg => pkg.name + "@" + pkg.version).join(", ");
   console.log("Verified " + versions + " on " + process.version + " (offline installs, types, both CLIs, editor assets, skill and README links)");
 } finally {

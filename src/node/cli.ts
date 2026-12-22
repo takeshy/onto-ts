@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, extname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   renderDecisionReport, checkOntologyRevision,
   compareOntologySuites, composeOntologies, generateCombinationTests,
   evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
   schemaToJSON, validateOntology, worldFromFacts, type FactsJSON,
+  evaluateBatch, parseBatchRows, type BatchResult, type FieldMapping,
 } from "../index.ts";
 import { policyFor } from "onto-ts-core/integration";
 import { verifyUnknown } from "./hermit.ts";
@@ -32,12 +33,15 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   question <ontology> [facts] --id ID [--concept C]
   audit <ontology> [facts] [--id ID] [--concept C]
   aggregate <ontology> [facts] --id ID --op sum|average|min|max --property P [--via P] [--range JSON] [--complete]
+  batch <ontology> <rows>                Decide each CSV, TSV, JSONL or JSON array row on its own [--concept C]
+        [--judge C]... [--map paths.json] [--id-column NAME] [--table file.json] [--details] [--format json|csv]
+        [--input csv|tsv|jsonl|json] [--encoding shift_jis]
   reason <ontology> [facts]              Return reports (optional --id and --concept)
   diff <before> <after> [facts]          Compare schemas and optionally preview facts
   facts-schema <ontology> [--concept C]  Generate an input JSON Schema
   counterfactuals <ontology> [facts] --id ID --concept C [--target entailed|refuted]
   verify <ontology> [facts] --id ID --concept C   Verify unknown with HermiT (JDK 17 + Maven)
-Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types and report.`;
+Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types, report and batch --format csv.`;
 
 function output(value: unknown, status = 0): void {
   console.log(JSON.stringify(value, null, 2));
@@ -46,6 +50,31 @@ function output(value: unknown, status = 0): void {
 
 function read(path: string): string {
   return readFileSync(path === "-" ? 0 : path, "utf8").replace(/^\uFEFF/, "");
+}
+
+/** Fail on undecodable bytes instead of deciding on garbled text. */
+function readRows(path: string, encoding = "utf-8"): string {
+  const decoder = new TextDecoder(encoding, { fatal: true });
+  try { return decoder.decode(readFileSync(path === "-" ? 0 : path)); }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new Error("Cannot read the rows as " + encoding + ". Specify --encoding, for example shift_jis.");
+  }
+}
+
+function batchCSV(result: BatchResult): string {
+  const { concepts, decisions } = result.summary;
+  const names = Object.keys(concepts);
+  const quote = (v: string | number) => /[",\r\n]/.test(String(v)) ? '"' + String(v).replaceAll('"', '""') + '"' : String(v);
+  const lines: (string | number)[][] = [["row", "id", "status", ...names, ...(decisions ? ["decision", "outcome"] : []), "missing", "message"]];
+  for (const row of result.rows) {
+    const ok = row.status === "ok" ? row : null;
+    const message = row.status === "invalid_facts" ? row.issues.map(i => i.path + ": " + i.message).join("\n")
+      : row.status === "inconsistent" ? row.conflicts.map(c => c.message).join("\n") : "";
+    lines.push([row.row, row.id ?? "", row.status, ...names.map(name => ok?.concepts[name] ?? ""),
+      ...(decisions ? [ok?.decision?.status ?? "", ok?.decision?.outcome ?? ""] : []), ok?.missing.join(" ") ?? "", message]);
+  }
+  return lines.map(line => line.map(quote).join(",") + "\n").join("");
 }
 
 async function main(): Promise<void> {
@@ -75,6 +104,11 @@ async function main(): Promise<void> {
       range: { type: "string" },
       complete: { type: "boolean" },
       target: { type: "string" },
+      "id-column": { type: "string" },
+      judge: { type: "string", multiple: true },
+      input: { type: "string" },
+      encoding: { type: "string" },
+      details: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -100,7 +134,7 @@ async function main(): Promise<void> {
     return output(schemaToJSON(schema));
   }
   const compare = command === "diff" || command === "compare" || command === "ci";
-  const commands = ["ci", "table", "derive", "report", "compare", "combinations", "form", "calculate", "validate", "lint", "test", "boundaries", "types", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
+  const commands = ["batch", "ci", "table", "derive", "report", "compare", "combinations", "form", "calculate", "validate", "lint", "test", "boundaries", "types", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
   if (!commands.includes(command) || !path || (compare && !second) ||
     positionals.length > (compare ? 4 : ["validate", "lint", "facts-schema", "types"].includes(command) ? 2 : 3)) {
     throw new Error(usage);
@@ -136,6 +170,33 @@ async function main(): Promise<void> {
     if (!second) return output(form);
     const data = JSON.parse(read(second));
     return output(values.map ? schema.mapping(values.concept, JSON.parse(read(values.map)), options).evaluate(data) : form.evaluate(data));
+  }
+
+  if (command === "batch") {
+    if (!second) throw new Error("Provide a file of rows.");
+    const format = values.format ?? "json";
+    if (format !== "json" && format !== "csv") throw new Error("Use --format json or csv.");
+    const input = values.input ?? (second === "-" ? undefined : extname(second).slice(1).toLowerCase());
+    if (input !== "csv" && input !== "tsv" && input !== "json" && input !== "jsonl") throw new Error("Specify --input csv, tsv, jsonl or json.");
+    const { columns, rows } = parseBatchRows(readRows(second, values.encoding), input);
+    const map: FieldMapping | undefined = values.map ? JSON.parse(read(values.map)) : undefined;
+    const idColumn = values["id-column"];
+    if (columns) {
+      // A missing column is one mistake, not one per row.
+      const required = [...(idColumn !== undefined ? [idColumn] : []),
+        ...Object.values(map ?? {}).flatMap(spec => typeof spec === "string" ? [spec] : spec?.optional ? [] : [spec?.path])];
+      const absent = required.filter(name => !columns.includes(name));
+      if (absent.length) throw new Error("Missing columns: " + absent.join(", ") + ". Found: " + columns.join(", "));
+    }
+    const result = evaluateBatch(schema, rows, { lang: values.lang, text: columns !== null, details: values.details ?? false,
+      ...(values.concept ? { concept: values.concept } : {}), ...(values.judge ? { judgements: values.judge } : {}), ...(map ? { map } : {}),
+      ...(idColumn !== undefined ? { id: idColumn } : {}), ...(values.table ? { table: JSON.parse(read(values.table)) } : {}) });
+    const code = result.summary.ok === result.summary.rows ? 0 : 1;
+    if (format === "json") return output(result, code);
+    process.stdout.write(batchCSV(result));
+    console.error(JSON.stringify(result.summary));
+    process.exitCode = code;
+    return;
   }
 
   const policy = () => policyFor(schema, values.table ? JSON.parse(read(values.table)) : undefined);

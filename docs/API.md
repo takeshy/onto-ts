@@ -17,6 +17,7 @@ An overview of public entry points across `onto-ts`, `onto-ts-core`, and `onto-t
 | AI tools (`onto-ts/ai`, `onto-ts-studio/ai`) | `ONTOLOGY_TOOLS`, `runOntologyTool`, `isOntologyToolName`, `DESCRIBE_ONTOLOGY_TOOL_NAME`, `CLASSIFY_WITH_ONTOLOGY_TOOL_NAME`, `VALIDATE_ONTOLOGY_TOOL_NAME`, `FACTS_FORMAT` |
 | Studio server (`onto-ts-studio`) | `editorServer`, `serveEditor` |
 | [Decision forms and mapping](guides/decision-support.md) | `schema.formSubjects()`, `schema.form(concept, options)`, `schema.mapping(concept, paths, options)`, `form.evaluate(answers)`, `form.session()`, `form.resume(data)` |
+| [Batch decisions](guides/decision-support.md) | `evaluateBatch(schema, rows, { map, id, concept, judgements, table, text, details })`, `parseBatchRows(text, format)` |
 | Decision tables, exceptions and diagnostics | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
 | Compatibility in 1.x | [Compatibility policy](../COMPATIBILITY.md), `before.diff(after).removedTerms`, `removedVocabularies` |
 | Decision table revisions | `compareOntologySuites(before, after, cases, { beforeTable, afterTable }).decisions` |

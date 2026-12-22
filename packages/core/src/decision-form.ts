@@ -241,9 +241,13 @@ export class DecisionForm {
   }
 
   evaluate(answers: FormAnswers = {}) {
-    const facts = this.facts(answers);
+    return this.evaluateFacts(this.facts(answers), answers, this.judgements);
+  }
+
+  /** @internal Reuse facts built from the same answers, and limit the questions to the given concepts. */
+  evaluateFacts(facts: FactsJSON, answers: FormAnswers, concepts: readonly string[]) {
     const snap = worldFromFacts(this.schema, facts).reason();
-    const options = { lang: this.lang, concepts: this.judgements, recursive: true };
+    const options = { lang: this.lang, concepts, recursive: true };
     const report = snap.report(this.individual, options);
     const pending = questions(snap, this.individual, options);
     const { groups, fields } = this.layout(answers);
@@ -348,9 +352,10 @@ export class DecisionSession {
 }
 
 /** Read only own data properties. Never execute expressions or getters in user-provided mappings. */
-function readPath(data: unknown, path: string): unknown {
+export function readPath(data: unknown, parts: readonly string[]): unknown {
   let current = data;
-  for (const part of path.split(".")) {
+  const path = parts.join(".");
+  for (const part of parts) {
     if (current == null) return undefined;
     if (typeof current !== "object") throw new TypeError("Expected an object along " + path);
     const descriptor = Object.getOwnPropertyDescriptor(current, part);
@@ -361,9 +366,9 @@ function readPath(data: unknown, path: string): unknown {
   return current;
 }
 
-export function createMapping(form: DecisionForm, paths: FieldMapping) {
+export function bindPaths(form: DecisionForm, paths: FieldMapping) {
   if (!paths || typeof paths !== "object" || Array.isArray(paths)) throw new TypeError("Expected a field mapping.");
-  const bindings = Object.entries(paths).map(([key, spec]) => {
+  return Object.entries(paths).map(([key, spec]) => {
     const path = typeof spec === "string" ? spec : spec?.path;
     const optional = typeof spec === "string" ? false : spec?.optional ?? false;
     if (typeof path !== "string" || typeof optional !== "boolean" || path.split(".").some(p => !p ||
@@ -371,9 +376,13 @@ export function createMapping(form: DecisionForm, paths: FieldMapping) {
     form.layout({ [key]: null });
     return { key, path, optional };
   });
+}
+
+export function createMapping(form: DecisionForm, paths: FieldMapping) {
+  const bindings = bindPaths(form, paths);
   function answers(data: unknown): FormAnswers {
     const entries = bindings.map(({ key, path, optional }) => {
-      const value = readPath(data, path);
+      const value = readPath(data, path.split("."));
       if (value === undefined && !optional) throw new TypeError("Missing mapping path for " + key + ": " + path);
       return [key, value] as const;
     }).filter(([, v]) => v != null);

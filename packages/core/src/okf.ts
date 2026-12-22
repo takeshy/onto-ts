@@ -199,6 +199,14 @@ export function evaluateFacts(schema: Schema, facts: unknown, options: EvaluateO
 
 type EvaluationError = Exclude<EvaluationResult, { status: "ok" }>;
 
+export function conflictReports(schema: Schema, error: InconsistencyError, options: LanguageOptions) {
+  return error.conflicts.map((c) => ({
+    message: c.evidence.label(options),
+    explanation: c.toText(options),
+    citations: collectCitations(schema, c.evidence),
+  }));
+}
+
 function reasonFacts(schema: Schema, facts: unknown, options: LanguageOptions):
   EvaluationError | { status: "ok"; snapshot: Snapshot } {
   let world;
@@ -215,11 +223,7 @@ function reasonFacts(schema: Schema, facts: unknown, options: LanguageOptions):
     if (!(error instanceof InconsistencyError)) throw error;
     return {
       status: "inconsistent",
-      conflicts: error.conflicts.map((c) => ({
-        message: c.evidence.label(options),
-        explanation: c.toText(options),
-        citations: collectCitations(schema, c.evidence),
-      })),
+      conflicts: conflictReports(schema, error, options),
     };
   }
   return { status: "ok", snapshot };

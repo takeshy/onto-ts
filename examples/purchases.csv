@@ -1,0 +1,5 @@
+request_no,amount_yen,within_budget,note
+P-001,29800,true,Keyboard
+P-002,30000,true,Monitor
+P-003,29800,,"Chair, budget not confirmed"
+P-004,"29,800",true,Amount entered with a comma
