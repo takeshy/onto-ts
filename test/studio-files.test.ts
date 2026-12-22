@@ -89,6 +89,14 @@ it("restores a named empty project without loading the sample or treating missin
   assert.equal(populated?.files[0]?.doc.filename, "rules.md");
 });
 
+it("retains manifests and read errors after the last editable file is deleted", () => {
+  const folder = { root: "Orders", active: undefined, tabs: [], manifests: new Map([["manifest.json", "{}"]]),
+    issues: new Map([["broken.jsonld", "Invalid JSON"]]) };
+  const data = { enabled: true, header: { name: "Orders", empty: true, folder }, documents: [] };
+  assert.deepEqual(unpackProject(data), { empty: true, folder, files: [] });
+  assert.equal(unpackProject({ ...data, header: { ...data.header, empty: false } }), undefined);
+});
+
 it("recovers incomplete JSON separately from valid revisions and keeps the same write target through undo", () => {
   const source = { format: "md", raw: sample };
   const original = { source, original: sample, definition: "{}", tests: "[]", baselineDefinition: "{}",

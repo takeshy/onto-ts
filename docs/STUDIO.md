@@ -111,6 +111,7 @@ Click **Decision table** in the **Test results** toolbar to author prioritized p
 
 - **Add files**: Load local Markdown (`.md`), JSON-LD (`.jsonld`), or `onto-schema/1` draft JSON (`.json`) into the current project.
 - **Add folder**: Recursively loads rule files from a local directory into the file tree (skipping dotfiles and `node_modules`). Each tab keeps its own edits and revision history.
+- Choose **▾ → Delete** beside a file and confirm to remove it, its unsaved changes and its revision history from the current project. Files on disk stay intact. Deleting the last file leaves the project available for new files.
 - **Validate folder**: Checks all definitions, tests, duplicate names per namespace, and `compose` manifest dependencies (`entry`, `modules`, `path`, `requires`) across the folder.
 - **Saving**: Writing to disk is always manual. An orange dot marks unsaved changes.
   - Click the save icon beside a file or press **Ctrl+S** (**⌘S** on Mac) to overwrite the original file on supported browsers (other browsers download a copy). If Studio detects an external edit on disk, it prevents accidental overwrite.
@@ -177,6 +178,8 @@ Share your open rules as a read-only Streamable HTTP MCP server for trusted loca
 3. Copy the displayed loopback Streamable HTTP URL into your local MCP client.
 4. Available read-only tools: `list_workspace_files`, `describe_ontology`, `get_current_schema`, `classify_with_ontology`, `validate_ontology` (plus `run_tests` and `analyze_coverage` when test data is shared). No editing tools are exposed.
 5. After editing rules, click **Update snapshot** to publish the new snapshot, or **Stop sharing** to revoke the URL. Closing the tab, switching projects, or 5 minutes without renewal ends sharing automatically.
+
+Deleting a shared file or a dependency of a shared manifest from the project stops sharing for the entire URL.
 
 ---
 

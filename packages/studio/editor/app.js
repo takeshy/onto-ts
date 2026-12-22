@@ -551,8 +551,23 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
       if (!ready()) return;
       if (timer !== undefined) render();
       folder.remember();
-      if (anchor) return saves.copyMenu(anchor, path ? [path] : folder.paths(), !path);
+      if (anchor) {
+        const canCopy = !path || (!!folder.document(path) && (path !== folder.path() || !$("save").disabled));
+        return saves.showMenu(anchor, path ? [path] : folder.paths(), !path, canCopy);
+      }
       return path ? saves.saveFile(path) : saves.saveAll(folder.modified());
+    },
+    removed(path) {
+      if (!folder.path()) {
+        plugins.reset();
+        showEmptyProject();
+        return;
+      }
+      plugins.reset($("ai-folder").checked ? undefined : "ai", { removed: path });
+      if (linkedModule) {
+        $("summary").textContent = "";
+        render();
+      }
     },
     ready() {
       if (!ready()) return false;
@@ -626,7 +641,6 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     content[tab] = input.value;
     folder.remember();
     changed();
-    $("save-more").disabled = true;
     $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("types").disabled = true;
     message();
     paint();
@@ -646,7 +660,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     output.scrollTop = 0;
   };
   const saves = saveControls({
-    pickers, getLang, download, message, signal: controller.signal,
+    pickers, getLang, download, message, remove: folder.remove, signal: controller.signal,
     requiresJSON(path) {
       if (path === folder.path()) return !!linkedModule;
       const doc = folder.document(path);
@@ -699,23 +713,29 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     if (ready()) openDecision(schema, lang, download, test => addTests([test], true));
   });
 
+  function showEmptyProject() {
+    revisions.use();
+    diagram.reset();
+    caseView.reset();
+    $("case-view").replaceChildren();
+    $("color").replaceChildren();
+    output.replaceChildren();
+    clearTimeout(timer);
+    timer = original = filename = basename = schema = cases = linkedModule = undefined;
+    baseline = baselineDefinition = lastValidation = selectedResult = selectResult = undefined;
+    source = { format: "md" };
+    content.definition = content.tests = input.value = "";
+    $("title").textContent = session?.name() ?? folder.rootName() ?? "";
+    $("summary").textContent = "";
+    $("compare").disabled = true;
+    $("empty-project").hidden = false;
+    message();
+  }
   function restoreWorkspace(saved) {
     plugins.reset();
-    if (saved.empty) {
-      folder.clear();
-      revisions.use();
-      clearTimeout(timer);
-      timer = original = filename = basename = schema = cases = linkedModule = undefined;
-      baseline = baselineDefinition = lastValidation = selectedResult = selectResult = undefined;
-      source = { format: "md" };
-      content.definition = content.tests = input.value = "";
-      $("summary").textContent = "";
-      $("compare").disabled = true;
-      $("empty-project").hidden = false;
-      message();
-      return;
-    }
-    folder.restore(saved.folder, saved.files);
+    if (saved.folder) folder.restore(saved.folder, saved.files);
+    else folder.clear();
+    if (saved.empty) showEmptyProject();
   }
   if (recovery) session = createRecovery({
     getLang, signal: controller.signal, restore: restoreWorkspace,
@@ -732,8 +752,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     },
     actions: { addFiles, addFolder },
     capture(full) {
-      if (emptyProject()) return { empty: true, files: [] };
-      if (folder.path()) return folder.snapshot(full);
+      if (emptyProject() || folder.path()) return folder.snapshot(full);
     },
   });
   const loaded = safe(async () => {

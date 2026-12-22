@@ -29,6 +29,9 @@ header { border-bottom: 1px solid var(--border); background: white; }
 #save-menu strong, #save-menu small { display: block; padding: 6px 10px; color: var(--muted); font-size: 12px; }
 #save-menu button { border: 0; width: 100%; padding: 8px 10px; justify-content: space-between; }
 #save-menu button span { color: var(--muted); font: 12px var(--mono); }
+#save-menu #delete-file { justify-content: flex-start; color: #b1374a; }
+#save-menu #delete-file:hover { background: #fff0f2; }
+#save-menu #copy-label { padding-block: 0 3px; }
 #save-hint { margin-top: 4px; border-top: 1px solid var(--border); }
 .bar, main { width: min(94%, 1440px); margin: auto; }
 .bar, .heading, .toolbar, .foot, .brand, .actions, .tabs {

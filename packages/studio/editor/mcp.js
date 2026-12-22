@@ -19,11 +19,13 @@ async function post(request, body) {
 export function createMCP({ getLang, ready, snapshot, chatFile, error, request = fetch }) {
   const send = body => post(request, body);
   const toggle = document.getElementById("mcp-toggle");
-  let share, timer, modal, serial = 0;
+  let share, pendingSources, timer, modal, serial = 0;
   const extra = new Map();
   function reset(reason) {
     if (reason === "tab" && share?.folder) return;
+    if (reason?.removed && !share?.sources.has(reason.removed) && !pendingSources?.has(reason.removed)) return;
     serial++;
+    pendingSources = undefined;
     clearInterval(timer);
     if (share) send({ action: "stop", owner: share.owner }).catch(error);
     share = undefined;
@@ -153,19 +155,23 @@ export function createMCP({ getLang, ready, snapshot, chatFile, error, request =
       publishing = publish.disabled = true;
       try {
         state = snapshot(true, true);
-        const selected = available().filter(f => chosen.has(f.path)).map(({ path, definition, tests }) =>
+        const selectedFiles = available().filter(f => chosen.has(f.path));
+        const selected = selectedFiles.map(({ path, definition, tests }) =>
           ({ path, definition, ...(withTests && tests !== undefined && { tests }) }));
         if (!selected.length || selected.length !== chosen.size) {
           throw new Error(ja ? "公開対象を選び直してください。" : "Select the targets again.");
         }
         const single = selected.length === 1 ? selected[0] : null;
         const folder = !!state.workspace || !single || single.path !== active;
+        // The dialog may close and a shared file may be deleted while publishing.
+        pendingSources = new Set(selectedFiles.flatMap(f => [f.path, ...(f.dependencies ?? [])]));
         const result = await send({ action: "publish", owner: share?.owner, lang: state.lang,
           ...(folder && { workspace: selected, active: single?.path ?? null }),
           ...(single ? { definition: single.definition, ...(withTests && { tests: single.tests ?? "[]" }) }
             : { includeTests: withTests }) });
         if (id !== serial) return void send({ action: "stop", owner: result.owner }).catch(error);
-        share = { ...result, tests: withTests, folder, paths: selected.map(f => f.path), time: new Date().toLocaleTimeString() };
+        share = { ...result, tests: withTests, folder, sources: pendingSources,
+          paths: selected.map(f => f.path), time: new Date().toLocaleTimeString() };
         clearInterval(timer);
         timer = setInterval(() => send({ action: "renew", owner: result.owner }).catch(e => {
           if (share?.owner === result.owner) { reset(); error(e); }
@@ -173,6 +179,7 @@ export function createMCP({ getLang, ready, snapshot, chatFile, error, request =
         toggle.setAttribute("aria-pressed", "true");
         if (dialog.open) { dialog.close(); toggle.click(); }
       } catch (e) { info.textContent = e.message; publishing = false; updateSelection(); }
+      finally { if (id === serial) pendingSources = undefined; }
     };
     item("button", ja ? "閉じる" : "Close").onclick = () => dialog.close();
     dialog.onclose = () => dialog.remove();

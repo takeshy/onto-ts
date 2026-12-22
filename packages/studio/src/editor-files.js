@@ -1,5 +1,6 @@
 import { ontologyDocument, schemaToJSON, schemaToJSONLD, schemaToTurtle, updateOntologyDocument, validateOntology } from "onto-ts-core";
 import { safeRelativePath } from "./editor-workspace.js";
+import { icon } from "./editor-controls.js";
 
 const readable = {
   md: { description: "Markdown", accept: { "text/markdown": [".md"] } },
@@ -120,9 +121,11 @@ export function copyPath(path, format) {
   return path.replace(/\.[^./]+$/, "") + "." + format;
 }
 
-export function saveControls({ snapshot, saved, current, requiresJSON, getLang, message, download, signal, pickers = window }) {
+export function saveControls({ snapshot, saved, current, requiresJSON, remove, getLang, message, download, signal, pickers = window }) {
   const get = id => document.getElementById(id);
   const menu = get("save-menu");
+  const formatButtons = menu.querySelectorAll("button[data-format]");
+  const deleteFile = get("delete-file");
   const ja = () => getLang() === "ja";
   let writing = false, target;
   function closeMenu(focus = false) {
@@ -141,16 +144,21 @@ export function saveControls({ snapshot, saved, current, requiresJSON, getLang, 
     menu.style.top = Math.max(6, top) + "px";
     menu.style.left = Math.max(6, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 6)) + "px";
   }
-  function showMenu(anchor, paths, batch) {
+  function showMenu(anchor, paths, batch, canCopy) {
     if (anchor === target?.anchor) return closeMenu(true);
     closeMenu();
     if (writing || !paths.length) return;
-    const modules = paths.filter(requiresJSON).length, linked = modules === paths.length;
+    const modules = canCopy ? paths.filter(requiresJSON).length : 0, linked = modules === paths.length;
     target = { anchor, paths, batch };
     get("save-heading").textContent = batch
       ? (ja() ? "全ファイルのコピーを保存　" + paths.length + " 件" : "Save copies of all files · " + paths.length)
-      : (ja() ? "コピーを保存　" : "Save a copy · ") + paths[0];
-    for (const item of menu.querySelectorAll("button")) item.hidden = item.disabled = linked !== (item.dataset.format === "json");
+      : paths[0];
+    get("copy-label").hidden = batch || !canCopy;
+    get("copy-label").textContent = ja() ? "コピーを保存" : "Save a copy";
+    for (const item of formatButtons) item.hidden = item.disabled = !canCopy || linked !== (item.dataset.format === "json");
+    deleteFile.hidden = deleteFile.disabled = batch;
+    deleteFile.replaceChildren(icon("remove"), ja() ? "削除" : "Delete");
+    get("save-hint").hidden = !canCopy;
     const note = ja() ? "結合用モジュールは JSON で保存します。" : "Linked modules are saved as JSON.";
     get("save-hint").textContent = linked ? note
       : (ja() ? "Markdown は定義とテスト、Turtle・JSON-LD は定義のみを保存します。Turtle は書き出し専用です。"
@@ -163,7 +171,6 @@ export function saveControls({ snapshot, saved, current, requiresJSON, getLang, 
   function update(source) {
     const main = get("save");
     if (!main) return;
-    get("save-more").disabled = main.disabled;
     main.title = (source?.handle ? (ja() ? "上書き保存　" : "Overwrite ") + source.handle.name
       : (ja() ? "名前を付けて保存" : "Save as")) + "  (Ctrl+S)";
   }
@@ -256,11 +263,17 @@ export function saveControls({ snapshot, saved, current, requiresJSON, getLang, 
       get("explorer").removeAttribute("aria-busy");
     }
   }
-  for (const item of menu.querySelectorAll("button")) item.onclick = () => {
+  for (const item of formatButtons) item.onclick = () => {
     if (!target) return;
     const { paths, batch } = target;
     closeMenu(true);
     save(item.dataset.format, paths, batch);
+  };
+  deleteFile.onclick = () => {
+    if (!target || target.batch || !target.anchor.isConnected) return;
+    const [path] = target.paths;
+    closeMenu(true);
+    remove(path);
   };
   const outside = e => {
     if (target && !target.anchor.contains(e.target) && !menu.contains(e.target)) closeMenu();
@@ -277,6 +290,6 @@ export function saveControls({ snapshot, saved, current, requiresJSON, getLang, 
       closeMenu(true);
     }
   }, { signal });
-  return { update, copyMenu: showMenu, saveFile: path => save(undefined, [path]),
+  return { update, showMenu, saveFile: path => save(undefined, [path]),
     saveAll: paths => save(undefined, paths, true) };
 }

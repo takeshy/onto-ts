@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, spyOn } from "storybook/test";
 import { language, minimum, play, render } from "./studio.js";
 
 export default {
@@ -16,7 +16,8 @@ export const FileTabs = {
     await expect(context.canvasElement.querySelectorAll(".file-tab")).toHaveLength(2);
     const tree = context.canvasElement.querySelector("#explorer");
     await expect(tree.querySelectorAll(".tree-actions button")).toHaveLength(2);
-    await expect(tree.querySelectorAll(".tree-save-more")).toHaveLength(3);
+    await expect(tree.querySelectorAll(".tree-save-more")).toHaveLength(4);
+    await expect(tree.querySelectorAll(".tree-save")).toHaveLength(3);
     await expect(context.canvasElement.querySelector("header #save")).toBeNull();
   },
 };
@@ -38,7 +39,8 @@ export const SaveOptions = {
     await play(context);
     const root = context.canvasElement;
     await expect(root.querySelector("#save-more")).toHaveAttribute("aria-expanded", "true");
-    await expect(root.querySelectorAll("#save-menu button:enabled")).toHaveLength(3);
+    await expect(root.querySelectorAll("#save-menu [data-format]:enabled")).toHaveLength(3);
+    await expect(root.querySelector("#delete-file svg")).toBeVisible();
   },
 };
 export const CopyAllOptions = {
@@ -49,6 +51,35 @@ export const CopyAllOptions = {
     await expect(root.querySelector("#save-all")).toBeDisabled();
     await expect(root.querySelector('[data-format="ttl"]')).toBeEnabled();
     await expect(root.querySelector('[data-format="json"]')).not.toBeVisible();
+    await expect(root.querySelector("#delete-file")).not.toBeVisible();
+  },
+};
+export const DeleteFile = {
+  args: { minimum: 4000 },
+  parameters: { scene: { edit: true } },
+  async play(context) {
+    await play(context);
+    const root = context.canvasElement;
+    const remove = path => {
+      root.querySelector('.tree-file[title="' + path + '"] ~ .tree-save-more').click();
+      root.querySelector("#delete-file").click();
+    };
+    const confirm = spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    try {
+      remove("orders/rules.md");
+      await expect(confirm).toHaveBeenCalledWith(expect.stringContaining("orders/rules.md"));
+      await expect(root.querySelector("#save-all")).toBeEnabled();
+      remove("orders/rules.md");
+      await expect(root.querySelector("#save-all")).toBeDisabled();
+      await expect(root.querySelector(".tree-file[aria-current]")).toHaveAttribute("title", "purchases/rules.md");
+      await expect(root.querySelectorAll(".file-tab")).toHaveLength(1);
+      remove("orders/manifest.json");
+      remove("orders/priority.json");
+      await expect(root.querySelectorAll("#file-tree details")).toHaveLength(1);
+      remove("purchases/rules.md");
+      await expect(root.querySelector("#file-tree")).toBeEmptyDOMElement();
+      await expect(root.querySelector("#empty-project")).toBeVisible();
+    } finally { confirm.mockRestore(); }
   },
 };
 export const UnsavedChanges = {

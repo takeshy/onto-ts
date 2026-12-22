@@ -34,7 +34,10 @@ export function unpackDocument({ path, sources, doc, original, entries }) {
 export function unpackProject({ enabled, header, documents }) {
   if (!enabled || !header) return;
   // Missing documents in an older project must not silently become a new blank workspace.
-  if (!documents.length) return header.empty === true ? { empty: true, files: [] } : undefined;
+  if (!documents.length) {
+    if (header.empty !== true) return;
+    return { empty: true, files: [], ...(header.folder && { folder: header.folder }) };
+  }
   const files = documents.map(unpackDocument);
   if (!header.folder && files.length === 1) {
     const file = files[0];

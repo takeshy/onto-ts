@@ -13,7 +13,7 @@ function element(tag, text, cls = "") {
 }
 const filename = path => path.split("/").at(-1);
 
-export function createWorkspace({ getLang, ready, capture, activate, message, download, pickers, changed, begin, recoverable, save }) {
+export function createWorkspace({ getLang, ready, capture, activate, removed, message, download, pickers, changed, begin, recoverable, save }) {
   let project, active, generation = 0;
   const original = new Map(), logs = new Map(), tabs = new Set(), buttons = new Map();
   const modified = new Set(), savedPaths = new Set();
@@ -24,11 +24,11 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
     return a.definition !== b.definition || a.tests !== b.tests || a.original !== b.original;
   };
   function updateCount() {
-    const count = project?.documents.size ?? 0, pending = modified.size;
+    const count = buttons.size, pending = modified.size;
     $("folder-count").textContent = ja() ? count + " ファイル　未保存 " + pending + " 件" : count + " files · " + pending + " unsaved";
     $("check-folder").disabled = !count;
     $("save-all").disabled = !pending;
-    $("save-all-more").disabled = !count;
+    $("save-all-more").disabled = !project?.documents.size;
     $("save-all").textContent = (ja() ? "一括保存" : "Save all") + (pending ? " (" + pending + ")" : "");
     $("expand-tree").classList.toggle("modified", !!pending);
   }
@@ -123,6 +123,46 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
     changed();
     return true;
   }
+  function selectFirst() {
+    const paths = [...project.documents.keys()].sort();
+    select(paths.find(path => project.documents.get(path).original) ?? paths[0]);
+  }
+  function remove(path) {
+    if (!buttons.has(path) || !ready()) return;
+    remember();
+    const warning = project.documents.has(path)
+      ? (ja() ? "未保存の変更と変更履歴も削除されます。" : "Unsaved changes and revision history will also be deleted. ")
+      : "";
+    if (!confirm(ja()
+      ? "「" + path + "」をこのプロジェクトから削除しますか？\n" + warning + "PC 上のファイルは残ります。"
+      : 'Delete "' + path + '" from this project?\n' + warning + "Files on disk will be kept.")) return;
+
+    let row = buttons.get(path).parentElement;
+    while (row.parentElement.tagName === "DETAILS" && row.parentElement.childElementCount === 2) {
+      // Only the folder heading would remain.
+      row = row.parentElement;
+    }
+    row.remove();
+    for (const collection of [project.documents, project.manifests, project.issues, original, logs, tabs, buttons, modified, savedPaths]) {
+      collection.delete(path);
+    }
+    if (path === active) active = undefined;
+    if (!active && project.documents.size) {
+      if (tabs.size) select(tabs.values().next().value);
+      else selectFirst();
+    } else {
+      drawTabs();
+      if (!active) {
+        $("file-strip").hidden = $("ai-folder-label").hidden = true;
+        $("ai-folder").checked = false;
+      }
+    }
+    updateFolders();
+    updateCount();
+    removed(path);
+    changed(true);
+    (buttons.get(active) ?? $("empty-add-files")).focus({ preventScroll: true });
+  }
   function report(data) {
     if (!ready()) return;
     remember();
@@ -165,6 +205,9 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
     toggle.replaceChildren(icon(collapse ? "collapse" : "expand"), collapse
       ? (ja() ? "フォルダをすべて閉じる" : "Collapse all folders") : (ja() ? "フォルダをすべて開く" : "Expand all folders"));
   }
+  function closedFolders() {
+    return new Set([...$("file-tree").querySelectorAll("details:not([open])")].map(d => d.dataset.path));
+  }
   function drawTree(closed = new Set()) {
     const tree = $("file-tree");
     tree.replaceChildren();
@@ -194,30 +237,31 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
         }
         parent = dirs.get(key);
       }
-      // Imports append files. Keep existing row controls and their validation state.
+      // Keep existing row controls and their validation state when the tree changes.
       if (buttons.has(path)) {
         parent.append(buttons.get(path).parentElement);
         continue;
       }
       const file = element("button", filename(path), "tree-file");
       file.title = path;
+      buttons.set(path, file);
+      const row = element("div", "", "tree-row");
+      row.append(file);
       if (project.documents.has(path)) {
         file.onclick = () => select(path);
-        buttons.set(path, file);
-        const row = element("div", "", "tree-row");
         const write = iconButton("save", "", () => save(path));
         write.classList.add("tree-save");
-        const more = element("button", "▾", "tree-save-more");
-        more.setAttribute("aria-controls", "save-menu");
-        more.setAttribute("aria-expanded", "false");
-        more.onclick = () => save(path, more);
-        row.append(file, write, more);
-        parent.append(row);
+        row.append(write);
       } else {
         file.classList.add(project.issues.has(path) ? "file-issue" : "file-manifest");
         file.onclick = () => report(project);
-        parent.append(file);
       }
+      const more = element("button", "▾", "tree-save-more");
+      more.setAttribute("aria-controls", "save-menu");
+      more.setAttribute("aria-expanded", "false");
+      more.onclick = () => save(path, more);
+      row.append(more);
+      parent.append(row);
     }
   }
   function translate() {
@@ -236,13 +280,14 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
     $("file-tabs").ariaLabel = ja() ? "開いているファイル" : "Open files";
     $("ai-folder-text").textContent = ja() ? "フォルダ内のルール・テストも AI に許可" : "Allow AI to read folder rules and tests";
     for (const [path, file] of buttons) {
+      const more = file.parentElement.lastElementChild;
+      more.title = (ja() ? "ファイル操作 " : "File actions for ") + path;
+      more.setAttribute("aria-label", more.title);
+      if (!project.documents.has(path)) continue;
       const write = file.nextElementSibling;
       const label = (ja() ? "保存 " : "Save ") + path;
       if (write.id !== "save") write.title = label;
       write.setAttribute("aria-label", label);
-      const more = write.nextElementSibling;
-      more.title = (ja() ? "形式を選んでコピーを保存 " : "Save a copy of ") + path;
-      more.setAttribute("aria-label", more.title);
       mark(path);
     }
     updateFolders();
@@ -252,7 +297,7 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
   function fold(collapsed) {
     $("explorer").hidden = collapsed;
     $("expand-tree").hidden = !collapsed;
-    $("file-strip").hidden = !project;
+    $("file-strip").hidden = !project?.documents.size;
     $("expand-tree").setAttribute("aria-expanded", String(!collapsed));
     changed();
   }
@@ -312,8 +357,7 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
     fold(false);
     drawTree();
     translate();
-    const paths = [...data.documents.keys()].sort();
-    select(paths.find(path => data.documents.get(path).original) ?? paths[0]);
+    selectFirst();
     changed(true);
     if (project.issues.size) report(project);
   }
@@ -334,22 +378,28 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
       for (const [path, value] of data[key]) if (!seen.has(path)) project[key].set(path, value);
     }
     project.skipped += data.skipped;
-    const closed = new Set([...$("file-tree").querySelectorAll("details:not([open])")].map(d => d.dataset.path));
-    drawTree(closed);
+    drawTree(closedFolders());
     // Adding documents must not silently broaden a conversation's scope.
     if ($("ai-folder").checked) $("ai-folder").click();
     translate();
+    if (!active) {
+      $("file-strip").hidden = $("ai-folder-label").hidden = false;
+      selectFirst();
+    }
     changed(true);
     message(summary);
     if (data.issues.size) report(project);
   }
   function snapshot(full) {
+    if (!buttons.size) return { empty: true, files: [] };
     remember();
     const folder = {
       root: rootName(), virtual: project.virtual, active, tabs: [...tabs], folded: $("explorer").hidden,
-      closed: new Set([...$("file-tree").querySelectorAll("details:not([open])")].map(d => d.dataset.path)),
+      closed: closedFolders(),
       manifests: project.manifests, issues: project.issues, skipped: project.skipped,
     };
+    // A manifest or a file with a read error can outlive the last editable file.
+    if (!active) return { empty: true, folder, files: [] };
     // An inactive tab can now be saved without rewriting every other file in IndexedDB.
     savedPaths.add(active);
     const paths = full ? [...project.documents.keys()] : [...savedPaths];
@@ -368,11 +418,11 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
     }
     for (const path of folder.tabs) if (project.documents.has(path)) tabs.add(path);
     $("root-name").textContent = root;
-    $("file-strip").hidden = $("ai-folder-label").hidden = false;
+    $("ai-folder-label").hidden = !files.length;
     fold(folded);
     drawTree(closed);
     translate();
-    select(folder.active);
+    if (files.length) select(folder.active);
   }
   // Handles let Save write to the original file. Other browsers can only read a copy.
   async function pick(choose, input) {
@@ -415,7 +465,7 @@ export function createWorkspace({ getLang, ready, capture, activate, message, do
   $("save-all-more").onclick = () => save(undefined, $("save-all-more"));
   $("check-folder").onclick = () => report(project);
   translate();
-  return { open, addFiles, addFolder, clear, remember, canReplace, translate, linkedModule, snapshot, restore, rootName, path: () => active,
+  return { open, addFiles, addFolder, remove, clear, remember, canReplace, translate, linkedModule, snapshot, restore, rootName, path: () => active,
     document: path => project?.documents.get(path),
     modified: () => [...modified],
     paths: () => [...project?.documents.keys() ?? []],
