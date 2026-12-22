@@ -14,6 +14,7 @@ import { geminiTools, openAIEvent } from "../packages/studio/editor/live.js";
 const read = (path: string) => readFileSync(new URL("../skills/onto-ts/assets/discount." + path + ".json", import.meta.url), "utf8");
 const original = { definition: read("schema"), tests: read("tests"), original: null };
 const revised = { ...original, definition: original.definition.replace('"gte": 5000', '"gte": 6000') };
+const studioVersion = JSON.parse(readFileSync(new URL("../packages/studio/package.json", import.meta.url), "utf8")).version;
 
 it("keeps the opening document and the latest edits, including restored revisions", () => {
   const log = revisionLog<typeof original>(2);
@@ -212,6 +213,7 @@ it("limits the MCP client to the selected snapshot and denies unknown tools and 
 it("handles a session-based Streamable HTTP catalog, pagination and SSE tool results", async t => {
   const { post } = await studio(t);
   const seen: string[] = [];
+  let clientInfo: unknown;
   const remote = createServer(async (req, res) => {
     if (req.headers.authorization !== "Bearer local-test") return res.writeHead(401).end();
     if (req.method === "DELETE") return res.writeHead(204).end();
@@ -220,6 +222,7 @@ it("handles a session-based Streamable HTTP catalog, pagination and SSE tool res
     const { method, id, params } = JSON.parse(body);
     seen.push(method);
     if (method === "initialize") {
+      clientInfo = params.clientInfo;
       res.setHeader("Mcp-Session-Id", "session");
       return res.end(JSON.stringify({ id, result: { protocolVersion: "2025-06-18" } }));
     }
@@ -243,6 +246,7 @@ it("handles a session-based Streamable HTTP catalog, pagination and SSE tool res
   const answer = await post(client, { action: "call", id, name: "find", args: { query: "rule" } });
   assert.deepEqual(await answer.json(), { isError: false, result: "rule" });
   assert.deepEqual(seen, ["initialize", "notifications/initialized", "tools/list", "tools/list", "tools/call"]);
+  assert.deepEqual(clientInfo, { name: "onto-ts-studio", version: studioVersion });
 });
 
 it("serves read-only MCP snapshots, excludes private cases by default, renews, updates and revokes URLs", async t => {
@@ -260,6 +264,7 @@ it("serves read-only MCP snapshots, excludes private cases by default, renews, u
   assert.equal((await fetch(url)).status, 405);
   const init = await rpc("initialize", { protocolVersion: "2025-06-18" });
   assert.equal(init.result.protocolVersion, "2025-06-18");
+  assert.deepEqual(init.result.serverInfo, { name: "onto-ts-studio", version: studioVersion });
   assert.equal((await send("notifications/initialized", {}, 0)).status, 202);
   const tools = (await rpc("tools/list")).result.tools;
   assert.equal(tools.length, 4);

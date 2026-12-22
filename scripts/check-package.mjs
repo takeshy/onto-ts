@@ -15,14 +15,21 @@ const run = (args, cwd = consumer) => execFileSync(process.execPath, args, {
   cwd, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "inherit"],
 });
 const read = file => readFileSync(file, "utf8");
-const version = JSON.parse(read(join(repo, "package.json"))).version;
+const root = JSON.parse(read(join(repo, "package.json")));
+const packages = [root, ...root.workspaces.map(dir => JSON.parse(read(join(repo, dir, "package.json"))))];
 const installed = name => join(consumer, "node_modules", name);
-function install(name) {
+function install(name, dependencies = []) {
+  const { version } = packages.find(pkg => pkg.name === name);
   run([npm, "install", "--prefix", consumer, "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
     join(consumer, name + "-" + version + ".tgz")]);
   const dir = installed(name);
   const manifest = JSON.parse(read(join(dir, "package.json")));
+  assert.equal(manifest.name, name);
   assert.equal(manifest.version, version);
+  assert.deepEqual(Object.keys(manifest.dependencies ?? {}).sort(), dependencies);
+  for (const dep of dependencies) {
+    assert.match(manifest.dependencies[dep], /^\^\d+\.\d+\.\d+$/, name + " must allow compatible releases of " + dep);
+  }
   for (const file of ["LICENSE", "NOTICE", "README.md"]) assert.ok(existsSync(join(dir, file)), name + " missing " + file);
   for (const file of [".storybook", "stories", "storybook-static", "node_modules"]) {
     assert.ok(!existsSync(join(dir, file)), name + " unexpectedly includes " + file);
@@ -75,14 +82,13 @@ try {
   run([npm, "pack", "--silent", "--ignore-scripts", "--workspaces", "--include-workspace-root", "--pack-destination", consumer], repo);
   const archives = readdirSync(consumer).filter(f => f.endsWith(".tgz"));
   assert.equal(archives.length, 3);
-  const core = install("onto-ts-core");
-  assert.deepEqual(core.dependencies ?? {}, {});
+  install("onto-ts-core");
   assert.ok(!existsSync(installed("onto-ts-studio")) && !existsSync(installed("onto-ts")));
   assert.ok(!existsSync(join(installed("onto-ts-core"), "editor")));
   assert.ok(!readdirSync(join(installed("onto-ts-core"), "dist")).some(f => /^(editor-|node$|ai\.)/.test(f)));
   run(["--input-type=module", "-e", 'import { define } from "onto-ts-core"; if (typeof define !== "function") process.exit(1)']);
   const studio = installed("onto-ts-studio");
-  assert.deepEqual(install("onto-ts-studio").dependencies, { "onto-ts-core": version });
+  install("onto-ts-studio", ["onto-ts-core"]);
   assert.ok(!existsSync(installed("onto-ts")));
   await checkEditor("onto-ts-studio", []);
   for (const file of ["editor/index.html", "editor/start.js", "editor/app.js", "editor/assistant.js", "editor/chat.js",
@@ -94,8 +100,9 @@ try {
     assert.ok(existsSync(join(studio, file)), "Missing Studio file " + file);
   }
   const lib = installed("onto-ts");
-  const manifest = install("onto-ts");
-  assert.deepEqual(manifest.dependencies, { "onto-ts-core": version, "onto-ts-studio": version });
+  const manifest = install("onto-ts", ["onto-ts-core", "onto-ts-studio"]);
+  // Let npm check each dependency range against the actual installed versions.
+  run([npm, "ls", "--all", "--offline", "--prefix", consumer]);
   assert.ok(!existsSync(join(lib, "editor")));
   await checkEditor("onto-ts", ["editor"]);
   for (const file of ["hermit/pom.xml", "hermit/src/main/java/HermitCheck.java", "CHANGELOG.md", "COMPATIBILITY.md"]) {
@@ -158,7 +165,8 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   assert.equal(cli("ci", policy, policy, "--table", table).ok, true);
   assert.equal(cli("derive", policy, "--id", "approved", "--formulas", sample("purchase-formulas.json"),
     "--bind", sample("purchase-bindings.json")).applied.net, 14900);
-  console.log("Verified Core, Studio and onto-ts@" + version + " on " + process.version + " (offline installs, types, both CLIs, editor assets, skill and README links)");
+  const versions = packages.map(pkg => pkg.name + "@" + pkg.version).join(", ");
+  console.log("Verified " + versions + " on " + process.version + " (offline installs, types, both CLIs, editor assets, skill and README links)");
 } finally {
   rmSync(consumer, { recursive: true, force: true });
 }

@@ -1,5 +1,10 @@
 /// <reference types="node" />
+import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+
+const { name, version }: { name: string; version: string } =
+  JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+export const studioInfo = { name, version };
 
 export function localOrigin(req: IncomingMessage) {
   const host = req.headers.host;

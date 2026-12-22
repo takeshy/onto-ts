@@ -18,7 +18,21 @@ Run `npm ci` in the repository root. This builds Core, then Studio, then the roo
 
 Core has no Studio dependency. Studio imports the engine from `onto-ts-core` and `onto-ts-core/integration`. Use package entry points across workspaces. Build just the engine with `npm run build -w onto-ts-core`. Start the standalone editor with `npm start -w onto-ts-studio -- --port 4400`.
 
-For releases, keep package versions and internal dependency pins aligned. Release Core, Studio and the root package in that order. `npm run test:package` installs their tarballs offline in sequence into an isolated project and checks both launch commands, type declarations and existing entry points.
+## Releasing one package
+
+Version and publish only the packages that changed. For a Studio patch, run these commands from the repository root. Use `minor` for a new feature. Skip the first command if the intended version is already set.
+
+```bash
+npm version patch -w onto-ts-studio --no-git-tag-version
+npm run typecheck
+npm test
+npm run test:package
+npm publish -w onto-ts-studio --dry-run
+```
+
+`npm run test:package` packs each package at its own version and installs the tarballs offline in an isolated project. It verifies dependency resolution, types, public APIs and both launch commands. Review and commit the changes, including `packages/studio/package.json` and `package-lock.json`, then run `npm publish -w onto-ts-studio` to publish Studio alone. If you tag the release, include the package name, as in `onto-ts-studio@1.2.0`.
+
+Use `-w onto-ts-core` for Core or omit `-w` for the root package. When a package requires a newer dependency API, raise the minimum version in its dependency range and publish the dependency first. Compatible updates within the range do not require republishing dependents.
 
 ## Commands
 

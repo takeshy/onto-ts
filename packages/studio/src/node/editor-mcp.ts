@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
-import { json, localOrigin, readBody, studioRequest } from "./editor-http.ts";
+import { json, localOrigin, readBody, studioInfo, studioRequest } from "./editor-http.ts";
 import { fileTools, runStudioTool, studioTools, type StudioState } from "../editor-ai.ts";
 import { validateOntology } from "onto-ts-core";
 import { safeRelativePath, type WorkspaceSource } from "../editor-workspace.ts";
@@ -128,7 +128,7 @@ export function mcpEndpoint() {
     switch (rpc.method) {
       case "initialize":
         return ok({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
-          capabilities: { tools: {} }, serverInfo: { name: "onto-ts-studio", version: "1.0.0" },
+          capabilities: { tools: {} }, serverInfo: studioInfo,
           instructions: "Read-only Studio snapshot. Omit ontologyId and bundleId." + (share.all ? " " + allFilesHint : "") });
       case "ping": return ok({});
       case "tools/list": return ok({ tools: studioTools.filter(t => share.tools.includes(t.name)).map(t => ({

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { randomUUID } from "node:crypto";
-import { json, readBody, studioRequest } from "./editor-http.ts";
+import { json, readBody, studioInfo, studioRequest } from "./editor-http.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type RemoteTool = { name: string; description?: string; inputSchema: object };
@@ -90,7 +90,7 @@ export function mcpClient() {
         const conn: Remote = { url, key: String(input.key ?? "").trim(), session: "", version: "", tools: [], expires: Date.now() + ttl };
         opening = conn;
         const init = await rpc(conn, "initialize", { protocolVersion: protocols[0], capabilities: {},
-          clientInfo: { name: "onto-ts-studio", version: "1.1.0" } }, signal);
+          clientInfo: studioInfo }, signal);
         if (!init.protocolVersion || !protocols.includes(init.protocolVersion)) throw new Error("Version");
         conn.version = init.protocolVersion;
         await rpc(conn, "notifications/initialized", {}, signal);

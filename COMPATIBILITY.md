@@ -2,7 +2,9 @@
 
 ## Public interfaces in 1.x
 
-The main entry points of `onto-ts` and `onto-ts-core` expose the same engine. `onto-ts-studio` depends on that engine and provides the local editor. `onto-ts/ai` re-exports `onto-ts-studio/ai`. The three packages use matching versions. Use package entry points instead of private files under `dist/` or `src/`.
+The main entry points of `onto-ts` and `onto-ts-core` expose the same engine. `onto-ts-studio` depends on that engine and provides the local editor. `onto-ts/ai` re-exports `onto-ts-studio/ai`. Use package entry points instead of private files under `dist/` or `src/`.
+
+The three packages follow semantic versioning independently. Starting with `onto-ts@1.1.1` and `onto-ts-studio@1.2.0`, internal dependencies use caret ranges. For example, `^1.1.0` accepts stable releases from 1.1.0 up to, but excluding, 2.0.0. A lockfile keeps the resolved versions until you update them.
 
 The supported interfaces are the documented exports of `onto-ts` and `onto-ts/ai`, the optional Node.js entry point `onto-ts/hermit`, and the documented `onto-ts` commands, flags and machine-readable fields. The runtime uses ESM and requires Node.js 22.18.0 or later for Node usage. Browser consumers can use the core and AI entry points without the file or Java helpers.
 
@@ -25,6 +27,8 @@ Incompatible persisted layouts need a new format identifier and documented migra
 A library upgrade and a policy revision are separate operations. `directlyLoadable` checks schema fingerprints. `storageCompatible` checks structural changes, including removed terms. Neither proves that every world will reason consistently under changed rules. Preview representative worlds with `before.diff(after).preview(snapshot)` and rerun retained cases. CI compares only the supplied examples and coverage. Review intentional changes before adopting new expectations.
 
 ## 日本語
+
+`onto-ts`、`onto-ts-core`、`onto-ts-studio` は個別にバージョンを管理します。`onto-ts@1.1.1` と `onto-ts-studio@1.2.0` から、パッケージ間の依存には互換範囲を指定します。`^1.1.0` なら 1.1.0 以上 2.0.0 未満の安定版を利用できます。利用者が 3 つのバージョンをそろえる必要はありません。ロックファイルがある場合は依存を更新するまで解決済みの版が使われます。
 
 1.x では `onto-ts`、Node.js 専用の `onto-ts/hermit` の文書化された公開 API、CLI コマンド・引数・機械可読な結果の項目を互換性の対象とします。パッチでは推論や検証の誤りを修正し、マイナー版では任意の引数や出力項目を追加できます。公開機能の削除、任意項目の必須化、既存項目の意味を壊す変更はメジャー版で行います。内部ファイル、画面構造、自動生成する個体 ID、表示文言、根拠の順序、帳票のレイアウトは変更される場合があります。
 

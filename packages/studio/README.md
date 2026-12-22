@@ -9,11 +9,13 @@ npx onto-ts-studio --port 4400
 
 Open the printed loopback URL. Add `?lang=ja` for Japanese. The app opens a free shipping example. Use **Add files** or **Add folder** to edit your own policies.
 
+Studio releases independently of `onto-ts` and `onto-ts-core`. Use `npx onto-ts-studio@latest` to try the latest release. npm installs a compatible Core automatically.
+
 Use the save icon beside a file to update it in its original format. Ctrl+S (⌘S on Mac) saves the active file on supported browsers. Studio checks for external edits before writing. Use **▾** beside a file for a copy, or beside **Save all** to copy every file. Markdown includes tests. Turtle and JSON-LD contain rules only, and Studio cannot open Turtle files. Browsers without direct file access download a copy. After restoring a revision, save again to write it to disk.
 
 The first visit opens the **default** project containing `shipping.md`. Choose **Switch project → + New project** at the top of the file tree to name an empty project. It stays in this browser even before you add files. Use **Switch project** to switch, rename or delete projects. **Add files** and **Add folder** add rules to the current project locally. On supported browsers, the save icon then writes to the original files.
 
-The file tree marks unsaved changes with an orange dot. Use the save icon beside a file or **Save all** for the modified files. Files that could not be saved stay marked.
+The file tree marks unsaved changes with an orange dot. Use the save icon beside a file or **Save all** for the modified files. Files that could not be saved stay marked. Choose **▾ → Delete** to remove a file, its draft and its history from the current project. The original on disk stays intact.
 
 Studio recovers the last project, tabs, drafts and revision history from IndexedDB when you return to the same address and port. Recovery uses the browser copy. Reopen the folder to pick up new files on disk. Choose **Switch project → Recovery settings** to disable and clear it. This leaves your original files and chat history intact.
 

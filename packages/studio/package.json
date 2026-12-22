@@ -1,6 +1,6 @@
 {
   "name": "onto-ts-studio",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local ontology editor with rule diagrams, tests, workspace history, AI and MCP plugins",
   "license": "Apache-2.0",
   "repository": {
@@ -42,7 +42,7 @@
     "build-storybook": "storybook build -o ../../storybook-static"
   },
   "dependencies": {
-    "onto-ts-core": "1.1.0"
+    "onto-ts-core": "^1.1.0"
   },
   "devDependencies": {
     "@storybook/html-vite": "^11.0.7",

@@ -12,6 +12,10 @@
 | `onto-ts-studio` | ローカルエディタと AI・MCP プラグイン。`npx onto-ts-studio` で起動 |
 | `onto-ts` | 既存のライブラリ API、CLI、`onto-ts/ai`、`onto-ts/hermit`。`npx onto-ts editor` でも Studio を起動可能 |
 
+各パッケージは個別にバージョンを管理しています。`npx onto-ts-studio@latest` で、プロジェクトの依存関係を変更せずに最新版の Studio を起動できます。
+
+`onto-ts editor` を使う場合、`onto-ts@1.1.0` は Studio を 1.1.0 に固定しています。本体を 1.1.1 以降に更新すると、`npm update onto-ts-studio` でロックファイル内の Studio を互換範囲で更新できます。
+
 チェックアウトしたリポジトリでは、ルートで `npm ci` を実行するとローカルの各パッケージが連携します。起動は `npm run editor` または `npm start -w onto-ts-studio` です。
 
 ## 特徴

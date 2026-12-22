@@ -10,6 +10,10 @@ Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from onto
 | `onto-ts-studio` | Local editor, AI and MCP plugins. Start it with `npx onto-ts-studio`. |
 | `onto-ts` | Existing library imports, the CLI, `onto-ts/ai`, and `onto-ts/hermit`. The command `npx onto-ts editor` starts Studio. |
 
+Each package has its own version. Use `npx onto-ts-studio@latest` to run the latest Studio independently of the version installed in your project.
+
+For `onto-ts editor`, upgrade from `onto-ts@1.1.0` (which pins Studio to 1.1.0) to 1.1.1 or later. Then use `npm update onto-ts-studio` to update Studio within the compatible range in your lockfile.
+
 In a checkout, run `npm ci` at the repository root. The workspaces use local packages. Run `npm run editor` or `npm start -w onto-ts-studio`.
 
 ## Features

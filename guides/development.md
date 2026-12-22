@@ -18,7 +18,21 @@
 
 Core は Studio に依存しません。Studio は `onto-ts-core` と `onto-ts-core/integration` からエンジンを参照します。パッケージをまたぐソースの相対 import は使いません。Core のみをビルドする場合は `npm run build -w onto-ts-core`、Studio を単体で起動する場合は `npm start -w onto-ts-studio -- --port 4400` を使います。
 
-リリース時は3つのバージョンと相互の依存バージョンをそろえ、Core、Studio、ルートの順で配布します。`npm run test:package` が各 tarball を一時プロジェクトにオフラインで順にインストールし、両方の起動コマンド、型、既存 API を検査します。
+## パッケージごとのリリース
+
+変更したパッケージだけを更新・公開します。たとえば Studio の修正を次のパッチ版として公開する場合は、リポジトリのルートで次を実行します。機能追加の場合は `patch` を `minor` に変更します。すでに公開予定の版に更新済みなら、最初の行は省略します。
+
+```bash
+npm version patch -w onto-ts-studio --no-git-tag-version
+npm run typecheck
+npm test
+npm run test:package
+npm publish -w onto-ts-studio --dry-run
+```
+
+`npm run test:package` は各パッケージ固有のバージョンで tarball を作り、一時プロジェクトにオフラインでインストールして、依存関係、型、公開 API、両方の起動コマンドを検査します。変更内容と `packages/studio/package.json`、`package-lock.json` を確認してコミットしたら、`npm publish -w onto-ts-studio` で Studio だけを公開します。Git タグを付ける場合は `onto-ts-studio@1.2.0` のようにパッケージ名を含めます。
+
+Core 単独の公開には `-w onto-ts-core` を使います。ルートの `onto-ts` は `-w` を省きます。依存先の新しい API が必須になった場合は、利用側の依存範囲の下限を引き上げ、依存先を先に公開します。互換範囲内の更新に合わせて他のパッケージを再公開する必要はありません。
 
 ## コマンド一覧
 

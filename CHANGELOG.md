@@ -1,5 +1,18 @@
 # Changelog / 変更履歴
 
+## onto-ts-studio 1.2.0 · 2026-12-22
+
+- Use **▾ → Delete** to remove a file and its revision history from a Studio project. The original file stays on disk.
+- Studio accepts compatible Core 1.x updates. MCP reports the installed Studio version.
+
+ファイル横の **▾ → 削除** で、PC 上の元ファイルを残したままプロジェクトからファイルと履歴を削除できます。Core は互換範囲内で個別に更新でき、MCP はインストールされた Studio のバージョンを返します。
+
+## onto-ts 1.1.1 · 2026-12-22
+
+- Core and Studio can now release independently. The root package accepts compatible updates to either dependency from 1.1.0 onward within 1.x.
+
+Core と Studio を個別にリリースできるように、依存バージョンを 1.1.0 以上 2.0.0 未満の互換範囲に変更しました。
+
 ## 1.1.0 · 2026-12-22
 
 ### Added
