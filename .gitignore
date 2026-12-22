@@ -4,3 +4,4 @@ _site/
 storybook-static/
 storybook*.log
 *.tsbuildinfo
+tmp/

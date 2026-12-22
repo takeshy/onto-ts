@@ -144,6 +144,8 @@ Return to the same hostname and port in the same browser to recover the last fil
 
 ### AI assistant
 
+![onto-ts Studio AI assistant proposing a rule change](../images/studio-ai.png)
+
 Use **Plugins** to toggle AI and the MCP server independently. The browser remembers your switches. Open **AI → Models**, pick a provider, click **Fetch models** or enter an ID, then click **Add and select**. Switch between models at the bottom of the panel. For text APIs, choose a model supporting Chat Completions tool calls.
 
 Profiles and keys entered here live in server memory, shared between tabs using this Studio instance, until removed or the server stops. Alternatively, configure models at startup using these environment variables. Separate multiple model IDs with commas.

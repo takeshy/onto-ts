@@ -18,14 +18,15 @@
 
 ## 1. onto-ts Studio（Web エディタ）で開く
 
-1. `jp-tax-okf` から `ontologies/asset.md` をダウンロード（またはクローン）します。
-2. `onto-ts` のルートで Studio を起動します。
+1. `jp-tax-okf` から `ontologies/asset.md`（または `ontologies/` フォルダ一式）をダウンロード／クローンします。
+2. `npx onto-ts-studio`（または `onto-ts` リポジトリのルートで `npm run editor`）を実行して Studio を起動します。
 
 ```bash
-npm run editor
+npx onto-ts-studio
+# チェックアウトから起動する場合: npm run editor
 ```
 
-3. ブラウザで開いた画面の **開く** ボタンから `ontologies/asset.md` を選択します。
+3. ブラウザで開いた画面の **ファイルを追加** から `ontologies/asset.md` を選択します（**フォルダを追加** で `ontologies/` 全体を一括で開くこともできます）。
 
 ![jp-tax-okf/ontologies/asset.md を読み込んだ onto-ts Studio](../docs/images/jp-tax-studio-diagram-ja.png)
 

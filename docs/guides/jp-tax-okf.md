@@ -18,14 +18,15 @@ Its `ontologies/*.md` notes can be loaded directly into `onto-ts` for reasoning,
 
 ## 1. Open in onto-ts Studio (Web Editor)
 
-1. Download or clone `ontologies/asset.md` from `jp-tax-okf`.
-2. Start **onto-ts Studio** from the `onto-ts` repository root:
+1. Download or clone `jp-tax-okf` (e.g. `ontologies/asset.md` or the whole `ontologies/` folder).
+2. Start **onto-ts Studio** with `npx onto-ts-studio` (or `npm run editor` from the `onto-ts` repository root):
 
 ```bash
-npm run editor
+npx onto-ts-studio
+# or from a checkout: npm run editor
 ```
 
-3. Click **Open** in the top bar and select `ontologies/asset.md`.
+3. Click **Add files** to open `ontologies/asset.md` (or **Add folder** to open the entire `ontologies/` directory at once).
 
 ![onto-ts Studio displaying jp-tax-okf/ontologies/asset.md](../images/jp-tax-studio-diagram.png)
 

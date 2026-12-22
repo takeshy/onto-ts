@@ -1,11 +1,21 @@
 # onto-ts 公開 API 一覧
 
-`onto-ts` の主な公開 API を用途別にまとめます。各機能の詳しい使い方は [使い方マニュアル](MANUAL.md) と目的別ガイドを参照してください。
+`onto-ts`（および 1.1.0 で分割された `onto-ts-core` / `onto-ts-studio`）の主な公開 API を用途別にまとめます。各機能の詳しい使い方は [使い方マニュアル](MANUAL.md) と目的別ガイドを参照してください。
+
+## パッケージ構成
+
+| パッケージ | 主な内容 |
+| --- | --- |
+| `onto-ts-core` | ランタイム依存ゼロの推論・検証・JSON-LD・テスト・決定表エンジン（Node.js / ブラウザ対応） |
+| `onto-ts-studio` | ローカル Web エディタ（`npx onto-ts-studio`）、Node.js 組み込みサーバー（`editorServer` / `serveEditor`）、およびモデル非依存 AI ツール（`onto-ts-studio/ai`） |
+| `onto-ts` | `onto-ts-core` の全エクスポート、`onto-ts/ai`、`onto-ts/hermit`、CLI（`npx onto-ts`）をまとめたパッケージ |
 
 ## 機能別インデックス
 
 | 用途 | 主な入口 |
 | --- | --- |
+| AI ツール（`onto-ts/ai`・`onto-ts-studio/ai`） | `ONTOLOGY_TOOLS`, `runOntologyTool`, `isOntologyToolName`, `DESCRIBE_ONTOLOGY_TOOL_NAME`, `CLASSIFY_WITH_ONTOLOGY_TOOL_NAME`, `VALIDATE_ONTOLOGY_TOOL_NAME`, `FACTS_FORMAT` |
+| Studio サーバー（`onto-ts-studio`） | `editorServer`, `serveEditor` |
 | [判定フォームと入力マッピング](guides/decision-support.md) | `schema.formSubjects()`, `schema.form(concept, options)`, `schema.mapping(concept, paths, options)`, `form.evaluate(answers)`, `form.session()`, `form.resume(data)` |
 | 決定表・例外と診断 | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
 | 1.x の互換性 | [互換性方針](COMPATIBILITY.md)、`before.diff(after).removedTerms`、`removedVocabularies` |

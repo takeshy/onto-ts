@@ -72,6 +72,8 @@ npm run editor
 
 Ask “Lower the free shipping threshold to 4,000.” Review the diff and test impact before clicking **Apply**. Existing expectations stay fixed. You can also draft a new document, explain a result or propose additional tests.
 
+![onto-ts Studio AI assistant proposing a rule change](docs/images/studio-ai.png)
+
 Sending a message shares chat and tool results, which may include rules, test data and sources, with the selected provider. Keys stay on the Node.js server. See [provider setup and the `onto-ts/ai` API](docs/guides/decision-support.md).
 
 ### Try a purchase approval

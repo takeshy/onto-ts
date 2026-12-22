@@ -1,11 +1,21 @@
 # onto-ts Public API Reference
 
-An overview of public entry points in `onto-ts`. See the [User Manual](MANUAL.md) and topic guides for detailed examples.
+An overview of public entry points across `onto-ts`, `onto-ts-core`, and `onto-ts-studio`. See the [User Manual](MANUAL.md) and topic guides for detailed examples.
+
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| `onto-ts-core` | Dependency-free reasoning, validation, JSON-LD, test suite, and decision table engine (Node.js and browsers) |
+| `onto-ts-studio` | Local web editor (`npx onto-ts-studio`), embeddable Node.js server (`editorServer`, `serveEditor`), and model-neutral AI tools (`onto-ts-studio/ai`) |
+| `onto-ts` | All-in-one package re-exporting `onto-ts-core`, `onto-ts/ai`, `onto-ts/hermit`, and the `onto-ts` CLI |
 
 ## Feature Index
 
 | Area | Main Entry Points |
 | --- | --- |
+| AI tools (`onto-ts/ai`, `onto-ts-studio/ai`) | `ONTOLOGY_TOOLS`, `runOntologyTool`, `isOntologyToolName`, `DESCRIBE_ONTOLOGY_TOOL_NAME`, `CLASSIFY_WITH_ONTOLOGY_TOOL_NAME`, `VALIDATE_ONTOLOGY_TOOL_NAME`, `FACTS_FORMAT` |
+| Studio server (`onto-ts-studio`) | `editorServer`, `serveEditor` |
 | [Decision forms and mapping](guides/decision-support.md) | `schema.formSubjects()`, `schema.form(concept, options)`, `schema.mapping(concept, paths, options)`, `form.evaluate(answers)`, `form.session()`, `form.resume(data)` |
 | Decision tables, exceptions and diagnostics | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
 | Compatibility in 1.x | [Compatibility policy](../COMPATIBILITY.md), `before.diff(after).removedTerms`, `removedVocabularies` |
