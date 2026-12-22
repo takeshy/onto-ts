@@ -1,3 +1,4 @@
+import { calculationInputs } from "./document-calculations.ts";
 import type { Property } from "./property.ts";
 import { axiomToJSON, type FillerJSON } from "./schema-json.ts";
 import type { Schema } from "./schema.ts";
@@ -13,14 +14,16 @@ function field(schema: Schema, prop: Property, negative: boolean) {
     : prop.type === "object" ? id
     : prop.type === "date" ? { type: "string", format: "date", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
     : { type: prop.type };
-  const title = prop.label ? { title: prop.label } : {};
+  const title = { ...(prop.label ? { title: prop.label } : {}),
+    ...(calculationInputs(schema, prop.name) ? { description: "Calculated from other fields. Omit it." } : {}) };
   if (negative || prop.multiple !== false) {
     return { ...title, anyOf: [scalar, list(scalar)] };
   }
   return scalar === false ? false : { ...title, ...scalar };
 }
 
-export function factFields(schema: Schema, options: { readonly concept?: ConceptRef } = {}) {
+/** Fields of one record. Add the inputs behind relations when records of every kind share the same fields. */
+export function factFields(schema: Schema, options: { readonly concept?: ConceptRef } = {}, related = false) {
   const fields = new Set<string>();
   if (options.concept !== undefined) {
     const meta = schema.conceptMeta(options.concept);
@@ -37,6 +40,13 @@ export function factFields(schema: Schema, options: { readonly concept?: Concept
       for (const rule of concept.requirements) include(axiomToJSON(rule));
     }
     for (const p of schema.properties.values()) if (p.domain && names.has(p.domain)) fields.add(p.name);
+    // Offer the inputs of a calculation, not its result. Set iteration also visits the inputs added here.
+    for (const name of fields) {
+      const source = calculationInputs(schema, name);
+      if (!source) continue;
+      for (const input of [...source.fields, ...source.related.flatMap(r => related ? [r.via, r.property] : [r.via])]) fields.add(input);
+    }
+    for (const name of [...fields]) if (calculationInputs(schema, name)) fields.delete(name);
   } else {
     for (const key of schema.properties.keys()) fields.add(key);
   }
@@ -45,7 +55,7 @@ export function factFields(schema: Schema, options: { readonly concept?: Concept
 
 /** JSON Schema 2020-12 for worldFromFacts. A concept scopes the fields of each input record. */
 export function factsJSONSchema(schema: Schema, options: { readonly concept?: ConceptRef } = {}) {
-  const fields = factFields(schema, options);
+  const fields = factFields(schema, options, true);
   const values = (negative: boolean) => ({
     type: "object",
     properties: Object.fromEntries([...fields].map(name => [name, field(schema, schema.property(name), negative)])),

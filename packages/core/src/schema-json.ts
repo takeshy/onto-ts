@@ -21,6 +21,8 @@ import {
   type DataRangeOptions,
 } from "./axioms.ts";
 import { DataCardinality, ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
+import type { Formulas } from "./calculation.ts";
+import type { CalculationJSON } from "./document-calculations.ts";
 import type { Filler } from "./filler.ts";
 import { pairKey } from "./name.ts";
 import type { PropertyOptions } from "./property.ts";
@@ -128,6 +130,8 @@ export interface SchemaJSON {
   readonly properties?: Readonly<Record<string, PropertyJSON>>;
   readonly concepts: Readonly<Record<string, ConceptJSON>>;
   readonly propertyChains?: readonly { readonly path: readonly string[]; readonly implies: string }[];
+  /** 概念に属する個体のプロパティを求める計算。 */
+  readonly calculations?: readonly CalculationJSON[];
   /** 互いに排他なプロパティの組。 */
   readonly disjointProperties?: readonly (readonly string[])[];
 }
@@ -428,6 +432,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     "concepts",
     "propertyChains",
     "disjointProperties",
+    "calculations",
   ]);
   if (json.format !== SCHEMA_JSON_FORMAT) r.fail("$.format", localized(`"${SCHEMA_JSON_FORMAT}" が必要です`, `Expected "${SCHEMA_JSON_FORMAT}".`));
   const prefix = r.string(json.prefix, "$.prefix");
@@ -693,6 +698,21 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     guarded(`$.disjointProperties[${i}]`, (s) => s.disjointProperties(...names));
   }
 
+  if (json.calculations !== undefined && !Array.isArray(json.calculations)) {
+    r.fail("$.calculations", localized("{ subject, formulas, bind } の配列が必要です", "Expected an array of objects with subject, formulas and bind."));
+  }
+  for (const [i, item] of (Array.isArray(json.calculations) ? json.calculations : []).entries()) {
+    const path = `$.calculations[${i}]`;
+    if (!isObj(item)) {
+      r.fail(path, localized("{ subject, formulas, bind } が必要です", "Expected an object with subject, formulas and bind."));
+      continue;
+    }
+    r.keys(item, path, ["subject", "formulas", "bind", "sources"]);
+    const subject = r.string(item.subject, `${path}.subject`);
+    const sources = r.sourceIds(item.sources, `${path}.sources`);
+    if (subject) guarded(path, (s) => s.calculation(subject, { formulas: item.formulas as Formulas, bind: item.bind as Record<string, string>, sources }));
+  }
+
   if (r.issues.length > 0) throw new SchemaJSONError(r.issues);
   let schema: Schema;
   try {
@@ -859,6 +879,7 @@ export function schemaToJSON(schema: Schema): SchemaJSON {
   if (schema.propertyChains.length > 0) {
     out.propertyChains = schema.propertyChains.map(([path, implies]) => ({ path: [...path], implies }));
   }
+  if (schema.calculations.length > 0) out.calculations = JSON.parse(JSON.stringify(schema.calculations));
   // プロパティ定義の disjointWith に含まれない排他の組だけを書き出す。
   const declared = new Set<string>();
   for (const spec of schema.properties.values()) {

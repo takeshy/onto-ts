@@ -9,6 +9,7 @@ Start with [the fictional member discount](../assets/discount.schema.json) and [
 - Use a stable IRI prefix ending in `#` or `/`. Keep local names to letters, digits, underscores and non-leading hyphens. Use labels for human-readable text.
 - Declare typed properties at the top level. Use `functional: true` for genuinely single-valued data. Store integers in explicit units, dates as `YYYY-MM-DD`, booleans as JSON booleans and object references as individual IDs.
 - Use `subClassOf` for necessary conditions and `equivalentTo` to define how a conclusion is inferred. The definition entries work together. Use `{ "op": "union", "of": [...] }` for alternatives. Distinguish `gt` from `gte` and `lt` from `lte`.
+- Put arithmetic in `calculations` (1.2 or later) so tests cover the formulas too: `[{ "subject": "Line", "formulas": { "line_amount": { "op": "multiply", "left": { "field": "price" }, "right": { "field": "quantity" } } }, "bind": { "amount": "line_amount" }, "sources": ["pricing"] }]`. Targets are functional integers. Supply only the inputs in facts. Division needs `rounding`. Aggregates with `via` need a closed list.
 - Record rule sources in the definition's `sources` map. Cite their IDs on the applicable concept or axiom. Keep fact provenance in the facts document, for example a `valueSources` map referencing that document's source IDs.
 - For competing rules with priorities or exclusions, use a decision table. Check its selected outcome separately from the membership of each row.
 

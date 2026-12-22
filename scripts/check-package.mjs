@@ -168,6 +168,7 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
     "--bind", sample("purchase-bindings.json")).applied.net, 14900);
   const batch = run([join(lib, manifest.bin["onto-ts"]), "batch", sample("purchase.md"), join(consumer, "rows.jsonl")]);
   assert.equal(JSON.parse(batch).summary.concepts.FastTrack.refuted, 1);
+  assert.equal(cli("test", sample("order-total.md")).passed, 3);
   const versions = packages.map(pkg => pkg.name + "@" + pkg.version).join(", ");
   console.log("Verified " + versions + " on " + process.version + " (offline installs, types, both CLIs, editor assets, skill and README links)");
 } finally {

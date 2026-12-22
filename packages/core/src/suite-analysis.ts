@@ -1,5 +1,6 @@
 import { ComplementOf, DataValuesFrom, HasValue, IntersectionOf, ParentAxiom, UnionOf } from "./axioms.ts";
 import { InconsistencyError } from "./conflict.ts";
+import { calculationInputs } from "./document-calculations.ts";
 import { worldFromFacts, type FactsJSON } from "./facts-json.ts";
 import type { OntologyTestJSON } from "./okf.ts";
 import { dateToDay, type PropertyScalar } from "./property.ts";
@@ -84,6 +85,12 @@ export function generateCombinationTests(schema: Schema, options: CombinationOpt
       const prop = schema.property(key);
       for (const v of alternatives) if (v !== null) prop.normalizeOne(v);
       inputs.set(key, new Set(alternatives));
+    }
+    // Vary the inputs of a calculation or its result, but not both.
+    for (const key of inputs.keys()) {
+      const source = calculationInputs(schema, key);
+      if (source && !Object.hasOwn(options.values ?? {}, key) && [...source.fields, ...source.related.map(r => r.via)]
+        .some(name => inputs.has(name) || Object.hasOwn(base.values ?? {}, name))) inputs.delete(key);
     }
     if (!inputs.size || !meta.requirements.length) continue;
     const axes = [...inputs].map(([key, set]) => ({ key, values: [...set], position: 0 }));

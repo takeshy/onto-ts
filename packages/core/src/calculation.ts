@@ -1,7 +1,22 @@
+import { aggregate } from "./aggregate.ts";
 import { valueSlotKey } from "./fact-sources.ts";
 import { assertName } from "./name.ts";
 import { dateToDay } from "./property.ts";
+import type { PropertyScalar } from "./property.ts";
+import type { Evidence } from "./evidence.ts";
+import type { Schema } from "./schema.ts";
 import type { Snapshot } from "./snapshot.ts";
+
+/** What formulas may read. Snapshots and the running reasoner both provide it. */
+export interface CalculationContext {
+  readonly schema: Schema;
+  /** Throws for an unknown individual. */
+  get(id: string): unknown;
+  propertyValues(id: string, property: string): readonly PropertyScalar[];
+  valueEvidence(id: string, property: string, value: PropertyScalar): Evidence;
+  closureOwner(id: string, property: string): string | null;
+  aliases(id: string): readonly string[];
+}
 
 export type Rounding = "floor" | "ceil" | "trunc" | "nearest";
 export type Expression =
@@ -44,7 +59,7 @@ function rounded(a: bigint, b: bigint, mode: Rounding) {
 }
 
 /** Integer expressions over a snapshot. Never assert computed values or execute user code. */
-export function calculate(snapshot: Snapshot, individual: string, formulas: Formulas) {
+export function calculate(snapshot: CalculationContext, individual: string, formulas: Formulas) {
   snapshot.get(individual);
   if (!formulas || typeof formulas !== "object" || Array.isArray(formulas)) throw new TypeError("Expected named formulas.");
   const results = new Map<string, Calculation>();
@@ -110,7 +125,7 @@ export function calculate(snapshot: Snapshot, individual: string, formulas: Form
       }
       if (expr.op === "aggregate") {
         if (!["min", "max", "sum"].includes(expr.method)) throw new TypeError("Invalid aggregate method.");
-        const result = snapshot.aggregate(individual, { op: expr.method, property: expr.property,
+        const result = aggregate(snapshot, individual, { op: expr.method, property: expr.property,
           ...(expr.via !== undefined ? { via: expr.via } : {}) });
         for (const input of result.inputs) input.sources.forEach(s => sources.add(s));
         collect(result.missing);

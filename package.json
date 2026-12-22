@@ -45,6 +45,7 @@
     "examples/purchase.md",
     "examples/purchase-policy.md",
     "examples/order-lines.md",
+    "examples/order-total.md",
     "examples/purchase-table.json",
     "examples/purchase-formulas.json",
     "examples/purchase-bindings.json",

@@ -404,6 +404,47 @@ For repeated checks, use `const run = createSuiteRunner(schema, { coverage: true
 
 `values` contains known results. Each entry in `results` has `value`, `sources`, and `missing`. Missing inputs yield a null result. Cycles, zero divisors, invalid types and unsafe results raise errors. `before.factDiff(after).citationChanges(id)` shows added and removed citations per fact. Omit the ID for all individuals. `sourceChanges` tracks edits to the source catalog.
 
+## Calculations in the rules
+
+Add `calculations` to the definition when a judgement depends on a derived amount. Every evaluation calculates first and then judges, so `test`, `ci`, `reason`, `batch`, forms, decision tables and Studio all use the same values, and your existing tests also check changes to a formula. The [order total example](../../examples/order-total.md) derives a total from line prices and quantities, and requires approval from 100,000.
+
+```json
+{
+  "calculations": [
+    {
+      "subject": "Line",
+      "formulas": { "line_amount": { "op": "multiply", "left": { "field": "price" }, "right": { "field": "quantity" } } },
+      "bind": { "amount": "line_amount" },
+      "sources": ["pricing"]
+    },
+    {
+      "subject": "Order",
+      "formulas": {
+        "subtotal": { "op": "aggregate", "method": "sum", "via": "lines", "property": "amount" },
+        "order_total": { "op": "subtract", "left": { "ref": "subtotal" }, "right": { "field": "discount" } }
+      },
+      "bind": { "total": "order_total" },
+      "sources": ["pricing"]
+    }
+  ]
+}
+```
+
+```bash
+npx onto-ts test examples/order-total.md
+npx onto-ts calculate examples/order-total.md --id order
+npx onto-ts report examples/order-total.md --id order --concept ApprovalRequired
+```
+
+- `subject` names the concept to calculate. Only individuals that are known to belong to it are calculated. `bind` maps each target property to a formula name. Targets must be integers with `functional: true`. Formulas use the same syntax as `calculate`.
+- The order of the calculations does not matter. A result can feed other calculations or decide whether an individual belongs to another `subject`. Formulas that depend on themselves within one individual are rejected on load.
+- Different subjects can use different formulas for the same property. An individual that belongs to both and gets different results is inconsistent.
+- Without all inputs there is no result, and the judgement stays unknown. Missing facts, questions and forms ask for the inputs instead of the result. `aggregate` with `via` also needs the list to be declared `closed`.
+- A result supplied as a fact is used when the calculation lacks inputs. If it differs from the calculated value, the facts are inconsistent. Division by zero and results outside the safe integer range are reported the same way.
+- Explanations include the formulas, the input values and the `sources`. `snap.calculations(id)` and `calculated` in reports show each value with its steps. Calculated values never appear in `toWorld()` or saved data. They are recalculated each time.
+
+Markdown stores them on the `owl:Ontology` node as `onto:calculations`, a `@json` literal. In TypeScript use `s.calculation("Order", { formulas, bind, sources })`. Calculations are part of the schema fingerprint, and `before.diff(after).changedCalculations` lists the affected properties. Fingerprints of definitions without calculations stay the same. OWL has no arithmetic, so other OWL tools ignore the formulas. The HermiT check receives the calculated values as facts.
+
 ## Local dependencies and compatibility
 
 `composeOntologies(entry, modules)` accepts modules with a `definition` (Markdown, JSON-LD or draft JSON) and optional `requires` (module IDs mapped to exact versions or `*`). It returns the linked `schema`, `lint` and dependency-ordered `modules`. Shared dependencies load once. Use `onto-schema/1` fragments for references across files. Each Markdown or JSON-LD definition must be valid on its own. The linker rejects namespace mismatches, duplicate definitions, missing dependencies, version conflicts and cycles.

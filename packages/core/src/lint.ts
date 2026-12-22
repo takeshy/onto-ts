@@ -106,6 +106,20 @@ export function lintSchema(schema: Schema, options: LanguageOptions = {}): reado
     usedProps.add(implies);
   }
 
+  for (const target of schema.calculationTargets) {
+    for (const name of [target.property, ...target.fields, ...target.related.flatMap((r) => [r.via, r.property])]) usedProps.add(name);
+    target.sources.forEach((id) => usedSources.add(id));
+  }
+  if (schema.sources.size > 0) schema.calculations.forEach(({ subject, sources = [] }, i) => {
+    if (sources.length > 0) return;
+    issues.push({
+      level: "warning",
+      code: "uncited_rule",
+      path: `$.calculations[${i}]`,
+      message: english(options.lang) ? `The calculation for :${subject} has no citations. Add its references to sources.` : `:${subject} の計算に出典がありません。根拠の条文などを sources で示してください。`,
+    });
+  });
+
   for (const [name, spec] of schema.properties) {
     // 下位プロパティがあるもの、domain / range を持つものは、それ自体が推論に使われる。
     const hasSub = [...schema.properties.values()].some((other) => other.superProperties.includes(name));

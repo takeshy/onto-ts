@@ -1,6 +1,7 @@
 import { displayLabel, type LanguageOptions } from "./language.ts";
 import { assertName } from "./name.ts";
 import { worldFromFacts, type FactsJSON, type IndividualFactsJSON } from "./facts-json.ts";
+import { calculationInputs } from "./document-calculations.ts";
 import { questions } from "./questions.ts";
 import { axiomToJSON, type FillerJSON } from "./schema-json.ts";
 import type { Schema } from "./schema.ts";
@@ -47,6 +48,13 @@ function inputs(schema: Schema, rules: FillerJSON[], memberships = new Set<strin
   const seen = new Set<string>();
   const map = new Map<string, FillerJSON[]>();
   function add(name: string, target?: FillerJSON) {
+    const source = map.has(name) ? null : calculationInputs(schema, name);
+    if (source) {
+      map.set(name, []);
+      source.subjects.forEach(visit);
+      source.fields.forEach(field => add(field));
+      source.related.forEach(r => add(r.via, { op: "dataMin", property: r.property, count: 1 }));
+    }
     const items = map.get(name) ?? [];
     if (target !== undefined) items.push(target);
     map.set(name, items);
@@ -101,10 +109,12 @@ export class DecisionForm {
     const fields: FormField[] = [];
     const groups: FormGroup[] = [], additional: FormField[] = [];
     const addField = (property: string, group?: string) => {
+      // Accept a known result as an answer, but do not ask for it.
+      const list = calculationInputs(schema, property) ? additional : fields;
       const spec = schema.property(property);
       const choices = spec.vocabulary ? [...schema.vocabulary(spec.vocabulary).terms].map(([value, term]) =>
         ({ value, label: displayLabel(term, this.lang) || value })) : undefined;
-      fields.push(Object.freeze({ key: group ? group + "/" + property : property, property,
+      list.push(Object.freeze({ key: group ? group + "/" + property : property, property,
         label: spec.label ?? property, type: spec.type, multiple: !spec.functional && spec.multiple !== false,
         ...(group ? { group } : {}), ...(choices ? { choices } : {}) }));
     };
@@ -262,7 +272,7 @@ export class DecisionForm {
       const related = groups.filter(g => g.parent === parent && g.property === q.property);
       if (q.kind === "value" && related.length) {
         for (const g of related) if (!Object.hasOwn(facts.individuals, g.individual)) {
-          for (const f of fields) if (!f.property.startsWith("@") && f.key.startsWith(g.key + "/")) needed.set(f.key, f.label);
+          for (const f of fields) if (!f.property.startsWith("@") && !calculationInputs(this.schema, f.property) && f.key.startsWith(g.key + "/")) needed.set(f.key, f.label);
         }
         if (related[0]!.multiple && related.some(g => Object.hasOwn(facts.individuals, g.individual)) &&
             !snap.closureOwner(q.individual, q.property!)) {

@@ -98,7 +98,9 @@ export type EvidenceKind =
   | "empty_class"
   | "empty_scope"
   | "denied_definition"
-  | "case_split";
+  | "case_split"
+  | "calculated"
+  | "formula";
 
 // 概念名なら :Name、入れ子の式などはそのままの文で表示する。
 function termLabel(o: unknown): string {
@@ -179,6 +181,10 @@ export class Evidence {
         return `All values of :${p} for :${s} are known.`;
       case "value":
         return `:${s} has the value ${JSON.stringify(o)} for :${p}.`;
+      case "calculated":
+        return `The calculated value of :${p} for :${s} is ${String(o)}.`;
+      case "formula":
+        return `The formula is ${s} = ${String(o)}.`;
       case "inverse":
         return `The inverse property gives :${s} the value ${JSON.stringify(o)} for :${p}.`;
       case "symmetric":
@@ -387,6 +393,10 @@ export class Evidence {
         return `:${s} の :${p} は閉鎖済みです。`;
       case "value":
         return `:${s} の :${p} に ${JSON.stringify(o)} が含まれます。`;
+      case "calculated":
+        return `計算により :${s} の :${p} は ${String(o)} です。`;
+      case "formula":
+        return `計算式は ${s} = ${String(o)} です。`;
       case "inverse":
         return `逆関係により :${s} の :${p} に ${JSON.stringify(o)} が含まれます。`;
       case "symmetric":

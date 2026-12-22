@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { allValuesFrom, complementOf, define, unionOf } from "../src/index.ts";
+import { allValuesFrom, complementOf, define, extractOntologyTests, unionOf, validateOntology, worldFromFacts } from "../src/index.ts";
 import { checkWithHermit, verifyUnknown } from "../src/node/hermit.ts";
 
 const shop = define({ prefix: "https://example.org/shop#" }, s => {
@@ -40,4 +41,12 @@ it("distinguishes incomplete inference, open facts, refutation, closure and inco
       { world: inconsistent, individual: "aya", concept: "Member" },
       { world: closed, individual: "box", concept: "OnlyItems" },
     ]), ["both_possible", "entailed", "refuted", "inconsistent", "entailed"]);
+    const rules = validateOntology(readFileSync("examples/order-total.md", "utf8"));
+    assert.ok(rules.ok);
+    // OWL cannot calculate, so the values derived by the formulas are given to HermiT.
+    const orders = extractOntologyTests(readFileSync("examples/order-total.md", "utf8")).map(text => {
+      const { expected: _, ...facts } = JSON.parse(text);
+      return { world: worldFromFacts(rules.schema, facts), individual: "order", concept: "ApprovalRequired" };
+    });
+    assert.deepEqual(checkWithHermit(orders), ["entailed", "refuted", "both_possible"]);
   });

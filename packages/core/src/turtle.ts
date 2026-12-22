@@ -39,6 +39,7 @@ export function schemaToTurtle(schema: Schema): string {
     if (typeof value === "number") return `"${value}"^^xsd:integer`;
     if (typeof value === "boolean") return `"${value}"^^xsd:boolean`;
     const node = value as Node;
+    if (node["@type"] === "@json") return JSON.stringify(JSON.stringify(node["@value"])) + "^^rdf:JSON";
     if ("@value" in node) {
       return JSON.stringify(node["@value"]) + (node["@language"] ? `@${node["@language"]}` : `^^${node["@type"]}`);
     }

@@ -1,4 +1,5 @@
-import type { ClassificationStatus, Snapshot } from "./snapshot.ts";
+import type { CalculationContext } from "./calculation.ts";
+import type { ClassificationStatus } from "./snapshot.ts";
 
 export type AggregateOperation = "sum" | "average" | "min" | "max";
 export type AggregateRange = Partial<Record<"gt" | "gte" | "lt" | "lte", number>>;
@@ -13,7 +14,7 @@ export interface AggregateOptions {
 }
 
 /** Application-level checks on known individuals. Never infer an OWL assertion from a subtotal. */
-export function aggregate(snapshot: Snapshot, id: string, options: AggregateOptions) {
+export function aggregate(snapshot: CalculationContext, id: string, options: AggregateOptions) {
   snapshot.get(id);
   const { op, property, via, range = {} } = options;
   if (!["sum", "average", "min", "max"].includes(op)) throw new TypeError("Unknown aggregation " + op);

@@ -28,7 +28,7 @@ export const VALIDATE_ONTOLOGY_TOOL_NAME = "validate_ontology";
 
 export const FACTS_FORMAT = 'JSON string like {"individuals":{"item":{"types":["Order"],"values":{"total":5000}}}}. ' +
   'Use only known facts. Preserve false, zero and missing. Use individual IDs for links and YYYY-MM-DD for dates. ' +
-  'Only close known complete object-property lists with closed. Never assert the target conclusion as an input type.';
+  'Only close known complete object-property lists with closed. Never assert the target conclusion as an input type. Omit calculated properties and provide their inputs.';
 
 const target = {
   ontologyId: { type: "string", description: "A selected document ID. Omit when using the current schema." },
@@ -88,6 +88,7 @@ function guidance(schema: Schema) {
   return {
     instruction: "Correct the reported invalid fields. Do not guess missing facts or repeat unchanged input.",
     factsFormat: FACTS_FORMAT, concepts: concepts.map(c => c.name), properties: Object.fromEntries(properties.map(p => [p.name, p.type])),
+    ...(properties.some(p => p.calculated) ? { calculatedProperties: properties.filter(p => p.calculated).map(p => p.name) } : {}),
     allowedClosedProperties: properties.filter(p => p.type === "object").map(p => p.name),
   };
 }

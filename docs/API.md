@@ -21,6 +21,7 @@ An overview of public entry points across `onto-ts`, `onto-ts-core`, and `onto-t
 | Decision tables, exceptions and diagnostics | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
 | Compatibility in 1.x | [Compatibility policy](../COMPATIBILITY.md), `before.diff(after).removedTerms`, `removedVocabularies` |
 | Decision table revisions | `compareOntologySuites(before, after, cases, { beforeTable, afterTable }).decisions` |
+| [Calculations in the rules](guides/decision-support.md) | `calculations: [{ subject, formulas, bind, sources }]`, `s.calculation(subject, options)`, `schema.calculations`, `snap.calculations(id)`, `report.calculated`, `before.diff(after).changedCalculations` |
 | Derived facts, reports and CI | `snap.derive(id, formulas, bindings)`, `renderDecisionReport(report, options)`, `checkOntologyRevision(before, after, tests, options)` |
 | Condition coverage and revisions | `generateCombinationTests(schema, options)`, `createSuiteRunner(schema, options)`, `compareOntologySuites(before, after, cases)`, `coverage.conditions`, `coverage.mcdc` |
 | Calculations, citations and modules | `snap.calculate(id, formulas)`, `diff.citationChanges(id?)`, `composeOntologies(entry, modules)` |

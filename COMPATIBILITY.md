@@ -14,7 +14,7 @@ Patch versions can correct inference, validation and diagnostic errors. Minor ve
 
 | Format | 1.x policy |
 | --- | --- |
-| `onto-schema/1` | Preserve valid drafts and the documented JSON-LD subset. TypeScript methods must be supplied by the application. |
+| `onto-schema/1` | Preserve valid drafts and the documented JSON-LD subset. TypeScript methods must be supplied by the application. Versions before 1.2 reject definitions with `calculations`. |
 | `onto/world/5` | Keep loading valid worlds against the original ontology. Retain its prefix, schema and fingerprint. |
 | `onto/audit/1` | Preserve replay against the original schema. Evidence and citation changes can make a replay differ. |
 | `onto/session/1` | Preserve valid sessions with matching fingerprint, subject, individual and judgements. |
@@ -23,6 +23,8 @@ Patch versions can correct inference, validation and diagnostic errors. Minor ve
 Incompatible persisted layouts need a new format identifier and documented migration steps. Compatibility is about reading earlier data with a later 1.x version. Newer data can contain features that older versions cannot interpret.
 
 `SCHEMA_JSON_SCHEMA` and `factsJSONSchema()` use JSON Schema draft 2020-12. The contract covers the documented input shapes. Ordering, descriptions and the internal arrangement of schema definitions can change. Use `schemaFromJSON` and `worldFromFacts` for semantic validation, including references and vocabulary terms. A generated facts schema depends on the ontology and selected concept. Regenerate it after changing either.
+
+The fingerprint covers `calculations`. Definitions without them keep the fingerprints of earlier versions.
 
 A library upgrade and a policy revision are separate operations. `directlyLoadable` checks schema fingerprints. `storageCompatible` checks structural changes, including removed terms. Neither proves that every world will reason consistently under changed rules. Preview representative worlds with `before.diff(after).preview(snapshot)` and rerun retained cases. CI compares only the supplied examples and coverage. Review intentional changes before adopting new expectations.
 
@@ -35,5 +37,7 @@ A library upgrade and a policy revision are separate operations. `directlyLoadab
 上表の形式の正しい既存データを、後続の 1.x で元の定義とともに読み込めるようにします。保存形式の互換性を壊す場合は新しい形式識別子と移行手順を用意します。セッションは指紋・対象・個体・判定項目の一致が必要です。決定表は結果と優先度を含む JSON または Markdown の表ブロックを保管してください。
 
 JSON Schema は draft 2020-12 を使用します。文書化された入力構造を維持し、キーの順序や説明文、内部の定義構成は変更可能とします。定義や対象概念を変えたら入力用の JSON Schema を再生成し、参照と語彙を含む妥当性をライブラリでも確認します。
+
+指紋には `calculations` も含まれます。`calculations` のない定義の指紋は以前の版と同じです。`calculations` を含む定義は 1.2 より前の版では読み込めません。
 
 `directlyLoadable` は指紋、`storageCompatible` は用語削除を含む構造上の互換性を調べます。定義変更後の整合性と業務上の判定は、代表的な保存データの `preview` と旧テストの再実行で確認してください。

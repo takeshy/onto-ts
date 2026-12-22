@@ -26,7 +26,7 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   compare <before> <after> [tests]       Compare the same checks on two revisions
   combinations <ontology> [facts]        Generate combined tests (--concept C --limit N)
   form <ontology> [answers] --concept C  Describe a form or evaluate answers (--map paths.json)
-  calculate <ontology> [facts] --id ID --formulas file.json
+  calculate <ontology> [facts] --id ID [--formulas file.json]   Show the calculations in the rules or in a file
   compose <manifest>                    Combine local modules into one draft JSON
   boundaries <ontology> [facts]          Generate integer/date examples (optional --concept and --id)
   types <ontology> [--concept C]         Write TypeScript declarations to stdout
@@ -66,12 +66,13 @@ function batchCSV(result: BatchResult): string {
   const { concepts, decisions } = result.summary;
   const names = Object.keys(concepts);
   const quote = (v: string | number) => /[",\r\n]/.test(String(v)) ? '"' + String(v).replaceAll('"', '""') + '"' : String(v);
-  const lines: (string | number)[][] = [["row", "id", "status", ...names, ...(decisions ? ["decision", "outcome"] : []), "missing", "message"]];
+  const calculated = [...new Set(result.rows.flatMap(row => row.status === "ok" ? Object.keys(row.calculated ?? {}) : []))];
+  const lines: (string | number)[][] = [["row", "id", "status", ...calculated, ...names, ...(decisions ? ["decision", "outcome"] : []), "missing", "message"]];
   for (const row of result.rows) {
     const ok = row.status === "ok" ? row : null;
     const message = row.status === "invalid_facts" ? row.issues.map(i => i.path + ": " + i.message).join("\n")
       : row.status === "inconsistent" ? row.conflicts.map(c => c.message).join("\n") : "";
-    lines.push([row.row, row.id ?? "", row.status, ...names.map(name => ok?.concepts[name] ?? ""),
+    lines.push([row.row, row.id ?? "", row.status, ...calculated.map(name => ok?.calculated?.[name] ?? ""), ...names.map(name => ok?.concepts[name] ?? ""),
       ...(decisions ? [ok?.decision?.status ?? "", ok?.decision?.outcome ?? ""] : []), ok?.missing.join(" ") ?? "", message]);
   }
   return lines.map(line => line.map(quote).join(",") + "\n").join("");
@@ -237,9 +238,9 @@ async function main(): Promise<void> {
     }
     const diff = schema.diff(after.schema);
     const { directlyLoadable, storageCompatible, addedConcepts, removedConcepts,
-      addedProperties, removedProperties, changedProperties } = diff;
+      addedProperties, removedProperties, changedProperties, changedCalculations } = diff;
     const result = { directlyLoadable, storageCompatible, addedConcepts, removedConcepts, addedProperties,
-      removedProperties, changedProperties, removedVocabularies: diff.removedVocabularies,
+      removedProperties, changedProperties, changedCalculations, removedVocabularies: diff.removedVocabularies,
       removedTerms: diff.removedTerms, semantic: diff.semanticDiff() };
     if (!third && extractOntologyFacts(source) === null) return output(result);
     const before = worldFromFacts(schema, asserted(readFacts(third))).reason();
@@ -312,7 +313,10 @@ async function main(): Promise<void> {
   }
   if (command === "question") return output(snap.nextQuestion(id, selection));
   if (command === "calculate") {
-    if (!values.formulas) throw new Error("Specify --formulas.");
+    if (!values.formulas) {
+      if (!schema.calculations.length) throw new Error("Specify --formulas or add calculations to the ontology.");
+      return output(snap.calculations(id));
+    }
     return output(snap.calculate(id, JSON.parse(read(values.formulas))));
   }
   if (command === "aggregate") {

@@ -48,6 +48,12 @@ export function collectCitations(
       const ids = schema.disjointSources.get(key);
       if (ids) add(ids, `:${node.subject} ⊥ :${node.object}`);
     }
+    if (node.kind === "calculated") {
+      const subject = node.premises[0]?.object;
+      for (const target of schema.calculationTargets) {
+        if (target.property === node.predicate && target.subject === subject) add(target.sources, `:${target.property}`);
+      }
+    }
     node.premises.forEach(visit);
   };
   for (const node of Array.isArray(evidence) ? evidence : [evidence as Evidence]) visit(node);

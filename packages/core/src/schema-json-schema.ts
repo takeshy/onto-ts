@@ -195,6 +195,21 @@ export const SCHEMA_JSON_SCHEMA = {
       },
     },
     disjointProperties: { type: "array", items: { ...names, minItems: 2 } },
+    calculations: {
+      type: "array",
+      description: "計算で求めるプロパティ。入力がそろった個体だけで計算し、結果を推論に使う",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["subject", "formulas", "bind"],
+        properties: {
+          subject: { ...name, description: "計算する個体の概念" },
+          formulas: { type: "object", minProperties: 1, propertyNames: name, additionalProperties: { $ref: "#/$defs/expression" } },
+          bind: { type: "object", minProperties: 1, propertyNames: name, additionalProperties: name, description: "結果を入れる functional な整数プロパティ → 計算式の名前" },
+          sources: sourceIds,
+        },
+      },
+    },
   },
   $defs: {
     termRef: {
@@ -202,6 +217,33 @@ export const SCHEMA_JSON_SCHEMA = {
       additionalProperties: false,
       required: ["vocabulary", "term"],
       properties: { vocabulary: name, term: name },
+    },
+    expression: {
+      description: "整数の計算式",
+      anyOf: [
+        { type: "integer" },
+        { type: "object", additionalProperties: false, required: ["field"], properties: { field: { ...name, description: "同じ個体の整数プロパティ" } } },
+        { type: "object", additionalProperties: false, required: ["ref"], properties: { ref: { ...name, description: "同じ formulas にある計算式" } } },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["op", "left", "right"],
+          properties: { op: { enum: ["add", "subtract", "multiply", "min", "max"] }, left: { $ref: "#/$defs/expression" }, right: { $ref: "#/$defs/expression" } },
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["op", "left", "right", "rounding"],
+          properties: { op: { const: "divide" }, left: { $ref: "#/$defs/expression" }, right: { $ref: "#/$defs/expression" }, rounding: { enum: ["floor", "ceil", "trunc", "nearest"] } },
+        },
+        { type: "object", additionalProperties: false, required: ["op", "start", "end"], properties: { op: { const: "daysBetween" }, start: name, end: name } },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["op", "method", "property"],
+          properties: { op: { const: "aggregate" }, method: { enum: ["min", "max", "sum"] }, property: name, via: { ...name, description: "集計する個体を指す object プロパティ" } },
+        },
+      ],
     },
     filler: { anyOf: [name, { $ref: "#/$defs/axiom" }], description: "概念名か制約" },
     axiom: {

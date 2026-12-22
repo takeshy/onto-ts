@@ -14,7 +14,7 @@ export function checkOntologyRevision(before: Schema, after: Schema, tests: unkn
   const candidate = options.candidateTests === undefined ? comparison.after :
     evaluateOntologySuite(after, options.candidateTests, settings);
   const diff = before.diff(after);
-  const { storageCompatible, removedProperties, removedConcepts, removedVocabularies, removedTerms, changedProperties } = diff;
+  const { storageCompatible, removedProperties, removedConcepts, removedVocabularies, removedTerms, changedProperties, changedCalculations } = diff;
   const tightened = changedProperties.filter(key => {
     const prev = before.property(key), next = after.property(key);
     return !prev.functional && prev.multiple !== false && (next.functional || next.multiple === false);
@@ -42,6 +42,6 @@ export function checkOntologyRevision(before: Schema, after: Schema, tests: unkn
   if (coverageDrops.length) failures.push("coverage_drop");
   if (options.failOnBasisChange && (comparison.basisChanges || comparison.decisions?.basisChanges)) failures.push("basis_change");
   return { ok: !failures.length, failures, coverageDrops,
-    compatibility: { compatible, storageCompatible, removedConcepts, removedProperties, removedVocabularies, removedTerms, changedProperties, tightened },
+    compatibility: { compatible, storageCompatible, removedConcepts, removedProperties, removedVocabularies, removedTerms, changedProperties, tightened, changedCalculations },
     comparison, ...(candidate === comparison.after ? {} : { candidate }) };
 }

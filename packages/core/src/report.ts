@@ -17,6 +17,7 @@ import {
 import { DataCardinality, ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { collectCitations, type Citation } from "./citations.ts";
 import type { SourceInfo } from "./fact-sources.ts";
+import type { CalculatedValue } from "./document-calculations.ts";
 import type { EvidenceJSON } from "./evidence.ts";
 import { fillerLabel, type Filler } from "./filler.ts";
 import type { PropertyScalar } from "./property.ts";
@@ -52,7 +53,7 @@ export interface FactNeed {
   readonly rule?: FillerJSON;
   /** 条件がすでに否定されている（この経路では成り立たない）。 */
   readonly refuted?: boolean;
-  /** type のとき、その概念の定義のうち未確定の条件。 */
+  /** type のとき、その概念の定義のうち未確定の条件。計算で求める値のときは、足りない入力。 */
   readonly needs?: readonly FactNeed[];
   /** choice のとき、どれか一つを満たせばよい組。 */
   readonly options?: readonly (readonly FactNeed[])[];
@@ -92,6 +93,8 @@ export interface IndividualReport {
   readonly types: readonly string[];
   readonly values: Readonly<Record<string, readonly PropertyScalar[]>>;
   readonly concepts: readonly ConceptReport[];
+  /** 規則に含まれる計算の結果。適用される計算がなければ省略する。 */
+  readonly calculated?: readonly CalculatedValue[];
 }
 
 interface Traversal {
@@ -276,7 +279,44 @@ function ruleNeeds(
           : rule instanceof MaxCardinality || rule instanceof AllValuesFrom || rule instanceof AllValuesFromNot
             ? "closure"
             : "value";
-  return [{ kind, ...propFields, ...base }];
+  const inputs = kind === "value" && !refuted ? calculationNeeds(snapshot, id, prop!, lang, depth, visiting) : [];
+  return [{ kind, ...propFields, ...base, ...(inputs.length ? { needs: inputs } : {}) }];
+}
+
+/** A calculated value is settled by its inputs, so ask for those instead of the result. */
+function calculationNeeds(snapshot: Snapshot, id: string, prop: string, lang: string | null, depth: number, visiting: Traversal): FactNeed[] {
+  const key = id + "\0" + prop + "\0calculation";
+  if (visiting.seen.has(key) || snapshot.propertyValues(id, prop).length) return [];
+  const targets = snapshot.schema.calculationTargets.filter(t => t.property === prop && !snapshot.disjointFrom(id, t.subject));
+  const applicable = targets.filter(t => snapshot.instanceOf(id, t.subject));
+  if (!applicable.length) {
+    // The subject decides whether the calculation applies at all.
+    return depth < visiting.maxDepth ? dedupe(targets.map(t => typeNeed(snapshot, id, t.subject, lang, depth + 1, visiting))) : [];
+  }
+  visiting.seen.add(key);
+  const calculated = new Map(snapshot.calculations(id).map(c => [c.property, c.missing]));
+  const needs = (calculated.get(prop) ?? []).flatMap(({ individual, property, reason }): FactNeed[] => {
+    const via = applicable.flatMap(t => t.related).find(r => r.property === property && individual !== id)?.via;
+    const next = via === undefined ? visiting : { ...visiting, path: [...visiting.path, via] };
+    const spec = snapshot.schema.property(property);
+    const name = spec.label ?? ":" + property;
+    const place = individual === id ? {} : { individual, path: [...next.path, property] };
+    const field = { ...propertyFields(snapshot, property), ...place };
+    const en = english(lang);
+    if (reason === "open") {
+      const closure: FactNeed = { kind: "closure", ...field, message: en
+        ? `The calculation of :${prop} needs the complete list of ${name} for :${individual}.` : `:${prop} の計算には、:${individual} の ${name} がこれですべてだという宣言が必要です。` };
+      if (snapshot.propertyValues(individual, property).length) return [closure];
+      return [{ kind: "relation", ...field, message: en
+        ? `The calculation of :${prop} needs ${name} for :${individual}.` : `:${prop} の計算には、:${individual} の ${name} が必要です。` }, closure];
+    }
+    const inner = calculationNeeds(snapshot, individual, property, lang, depth, next);
+    return [{ kind: "value", ...field, message: en
+      ? `The calculation of :${prop} needs ${name} for :${individual}.` : `:${prop} の計算には、:${individual} の ${name} が必要です。`,
+      ...(inner.length ? { needs: individual === id ? inner : inner.map(n => located(n, individual, { ...next, recursive: true })) } : {}) }];
+  });
+  visiting.seen.delete(key);
+  return dedupe(needs);
 }
 
 function fillerNeeds(
@@ -335,5 +375,7 @@ export function individualReport(snapshot: Snapshot, id: string, options: Report
     const list = snapshot.propertyValues(id, prop);
     if (list.length > 0) values[prop] = [...list];
   }
-  return Object.freeze({ individual: id, types: [...item.allTypes], values, concepts: Object.freeze(concepts) });
+  const calculated = snapshot.calculations(id);
+  return Object.freeze({ individual: id, types: [...item.allTypes], values, concepts: Object.freeze(concepts),
+    ...(calculated.length ? { calculated } : {}) });
 }

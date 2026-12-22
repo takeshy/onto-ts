@@ -4,13 +4,28 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { axiomsToTurtle, checkPrefix } from "onto-ts-core/integration";
-import type { Snapshot, World } from "onto-ts-core";
+import { InconsistencyError, type Snapshot, type World } from "onto-ts-core";
 
 export type HermitResult = "entailed" | "refuted" | "both_possible" | "inconsistent";
 export interface HermitQuery {
   readonly world: World;
   readonly individual: string;
   readonly concept: string;
+}
+
+/** OWL has no arithmetic, so calculated values enter the check as given facts. */
+function withCalculations(world: World): World {
+  if (!world.schema.calculations.length) return world;
+  let snapshot;
+  try { snapshot = world.reason(); } catch (error) {
+    if (error instanceof InconsistencyError) return world;
+    throw error;
+  }
+  const copy = world.clone();
+  for (const [id, record] of copy.recordMap) {
+    for (const { property, value } of snapshot.calculations(id)) if (value !== null) record.set(property, value);
+  }
+  return copy;
 }
 
 // Export only assertions. Adding onto-ts conclusions here would bias the independent check.
@@ -22,6 +37,7 @@ function ontology(world: World): string {
       throw new TypeError("HermiT comparison does not support vocabulary or date properties: " + spec.name);
     }
   }
+  world = withCalculations(world);
   const lines = [axiomsToTurtle(schema), world.toTurtle()];
   for (const [id, record] of world.recordMap) {
     for (const prop of record.closedProperties) {

@@ -41,6 +41,8 @@ export type BatchRow = { readonly row: number; readonly id?: string } & (
       readonly status: "ok";
       readonly concepts: Readonly<Record<string, ClassificationStatus>>;
       readonly decision?: BatchDecision;
+      /** Results of the calculations in the rules. null means that inputs are missing. */
+      readonly calculated?: Readonly<Record<string, number | null>>;
       /** Form field keys that would help settle the undecided results. */
       readonly missing: readonly string[];
       readonly facts?: FactsJSON;
@@ -179,6 +181,7 @@ export function evaluateBatch(schema: Schema, rows: Iterable<unknown>, options: 
       status: "ok" as const,
       concepts: Object.fromEntries(reports.map(c => [c.concept, c.status])),
       ...(decision ? { decision: { status: decision.status, outcome: decision.outcome, selected: decision.selected } } : {}),
+      ...(result.calculated ? { calculated: Object.fromEntries(result.calculated.map(c => [c.property, c.value])) } : {}),
       missing: result.missing,
       ...(options.details ? { facts, reports: [...reports,
         ...(decision?.report.concepts.filter(c => decision.selected.includes(c.concept)) ?? [])] } : {}),

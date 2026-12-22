@@ -113,6 +113,8 @@ export function ontologyGraph(schema: Schema): Node[] {
   if (model.title) header["dct:title"] = model.title;
   if (model.comment) header["rdfs:comment"] = model.comment;
   if (model.version) header["owl:versionInfo"] = model.version;
+  // OWL cannot express arithmetic. A JSON literal keeps the formulas in the same graph.
+  if (model.calculations) header["onto:calculations"] = { "@type": "@json", "@value": model.calculations };
   for (const [id, s] of Object.entries(model.sources ?? {})) {
     const source: Node = { ...sourceRef(id), "@type": "dct:BibliographicResource", "dct:identifier": id };
     if (s.title) source["dct:title"] = s.title;

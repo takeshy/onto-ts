@@ -21,6 +21,7 @@
 | 決定表・例外と診断 | `compileDecisionTable(schema, table)`, `policy.schema`, `policy.evaluate(facts, id)`, `policy.diagnose(limit)` |
 | 1.x の互換性 | [互換性方針](COMPATIBILITY.md)、`before.diff(after).removedTerms`、`removedVocabularies` |
 | 決定表の改定検査 | `compareOntologySuites(before, after, cases, { beforeTable, afterTable }).decisions` |
+| [規則に含める計算式](guides/decision-support.md) | `calculations: [{ subject, formulas, bind, sources }]`, `s.calculation(subject, options)`, `schema.calculations`, `snap.calculations(id)`, `report.calculated`, `before.diff(after).changedCalculations` |
 | 計算値の反映・レポート・CI | `snap.derive(id, formulas, bindings)`, `renderDecisionReport(report, options)`, `checkOntologyRevision(before, after, tests, options)` |
 | 条件網羅・改定の比較 | `generateCombinationTests(schema, options)`, `createSuiteRunner(schema, options)`, `compareOntologySuites(before, after, cases)`, `coverage.conditions`, `coverage.mcdc` |
 | 計算・出典・定義ファイルの結合 | `snap.calculate(id, formulas)`, `diff.citationChanges(id?)`, `composeOntologies(entry, modules)` |

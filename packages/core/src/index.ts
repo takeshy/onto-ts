@@ -42,6 +42,7 @@ export {
   type CardinalityQualifier,
   type DataCardinalityMode,
 } from "./cardinality.ts";
+export { expressionText, type CalculationJSON, type CalculationOptions, type CalculatedValue } from "./document-calculations.ts";
 export { calculate, derive, type Calculations, type CalculationStep, type Formulas, type Calculation, type Expression, type Rounding } from "./calculation.ts";
 export { composeOntologies, type OntologyModule } from "./modules.ts";
 export { DecisionForm, DecisionSession, formSubjects, createMapping, type FieldMapping, type FormGroup, type FormAnswers, type FormField, type FormOptions, type SessionData } from "./decision-form.ts";

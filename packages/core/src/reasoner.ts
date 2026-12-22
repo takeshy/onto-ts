@@ -3,6 +3,7 @@ import { Conflict, InconsistencyError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
 import { Evidence } from "./evidence.ts";
 import type { SourceInfo } from "./fact-sources.ts";
+import { calculateTarget, calculationFailure } from "./document-calculations.ts";
 import { DefinitionIndex } from "./definition-index.ts";
 import { affectedIds } from "./incremental.ts";
 import { IdentityGraph } from "./identity.ts";
@@ -47,6 +48,8 @@ export class Reasoner implements ReasoningContext {
   private static readonly states = new WeakMap<Snapshot, Reasoner>();
   private readonly active = new Set<string>();
   private readonly incremental: boolean;
+  private readonly calculated = new Set<string>();
+  private readonly calculationConflicts: Conflict[] = [];
 
   static reason(
     previous: Snapshot | null,
@@ -138,6 +141,38 @@ export class Reasoner implements ReasoningContext {
   }
 
   private infer(): void {
+    do this.saturate();
+    while (this.applyCalculations());
+  }
+
+  /** Calculate once the inputs are settled. New values can classify more individuals, so repeat. */
+  private applyCalculations(): boolean {
+    let changed = false;
+    for (const target of this.schema.calculationTargets) {
+      for (const id of this.active) {
+        const slot = JSON.stringify([target.subject, target.property, id]);
+        if (this.calculated.has(slot) || !this.instanceOf(id, target.subject)) continue;
+        // Conflicting inputs are reported as such. There is no single result to add.
+        if (target.fields.some(field => this.propertyValues(id, field).length > 1)) continue;
+        try {
+          const result = calculateTarget(this, id, target);
+          if (!result) continue;
+          this.calculated.add(slot);
+          if (this.propertyValues(id, target.property).includes(result.value)) continue;
+          this.derivedValues.set(negEdgeKey(id, target.property, result.value), [id, target.property, result.value, result.evidence]);
+          changed = true;
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          this.calculated.add(slot);
+          const { message, premises } = calculationFailure(id, target, error);
+          this.calculationConflicts.push(Conflict.build("calculation", id, message, premises));
+        }
+      }
+    }
+    return changed;
+  }
+
+  private saturate(): void {
     this.shareTypes();
 
     let changed = true;
@@ -202,6 +237,14 @@ export class Reasoner implements ReasoningContext {
   }
 
   // ---------- ReasoningContext implementation ----------
+
+  get(id: string): RecordSnapshotData | undefined {
+    return this.records.get(id);
+  }
+
+  aliases(id: string): readonly string[] {
+    return [...this.identity.members(id)];
+  }
 
   hasRecord(id: string): boolean {
     return this.records.has(id);
@@ -1238,7 +1281,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
   }
 
   private checkConsistency(): void {
-    const conflicts: Conflict[] = [...this.negativeRelations.conflicts];
+    const conflicts: Conflict[] = [...this.negativeRelations.conflicts, ...this.calculationConflicts];
 
     // 1. Identity vs difference conflicts (asserted & derived)
     for (const key of this.differentPairs) {

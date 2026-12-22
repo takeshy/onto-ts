@@ -59,7 +59,7 @@ export function composeOntologies(entry: string, modules: Readonly<Record<string
     }
     if (entries.size) merged[section] = Object.fromEntries(entries);
   }
-  for (const section of ["propertyChains", "disjointProperties"] as const) {
+  for (const section of ["propertyChains", "disjointProperties", "calculations"] as const) {
     const entries: unknown[] = [];
     for (const [id, part] of resolved) {
       const data = part[section];

@@ -91,6 +91,8 @@ function graph(input: unknown) {
     if (Array.isArray(v)) return v.map((item, i) => normalize(item, path + "[" + i + "]", predicate));
     if (typeof v === "string" && (predicate === "@type" || predicate === "@id")) return expand(v);
     if (!v || typeof v !== "object") return v;
+    // The keys of a JSON literal are data, never terms.
+    if ((v as Node)["@type"] === "@json") return v;
     const out: Node = Object.create(null);
     for (const [key, item] of Object.entries(v)) {
       const k = expand(key);
@@ -184,7 +186,14 @@ export function schemaFromJSONLD(input: unknown): Schema {
   for (const { node: n, types, path } of nodes) {
     const val = (k: string) => literal(n[k], path + "." + k);
     if (types.length === 1 && types[0] === "owl:Ontology") {
-      keys(n, path, [...meta, "dct:title", "owl:versionInfo", "rdfs:comment"]);
+      keys(n, path, [...meta, "dct:title", "owl:versionInfo", "rdfs:comment", "onto:calculations"]);
+      if (n["onto:calculations"] !== undefined) {
+        const at = path + ".onto:calculations";
+        const json = object(one(n["onto:calculations"], at), at);
+        keys(json, at, ["@type", "@value"]);
+        if (json["@type"] !== "@json") fail(at, localized("@json リテラルが必要です", "Expected a @json literal."));
+        model.calculations = json["@value"];
+      }
       if (n["rdfs:comment"] !== undefined) model.comment = val("rdfs:comment");
       if (n["dct:title"] !== undefined) model.title = val("dct:title");
       if (n["owl:versionInfo"] !== undefined) model.version = val("owl:versionInfo");

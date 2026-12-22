@@ -67,6 +67,8 @@ export function counterfactuals(
     if (!rec) throw new RangeError("Unknown individual " + individual);
     const spec = schema.property(property);
     const raw = rec.props.get(property);
+    // A calculated value follows from other inputs. It cannot be changed on its own.
+    if (raw == null && schema.calculationTargets.some(t => t.property === property && snapshot.instanceOf(individual, t.subject))) return;
     if (spec.multiple || Array.isArray(raw)) return;
     const current = (raw ?? null) as PropertyScalar | null;
     if (current === suggested) return;

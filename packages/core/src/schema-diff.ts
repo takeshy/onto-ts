@@ -1,5 +1,6 @@
 import { Conflict, InconsistencyError } from "./conflict.ts";
 import type { Contract, ContractViolation } from "./contract.ts";
+import { expressionText } from "./document-calculations.ts";
 import type { Schema } from "./schema.ts";
 import { SnapshotDiff } from "./diff.ts";
 import type { Snapshot } from "./snapshot.ts";
@@ -156,6 +157,8 @@ export class SchemaDiff {
   readonly addedProperties: readonly string[];
   readonly removedProperties: readonly string[];
   readonly changedProperties: readonly string[];
+  /** Properties with an added, removed or changed calculation. */
+  readonly changedCalculations: readonly string[];
   readonly removedVocabularies: readonly string[];
   readonly removedTerms: readonly { readonly vocabulary: string; readonly term: string }[];
 
@@ -182,6 +185,12 @@ export class SchemaDiff {
       }
     }
     this.changedProperties = Object.freeze(changedProps.sort());
+    const signatures = (schema: Schema) => new Map([...new Set(schema.calculationTargets.map(t => t.property))].map(name =>
+      [name, JSON.stringify(schema.calculationTargets.filter(t => t.property === name).map(({ subject, formula, formulas }) =>
+        [subject, formula, Object.entries(formulas).map(([key, expr]) => [key, expressionText(expr)])]))]));
+    const [oldCalculations, newCalculations] = [signatures(before), signatures(after)];
+    this.changedCalculations = Object.freeze([...new Set([...oldCalculations.keys(), ...newCalculations.keys()])]
+      .filter(name => oldCalculations.get(name) !== newCalculations.get(name)).sort());
     this.removedVocabularies = Object.freeze([...before.vocabularies.keys()].filter(k => !after.vocabularies.has(k)).sort());
     this.removedTerms = Object.freeze([...before.vocabularies.keys()].sort().flatMap(vocabulary => {
       const next = after.vocabularies.get(vocabulary);

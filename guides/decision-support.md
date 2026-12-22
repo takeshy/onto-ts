@@ -404,6 +404,47 @@ npx onto-ts compare examples/purchase.md revised.md cases.json --coverage
 
 確定値は `values`、各式の出典と不足項目は `results[name].sources` と `missing` に入ります。入力不足は値が null になります。循環参照、ゼロ除算、不正な型、範囲外の結果はエラーです。事実ごとの出典の付け替えは `before.factDiff(after).citationChanges(id)` で追跡できます。引数を省くと全個体が対象です。`sourceChanges` は出典台帳の差分です。
 
+## 規則に計算式を含める
+
+判定に使う金額などを計算で求める場合は、定義に `calculations` を加えます。計算、判定の順に毎回実行されるので、`test`、`ci`、`reason`、`batch`、フォーム、決定表、Studio のすべてで同じ値を使い、計算式の変更も既存のテストで検査できます。[注文合計の例](../examples/order-total.md) では、明細の単価と数量から合計を求め、100,000円以上なら承認が必要と判定します。
+
+```json
+{
+  "calculations": [
+    {
+      "subject": "Line",
+      "formulas": { "line_amount": { "op": "multiply", "left": { "field": "price" }, "right": { "field": "quantity" } } },
+      "bind": { "amount": "line_amount" },
+      "sources": ["pricing"]
+    },
+    {
+      "subject": "Order",
+      "formulas": {
+        "subtotal": { "op": "aggregate", "method": "sum", "via": "lines", "property": "amount" },
+        "order_total": { "op": "subtract", "left": { "ref": "subtotal" }, "right": { "field": "discount" } }
+      },
+      "bind": { "total": "order_total" },
+      "sources": ["pricing"]
+    }
+  ]
+}
+```
+
+```bash
+npx onto-ts test examples/order-total.md
+npx onto-ts calculate examples/order-total.md --id order
+npx onto-ts report examples/order-total.md --id order --concept ApprovalRequired --lang ja
+```
+
+- `subject` は計算する個体の概念です。属すると確定した個体だけを計算します。`bind` は結果を入れるプロパティから式名への対応で、対象は `functional: true` の整数に限ります。式の書き方は `calculate` と同じです。
+- 計算の並び順は結果に影響しません。ある計算の結果を別の計算や `subject` の判定に使えます。同じ個体の中で循環する式は読み込み時にエラーになります。
+- 同じプロパティを、異なる `subject` ごとに別の式で計算できます。両方に属して結果が異なる個体は矛盾になります。
+- 入力が足りなければ計算せず、結果は未確定です。不足項目、質問、フォームは、結果ではなく足りない入力を尋ねます。`aggregate` の `via` には `closed` の宣言も必要です。
+- 事実に結果を直接書いた場合は、計算できなければその値を使い、計算結果と異なれば矛盾として報告します。ゼロ除算と安全な整数の範囲を超える結果も矛盾です。
+- 根拠には使った式と入力値、`sources` の出典が載ります。`snap.calculations(id)` とレポートの `calculated` で各計算の値と途中経過を確認できます。計算した値は `toWorld()` や保存データには含まれず、読み込むたびに計算し直します。
+
+Markdown では JSON-LD の `owl:Ontology` に `onto:calculations`（`@json` リテラル）として保存します。TypeScript の定義では `s.calculation("Order", { formulas, bind, sources })` を使います。計算は定義の指紋に含まれ、変わったプロパティは `before.diff(after).changedCalculations` で分かります。計算のない定義の指紋は変わりません。OWL では計算を表せないため、他の OWL ツールは計算式を無視します。HermiT との照合には計算済みの値を渡します。
+
 ## 定義ファイルの依存関係と互換性
 
 `composeOntologies(entry, modules)` は各モジュールの `definition`（Markdown、JSON-LD、下書き JSON）と `requires`（依存先の ID と完全一致の版または `*`）を受け取り、`schema`、`lint`、読み込み順の `modules` を返します。共通の依存先は一度だけ読み込みます。ファイル間で概念を参照する場合は結合後に検証する `onto-schema/1` を使ってください。Markdown と JSON-LD は単体で読み込める定義に限ります。名前空間の違い、重複、欠落、版の不一致、循環はエラーになります。

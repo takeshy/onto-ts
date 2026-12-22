@@ -2,6 +2,7 @@ import { english, localized, type LanguageOptions } from "./language.ts";
 import { MethodConflictError } from "./conflict.ts";
 import { requirementDenial } from "./requirements.ts";
 import { calculate, derive, type Formulas } from "./calculation.ts";
+import { calculationsFor, type CalculatedValue } from "./document-calculations.ts";
 import { aggregate, type AggregateOptions, type AggregateResult } from "./aggregate.ts";
 import { questions, type Question, type QuestionOptions } from "./questions.ts";
 import { auditSnapshot, type AuditOptions, type AuditRecord } from "./audit.ts";
@@ -415,6 +416,11 @@ export class Snapshot implements ReasoningContext, SnapshotResolver {
 
   calculate(target: IndividualRef, formulas: Formulas) {
     return calculate(this, individualId(target), formulas);
+  }
+
+  /** 規則に含まれる計算のうち、この個体に適用されるもの。入力が足りなければ value は null。 */
+  calculations(target: IndividualRef): readonly CalculatedValue[] {
+    return calculationsFor(this, individualId(target));
   }
 
   aggregate(target: IndividualRef, options: AggregateOptions): AggregateResult {

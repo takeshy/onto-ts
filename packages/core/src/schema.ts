@@ -2,6 +2,8 @@ import { DecisionForm, createMapping, formSubjects, type FieldMapping, type Form
 import { InputError } from "./language.ts";
 import { assertAnnotationText, normalizeLanguage } from "./annotation.ts";
 import { ConceptMeta } from "./concept.ts";
+import { calculationDefinition, linkCalculations, type CalculationJSON, type CalculationOptions,
+  type CalculationTarget } from "./document-calculations.ts";
 import { InconsistencyError } from "./conflict.ts";
 import { Evidence } from "./evidence.ts";
 import { assertName, pairKey, sortedPair } from "./name.ts";
@@ -59,6 +61,12 @@ export interface ConceptBuilder {
   property(name: string, options?: PropertyOptions): void;
 }
 
+// The order of JSON keys must not affect the fingerprint.
+function canonical(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  return Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([key, item]) => [key, canonical(item)]);
+}
+
 export class Fragment {
   readonly name: string;
   private readonly setupFn: (schema: SchemaBuilder) => void;
@@ -90,6 +98,7 @@ export class SchemaBuilder {
   readonly disjointPropertyPairs: [string, string][] = [];
   readonly propertyChains: [readonly string[], string][] = [];
   readonly sourceMap = new Map<string, SourceInfo>();
+  readonly calculations: CalculationJSON[] = [];
   readonly disjointSources = new Map<string, readonly string[]>();
 
   private _title: string | null = null;
@@ -186,6 +195,11 @@ export class SchemaBuilder {
     }
     this.sourceMap.set(id, entry);
     return entry;
+  }
+
+  /** 概念に属する個体のプロパティを計算式で求める。結果は推論に使う値になる。 */
+  calculation(subject: ConceptRef, options: CalculationOptions): void {
+    this.calculations.push(calculationDefinition(subject, options));
   }
 
   /** 概念に属さないプロパティを宣言する。 */
@@ -345,6 +359,10 @@ export class Schema<
   readonly sources: ReadonlyMap<string, SourceInfo>;
   /** 排他宣言（pairKey）ごとの出典 id。 */
   readonly disjointSources: ReadonlyMap<string, readonly string[]>;
+  /** 規則と一緒に登録された計算。 */
+  readonly calculations: readonly CalculationJSON[];
+  /** @internal Bound properties in declaration order. */
+  readonly calculationTargets: readonly CalculationTarget[];
 
   private readonly emptyProperties = new Map<string, Evidence>();
   private readonly ancestorsCache = new Map<string, ReadonlySet<string>>();
@@ -483,6 +501,10 @@ export class Schema<
       meta.finalize(this);
     }
 
+    this.calculations = Object.freeze([...builder.calculations]);
+    for (const item of this.calculations) checkSources(item.sources ?? [], `:${item.subject} の計算`, `a calculation for :${item.subject}`);
+    this.calculationTargets = linkCalculations(this, this.calculations);
+
     // Build descendants cache
     const desc = new Map<string, string[]>();
     for (const [child, ancestors] of this.ancestorsCache) {
@@ -583,6 +605,9 @@ export class Schema<
         JSON.stringify(a).localeCompare(JSON.stringify(b)),
       ),
       this.propertyChains,
+      // Schemas without calculations keep the fingerprints of earlier versions.
+      ...(this.calculations.length ? [this.calculationTargets.map(({ subject, property, formula, formulas }) =>
+        [subject, property, formula, canonical(formulas)]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))] : []),
     ];
     return sha256Hex(JSON.stringify(payload));
   }

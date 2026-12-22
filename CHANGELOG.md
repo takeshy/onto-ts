@@ -4,9 +4,20 @@
 
 - Decide many records at once with `evaluateBatch()` or `onto-ts batch rules.md rows.csv`. Each row is evaluated on its own, so an invalid or inconsistent row never blocks the others. The summary counts results, table outcomes and missing fields.
 - `parseBatchRows()` reads CSV, TSV, JSONL and JSON arrays. The CLI also decodes other encodings such as Shift_JIS.
+- Put formulas in the rules with `calculations`. Tests, CI, batches, forms, decision tables and Studio calculate before they judge, and explanations show the formula and its inputs. Missing facts and questions ask for the inputs. Try `examples/order-total.md`.
+- `onto-ts calculate` and `report` use the calculations in the rules without `--formulas`. `diff` and `ci` list `changedCalculations`.
 - `onto-ts` now requires `onto-ts-core` 1.2.0 or later within 1.x.
 
 `evaluateBatch()` と `onto-ts batch` で、多数のデータをまとめて判定できます。1行ずつ独立に判定するため、入力の誤りや矛盾がある行は他の行に影響しません。判定結果、決定表の結果、不足項目の件数も集計します。CLI は CSV、TSV、JSONL、JSON 配列を読み込み、Shift_JIS などの文字コードも指定できます。
+
+定義に `calculations` として計算式を含められます。テスト、CI、一括判定、フォーム、決定表、Studio のすべてが計算してから判定し、根拠に式と入力値を示します。入力が足りないときは、結果ではなく足りない入力を尋ねます。計算式の変更も既存のテストで検査できます。`examples/order-total.md` で試せます。
+
+## onto-ts-studio 1.3.0 · Unreleased
+
+- Open, test and edit rules with `calculations` in **Rules JSON**. The assistant can draft them and no longer supplies calculated values as facts.
+- Requires `onto-ts-core` 1.2.0 or later within 1.x.
+
+`calculations` を含む規則を開き、**ルール定義** で編集してテストできます。AI アシスタントは計算式を下書きでき、計算で求める値を事実として入力しません。`onto-ts-core` 1.2.0 以上が必要です。
 
 ## onto-ts-studio 1.2.0 · 2026-12-22
 

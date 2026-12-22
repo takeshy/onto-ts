@@ -8,7 +8,7 @@ function literals(names: Iterable<string>): string {
 
 /** Generate a dependency-free TypeScript module for JSON inputs. */
 export function generateTypes(schema: Schema, options: { readonly concept?: ConceptRef } = {}): string {
-  const names = [...factFields(schema, options)];
+  const names = [...factFields(schema, options, true)];
   const links = names.filter(name => schema.property(name).isObject());
   const fields = (negative: boolean) => names.map(name => {
     const prop = schema.property(name);

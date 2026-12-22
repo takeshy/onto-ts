@@ -53,6 +53,15 @@ export function renderDecisionReport(report: IndividualReport, options: Decision
     if (options.applied) lines.push((en ? "Applied " : "推論に使用 ") + JSON.stringify(options.applied));
     sections.push([en ? "Calculations" : "計算過程", lines.join("\n\n")]);
   }
+  if (!calculations && report.calculated) {
+    sections.push([en ? "Calculations" : "計算過程", report.calculated.map(c => [
+      c.property + " = " + c.formula + " → " + (c.value ?? "?"),
+      ...Object.entries(c.expressions).map(([name, text]) => name + " = " + text),
+      ...c.steps.map(s => s.operation + "(" + s.inputs.map(v => v ?? "?").join(", ") + ") → " + (s.result ?? "?")),
+      ...(c.missing.length ? [(en ? "Missing " : "不足 ") + JSON.stringify(c.missing)] : []),
+      ...(c.sources.length ? [(en ? "Sources " : "出典 ") + c.sources.join(", ")] : []),
+    ].join("\n")).join("\n\n")]);
+  }
   if (decision) {
     sections.push([en ? "Decision table" : "決定表", [decision.status + " · " + (decision.outcome ?? "—"),
       ...decision.trace.map(r => (decision.selected.includes(r.id) ? "✓ " : "  ") +

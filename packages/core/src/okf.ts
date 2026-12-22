@@ -1,3 +1,4 @@
+import { calculationInputs } from "./document-calculations.ts";
 import { bindDocumentTable, policyFor } from "./decision-table.ts";
 import { displayLabel, english, type LanguageOptions } from "./language.ts";
 /**
@@ -124,7 +125,7 @@ export function updateOntologyDocument(markdown: string, schema: Schema, tests: 
 export interface OntologySummary {
   readonly title: string | null;
   readonly concepts: readonly { readonly name: string; readonly label?: string; readonly defined: boolean }[];
-  readonly properties: readonly { readonly name: string; readonly type: string; readonly label?: string }[];
+  readonly properties: readonly { readonly name: string; readonly type: string; readonly label?: string; readonly calculated?: true }[];
   readonly sources: number;
 }
 
@@ -144,6 +145,7 @@ export function summarizeOntology(schema: Schema, lang: string | null = null): O
       name,
       type: spec.vocabulary ? `term:${spec.vocabulary}` : spec.type,
       ...(spec.label ? { label: spec.label } : {}),
+      ...(calculationInputs(schema, name) ? { calculated: true as const } : {}),
     })),
     sources: schema.sources.size,
   };
