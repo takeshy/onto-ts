@@ -1,5 +1,6 @@
 - [Getting Started](/)
 - [User Manual](/MANUAL.md)
+- [Studio Manual](/STUDIO.md)
 - [Public API Reference](/API.md)
 - Guides
   - [Classification & Explanations](/guides/classification.md)

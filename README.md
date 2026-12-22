@@ -216,7 +216,7 @@ npm run example:latte
 
 For the 1.0 upgrade, see the [changelog and migration notes](CHANGELOG.md) and [compatibility policy](COMPATIBILITY.md).
 
-New to `onto-ts`? Start with the [User Manual](docs/MANUAL.md), or look up specific exports in the [Public API Reference](docs/API.md). (Japanese docs: [README.ja.md](README.ja.md) · [MANUAL.md](MANUAL.md) · [API.md](API.md))
+New to `onto-ts`? Start with the [User Manual](docs/MANUAL.md) or the [Studio Manual](docs/STUDIO.md), or look up specific exports in the [Public API Reference](docs/API.md). (Japanese docs: [README.ja.md](README.ja.md) · [MANUAL.md](MANUAL.md) · [STUDIO.md](STUDIO.md) · [API.md](API.md))
 
 | Goal | Guide |
 | --- | --- |

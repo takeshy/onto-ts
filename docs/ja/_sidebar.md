@@ -1,5 +1,6 @@
 - [onto-ts を試す](/ja/)
 - [使い方マニュアル](/ja/MANUAL.md)
+- [Studio マニュアル](/ja/STUDIO.md)
 - [公開 API 一覧](/ja/API.md)
 - 目的別ガイド
   - [判定と根拠](/ja/guides/classification.md)

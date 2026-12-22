@@ -25,7 +25,7 @@ Choose **AI → Chat → Models** for text models or **AI → Live → Models** 
 - **AI → History** lists chats and Live transcripts stored in this browser for the current Studio address and port. Select a chat to resume it with the same document and model, or use the trash icon to delete it. **+ New** starts a separate conversation. Reattach files and reselect resources when reopening a chat.
 - To share rules with a local client, enable the **MCP server** in **Plugins**. Open **MCP**, check the desired files and click **Start sharing**. Multiple files run independently in one call. Clients can pass `filePath` to target one file. Manifests include their linked definitions. Test data is optional. Use **Update snapshot** after editing and **Stop sharing** to revoke the URL.
 
-Studio uses `onto-ts-core` for inference, validation and tests. The bundled AI and MCP plugins are optional. AI tools can send selected data to a configured provider. MCP shares only explicitly published snapshots. See the [project documentation](https://takeshy.github.io/onto-ts/) for setup.
+Studio uses `onto-ts-core` for inference, validation and tests. The bundled AI and MCP plugins are optional. AI tools can send selected data to a configured provider. MCP shares only explicitly published snapshots. See the [Studio Manual](https://takeshy.github.io/onto-ts/#/STUDIO) ([日本語](https://takeshy.github.io/onto-ts/#/ja/STUDIO)) and [project documentation](https://takeshy.github.io/onto-ts/) for full walkthroughs and setup.
 
 The existing `onto-ts editor` command starts the same server. The model-neutral tools are available from `onto-ts-studio/ai` and `onto-ts/ai`.
 

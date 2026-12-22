@@ -216,7 +216,7 @@ npm run example:latte
 
 1.0 への更新には[変更履歴と移行手順](CHANGELOG.md)と[互換性方針](COMPATIBILITY.md)を参照してください。
 
-初めてルールを書く方は [使い方マニュアル](MANUAL.md) へ。メソッド名や引数を調べるには [公開 API 一覧](API.md) を使えます。
+初めてルールを書く方は [使い方マニュアル](MANUAL.md) や [Studio マニュアル](STUDIO.md) へ。メソッド名や引数を調べるには [公開 API 一覧](API.md) を使えます。
 
 | やりたいこと | 読むところ |
 | --- | --- |
