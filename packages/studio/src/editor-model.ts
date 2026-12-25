@@ -48,6 +48,47 @@ export function editDiagram(model: SchemaJSON, changes: readonly Change[], lang:
   return JSON.stringify(draft, null, 2);
 }
 
+/** The values a condition on this property can name, or null when any value may be typed. */
+export function valueChoices(model: SchemaJSON, property: string, lang: EditorLang = "ja"): readonly string[] | null {
+  return validate(model, lang).valueChoices(property);
+}
+
+/** Change the ID of an enumerated individual wherever the schema names it: in lists and in conditions. */
+export function renameMember(model: SchemaJSON, from: string, to: string): Change[] {
+  const rename = (rule: unknown): unknown => {
+    if (Array.isArray(rule)) return rule.map(rename);
+    if (!rule || typeof rule !== "object") return rule;
+    const spec = "property" in rule ? model.properties?.[String(rule.property)] : undefined;
+    const isObject = spec && !spec.vocabulary && (!spec.type || spec.type === "object");
+    return Object.fromEntries(Object.entries(rule).map(([key, value]) =>
+      [key, key === "value" && isObject && value === from ? to : ["of", "isA"].includes(key) ? rename(value) : value]));
+  };
+  return Object.entries(model.concepts).flatMap(([name, concept]) => {
+    const value = {
+      ...concept,
+      ...(concept.oneOf ? { oneOf: concept.oneOf.map(id => id === from ? to : id) } : {}),
+      ...(concept.equivalentTo ? { equivalentTo: rename(concept.equivalentTo) } : {}),
+      ...(concept.subClassOf ? { subClassOf: rename(concept.subClassOf) } : {}),
+    };
+    return JSON.stringify(value) === JSON.stringify(concept) ? [] : [{ path: ["concepts", name], value }];
+  });
+}
+
+/** An enumeration cannot be empty, and a condition must not keep naming an individual that is gone. */
+export function removeMember(model: SchemaJSON, concept: string, id: string, lang: EditorLang = "ja"): Change {
+  const elsewhere = { ...model, concepts: Object.fromEntries(Object.entries(model.concepts).map(([name, c]) => {
+    const { oneOf: _oneOf, ...rest } = c;
+    return [name, rest];
+  })) };
+  const user = renameMember(elsewhere, id, id + "_")[0]?.path[1];
+  if (user !== undefined) {
+    throw new Error(lang === "ja" ? `${user} の条件が ${id} を使っています。先に条件を変更してください。`
+      : `A condition of ${user} uses ${id}. Change that condition first.`);
+  }
+  const rest = (model.concepts[concept]?.oneOf ?? []).filter(member => member !== id);
+  return { path: ["concepts", concept, "oneOf"], ...(rest.length ? { value: rest } : {}) };
+}
+
 export const groupLabels = groupLabelsFor("ja");
 export const sectionLabels = sectionLabelsFor("ja");
 export const typeLabels = typeLabelsFor("ja");

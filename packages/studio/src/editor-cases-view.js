@@ -11,6 +11,7 @@ function strings(lang) {
         no: "いいえ",
         missing: "未入力",
         refPlaceholder: "参照先の個体 ID",
+        otherId: "ほかの ID を入力…",
         addInd: "個体を追加",
         editInd: (id) => id + " を編集",
         cancel: "キャンセル",
@@ -68,6 +69,7 @@ function strings(lang) {
         no: "No",
         missing: "Missing",
         refPlaceholder: "Referenced individual ID",
+        otherId: "Type another ID…",
         addInd: "Add individual",
         editInd: (id) => "Edit " + id,
         cancel: "Cancel",
@@ -134,7 +136,10 @@ function chooser(label, choices, onSelect) {
   return control;
 }
 
-function valueInput(schema, name, value, ids, lang, t) {
+const OTHER = "\0other";
+
+/** A list to pick from wherever the values are known. A reference can also name an individual that is not listed yet. */
+function valueInput(schema, name, value, ids, lang, t, typed = false) {
   const spec = schema.property(name);
   let control;
   if (spec.vocabulary || spec.type === "boolean") {
@@ -142,10 +147,14 @@ function valueInput(schema, name, value, ids, lang, t) {
       [...schema.vocabulary(spec.vocabulary).terms].map(([id, term]) => [id, displayLabel(term, lang) || id])
     ) : { true: t.yes, false: t.no };
     control = select({ "": t.missing, ...options }, value ?? "");
+  } else if (spec.type === "object" && !typed && (schema.valueChoices(name) ?? ids).length) {
+    const members = schema.valueChoices(name);
+    const known = [...new Set([...(value === undefined ? [] : [value]), ...(members ?? ids)])];
+    control = select({ "": t.missing, ...Object.fromEntries((members?.includes(value) ? members : known).map(id => [id, id])),
+      ...(members ? {} : { [OTHER]: t.otherId }) }, value ?? "");
   } else {
     control = input(({ integer: "number", date: "date" })[spec.type] || "text", value, false);
     control.placeholder = spec.type === "object" ? t.refPlaceholder : t.missing;
-    if (spec.type === "object") control.setAttribute("list", ids.id);
   }
   control.setAttribute("aria-label", spec.label || name);
   return control;
@@ -171,10 +180,7 @@ function editorForm(schema, test, id, apply, remove, cancel, lang) {
   }
   const names = Object.fromEntries([...schema.concepts.keys()].map(c => [c, conceptLabel(schema, c, lang)]));
   const properties = Object.fromEntries([...schema.properties].map(([name, spec]) => [name, spec.label || name]));
-  const ids = el("datalist", "");
-  ids.id = "case-individuals";
-  for (const key of Object.keys(test.individuals)) ids.append(new Option(key, key));
-  form.append(ids);
+  const ids = Object.keys(test.individuals);
   const types = new Set(before.types ?? []);
   const tags = el("div", "case-tags");
   const typeSelect = chooser(t.chooseType, names, name => {
@@ -210,8 +216,19 @@ function editorForm(schema, test, id, apply, remove, cancel, lang) {
     const multiple = spec.multiple !== false && !spec.functional;
     function add(value) {
       const pair = el("div", "case-pair");
-      const control = valueInput(schema, name, value, ids, lang, t);
+      let control = valueInput(schema, name, value, ids, lang, t);
       inputs.set(control, value);
+      control.addEventListener("change", () => {
+        if (control.value !== OTHER) return;
+        const text = valueInput(schema, name, undefined, ids, lang, t, true);
+        // Keep the order of the values: the text box takes the place of the list.
+        const entries = [...inputs].map(([c, v]) => [c === control ? text : c, v]);
+        inputs.clear();
+        for (const [c, v] of entries) inputs.set(c, v);
+        control.replaceWith(text);
+        control = text;
+        text.focus();
+      });
       pair.append(control, button("×", "icon-action", () => {
         markDirty();
         pair.remove();

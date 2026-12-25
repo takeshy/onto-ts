@@ -1,5 +1,12 @@
 # Changelog / 変更履歴
 
+## onto-ts-studio 1.4.0 · 2026-12-25
+
+- The diagram can rename, delete and add the individuals of an enumeration (`oneOf`). A new ID also applies to conditions and test data that name the individual.
+- Conditions and test data offer the listed individuals to choose from. A reference to any other individual in test data is chosen from the individuals of the case, or typed as another ID. Before, a field with a value only suggested IDs that contained that value.
+
+図解で、列挙（`oneOf`）の個体の ID の変更、削除、追加ができるようになりました。ID を変えると、条件とテストデータの同じ個体も変わります。条件とテストデータでは、列挙した個体を一覧から選べます。それ以外の個体への参照も、ケース内の個体から選ぶか、ほかの ID を入力できます。以前は、値の入った欄には、その値を含む ID しか候補に出ませんでした。
+
 ## onto-ts-core 1.2.0 · onto-ts-studio 1.3.0 · onto-ts 1.2.0 · 2026-12-25
 
 - `c.oneOf([...])` (`oneOf` in JSON, `owl:oneOf` in JSON-LD) lists every individual of a class. The individuals differ from each other. JSON facts with a name outside the list are reported as errors when the class is the range of the property.

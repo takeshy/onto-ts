@@ -1,5 +1,6 @@
 import {
-  describeRule, diagramModel, editDiagram, groupLabelsFor, readRule, removeRule, sectionLabelsFor, typeLabelsFor,
+  describeRule, diagramModel, editDiagram, groupLabelsFor, readRule, removeMember, removeRule, renameMember, sectionLabelsFor,
+  typeLabelsFor, valueChoices,
 } from "./editor-model.js";
 
 import { el, button, icon, iconButton, select, field, input } from "./editor-controls.js";
@@ -74,7 +75,11 @@ function strings(lang) {
         addRuleBtn: "＋ 追加",
         addRuleTitle: (n) => n + " に条件やプロパティを追加",
         emptyConcept: "条件やプロパティを追加できます。",
-        oneOf: (names) => "次のどれか（列挙）: " + names,
+        oneOf: "次のどれか（列挙）",
+        memberId: "個体 ID",
+        addMember: (n) => n + " の列挙に追加",
+        renameNote: "ID を変えると、条件とテストデータの同じ個体も変わります。",
+        dupMember: "同じ ID が列挙にあります。",
         allConcepts: (n) => "すべての概念 (" + n + ")",
         filterLabel: "概念を絞り込む",
         expandAll: "すべて展開",
@@ -150,7 +155,11 @@ function strings(lang) {
         addRuleBtn: "+ Add",
         addRuleTitle: (n) => "Add condition or property to " + n,
         emptyConcept: "You can add conditions or properties here.",
-        oneOf: (names) => "One of " + names,
+        oneOf: "One of",
+        memberId: "Individual ID",
+        addMember: (n) => "Add to the list of " + n,
+        renameNote: "A new ID also applies to conditions and test data that name this individual.",
+        dupMember: "This ID is already in the list.",
         allConcepts: (n) => "All concepts (" + n + ")",
         filterLabel: "Filter concepts",
         expandAll: "Expand all",
@@ -266,7 +275,11 @@ function ruleFields(parent, model, names, section, old, lang, t) {
             const terms = model.vocabularies[spec.vocabulary].terms;
             control = select(Object.fromEntries(Object.entries(terms).map(([k, term]) => [k, term.label || k])), original?.value);
           } else if (spec.type === "boolean") control = select({ true: "true", false: "false" }, original?.value);
-          else control = input(({ integer: "number", date: "date" })[spec.type] || "text", original?.value, spec.type !== "string");
+          else if (valueChoices(model, prop.value, lang)) {
+            const list = valueChoices(model, prop.value, lang);
+            const known = original?.value && !list.includes(original.value) ? [original.value, ...list] : list;
+            control = select(Object.fromEntries(known.map(id => [id, id])), original?.value);
+          } else control = input(({ integer: "number", date: "date" })[spec.type] || "text", original?.value, spec.type !== "string");
           field(params, t.compareValue, "value", control, true);
           if (spec.vocabulary) checkbox(params, t.includeNarrower, "includeNarrower", original?.includeNarrower);
         }
@@ -330,7 +343,7 @@ function metadataFields(parent, concept, t) {
 }
 
 /** Render the schema as a tree. Only validated edits escape this view. */
-export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
+export function createDiagram(root, onChange, showJSON, getLang = () => "en", renameFacts = () => {}) {
   let model, names, active = "", current, form, trigger, expanded, dirty = false;
   const past = [], future = [];
   const undo = document.getElementById("undo");
@@ -359,8 +372,9 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
     past.length = future.length = 0;
     root.scrollTop = 0;
   }
-  function remember(text, stack) {
-    stack.push(text);
+  // `rename` is [from, to] when the step to the other side of this entry also renames an individual in the test data.
+  function remember(text, stack, rename) {
+    stack.push({ text, rename });
     if (stack.length > 50) stack.shift();
   }
   function change(text) {
@@ -369,17 +383,22 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
     show(text);
     onChange(text);
   }
-  function commit(changes) {
+  function commit(changes, rename) {
     const next = editDiagram(model, changes, getLang());
     if (next === current) return close();
-    remember(current, past);
+    if (rename) renameFacts(...rename);
+    remember(current, past, rename);
     future.length = 0;
     change(next);
   }
   function restore(from, to) {
     if (!from.length || !ready()) return;
-    remember(current, to);
-    change(from.pop());
+    const { text, rename } = from.pop();
+    const back = rename && [rename[1], rename[0]];
+    // The test data may have changed since. Then it keeps its names, and the test results show the difference.
+    if (back) try { renameFacts(...back); } catch { /* see above */ }
+    remember(current, to, back);
+    change(text);
   }
   undo.onclick = () => restore(past, future);
   redo.onclick = () => restore(future, past);
@@ -482,17 +501,55 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
     }, remove);
   }
 
+  function member(anchor, owner, id) {
+    const lang = getLang();
+    const t = strings(lang);
+    const list = model.concepts[owner].oneOf ?? [];
+    edit(anchor, id === undefined ? t.addMember(names[owner]) : t.editName(id), grid => {
+      field(grid, t.memberId, "member", input("text", id), true);
+      if (id !== undefined) grid.append(el("p", "wide", t.renameNote));
+    }, data => {
+      const next = data.member.trim();
+      if (next === id) return close();
+      if (list.includes(next)) throw new Error(t.dupMember);
+      if (id === undefined) commit([{ path: ["concepts", owner, "oneOf"], value: [...list, next] }]);
+      else commit(renameMember(model, id, next), [id, next]);
+    }, id === undefined ? undefined : () => commit([removeMember(model, owner, id, lang)]));
+  }
+
+  function memberSection(owner, t) {
+    const section = el("div", "tree-section");
+    const tree = el("ul", "tree");
+    for (const id of model.concepts[owner].oneOf) {
+      const item = el("li", ""), row = el("div", "branch");
+      const tile = button("", "rule-tile", () => member(row, owner, id), t.editName(id));
+      tile.append(el("span", "rule-label", id), icon("edit"));
+      row.append(tile);
+      item.append(row);
+      tree.append(item);
+    }
+    const head = el("div", "tree-label", t.oneOf);
+    head.append(button("＋", "icon-action", () => member(head, owner), t.addMember(names[owner])));
+    section.append(head, tree);
+    return section;
+  }
+
   function add(anchor, owner) {
     const lang = getLang();
     const t = strings(lang);
     const sectionLabels = sectionLabelsFor(lang);
+    // A concept is defined by a list of individuals or by conditions, not by both.
+    const { oneOf, equivalentTo } = model.concepts[owner];
+    const { equivalentTo: conditions, ...others } = sectionLabels;
+    const sections = { ...(oneOf ? {} : { equivalentTo: conditions }), ...others, ...(equivalentTo?.length ? {} : { oneOf: t.oneOf }) };
     edit(anchor, t.addTo(names[owner]), grid => {
-      const kind = field(grid, t.addSection, "section", select(sectionLabels), true);
+      const kind = field(grid, t.addSection, "section", select(sections), true);
       const body = el("div", "form-grid wide");
       grid.append(body);
       kind.onchange = () => {
         body.replaceChildren();
         if (kind.value === "properties") propertyFields(body, model, names, owner, undefined, lang, t);
+        else if (kind.value === "oneOf") field(body, t.memberId, "member", input("text"), true);
         else {
           const targets = kind.value === "equivalentTo" ? names :
             Object.fromEntries(Object.entries(names).filter(([name]) => name !== owner));
@@ -504,6 +561,11 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
       const path = ["concepts", owner, data.section];
       if (data.section === "properties") return newProperty(data, owner, path);
       const list = model.concepts[owner][data.section] ?? [];
+      if (data.section === "oneOf") {
+        const id = data.member.trim();
+        if (list.includes(id)) throw new Error(t.dupMember);
+        return commit([{ path, value: [...list, id] }]);
+      }
       commit([{ path, value: [...list, readRule(model, data)] }]);
     });
   }
@@ -582,7 +644,7 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
     card.append(heading);
     if (concept.comment) card.append(el("p", "diagram-note", concept.comment));
     if (concept.definition) card.append(el("p", "diagram-note", concept.definition));
-    if (concept.oneOf) card.append(el("p", "diagram-note", t.oneOf(concept.oneOf.join(", "))));
+    if (concept.oneOf) card.append(memberSection(name, t));
     let count = concept.oneOf?.length ?? 0;
     for (const [key, label] of Object.entries(sectionLabels)) {
       const list = concept[key];

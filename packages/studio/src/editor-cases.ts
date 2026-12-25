@@ -119,6 +119,33 @@ export function editIndividual(
   }, lang);
 }
 
+/** Follow a renamed individual through the test data. Properties of other types may hold the same text and stay. */
+export function renameIndividual(schema: Schema, cases: readonly OntologyTestJSON[], from: string, to: string,
+  lang: EditorLang = "ja"): OntologyTestJSON[] {
+  const id = (value: string) => value === from ? to : value;
+  const keys = <T>(record: Readonly<Record<string, T>>) =>
+    Object.fromEntries(Object.entries(record).map(([key, value]) => [id(key), value]));
+  const fields = (values: Readonly<Record<string, PropertyValue>>) => Object.fromEntries(Object.entries(values).map(([name, value]) =>
+    [name, !schema.property(name).isObject() ? value : Array.isArray(value) ? value.map(v => id(String(v))) : id(String(value))]));
+  const pairs = (list: readonly (readonly [string, string])[]) => list.map(([a, b]) => [id(a), id(b)] as const);
+  return cases.map(test => {
+    if (Object.hasOwn(test.individuals, from) && Object.hasOwn(test.individuals, to)) {
+      throw new Error(lang === "ja" ? `テストデータに ${to} という個体が既にあります。` : `The test data already has an individual named ${to}.`);
+    }
+    return {
+      ...test,
+      individuals: keys(Object.fromEntries(Object.entries(test.individuals).map(([key, facts]) => [key, {
+        ...facts,
+        ...(facts.values ? { values: fields(facts.values) } : {}),
+        ...(facts.notValues ? { notValues: fields(facts.notValues) } : {}),
+      }]))),
+      ...(test.same ? { same: pairs(test.same) } : {}),
+      ...(test.different ? { different: pairs(test.different) } : {}),
+      ...(test.expected ? { expected: keys(test.expected) } : {}),
+    };
+  });
+}
+
 /** Whether other facts in the test mention this individual. */
 function isReferenced(schema: Schema, test: OntologyTestJSON, id: string): boolean {
   return [...test.same ?? [], ...test.different ?? []].some(pair => pair.includes(id)) ||

@@ -2,7 +2,7 @@ import { openTable } from "/dist/editor-table.js";
 import { compareResults } from "onto-ts-core/integration";
 import { openDecision, appendCoverage } from "/dist/editor-decision.js";
 import { createCaseView } from "/dist/editor-cases-view.js";
-import { newTests, statusNamesFor } from "/dist/editor-cases.js";
+import { newTests, renameIndividual, statusNamesFor } from "/dist/editor-cases.js";
 import { normalizeEditorLang } from "/dist/editor-i18n.js";
 import { createDiagram } from "/dist/editor-view.js";
 import { createPlugins } from "./plugins.js";
@@ -191,7 +191,11 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     content.definition = text;
     message();
     render();
-  }, () => showTab("definition"), getLang);
+  }, () => showTab("definition"), getLang, (from, to) => {
+    if (!content.tests?.trim()) return;
+    const renamed = renameIndividual(schema, cases, from, to, lang);
+    content.tests = JSON.stringify(renamed.length === 1 && !content.tests.trimStart().startsWith("[") ? renamed[0] : renamed, null, 2);
+  });
 
   function ready() {
     if (emptyProject()) return true;
