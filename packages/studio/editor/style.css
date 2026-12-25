@@ -654,6 +654,6 @@ main:has(#expand-tree:not([hidden])) {
 .overview-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; }
 .overview-title strong { font-size: 14px; color: #4938b6; }
 .overview-line { font-size: 12px; line-height: 1.45; font-weight: 500; color: #555d75; }
-.overview-line b { margin-left: 6px; padding: 1px 6px; font: 600 12px var(--mono); color: #214a89; background: #edf2fb; border-radius: 5px; }
+.overview-line b { display: inline-block; max-width: 100%; margin-left: 6px; padding: 1px 6px; font: 600 12px var(--mono); color: #214a89; background: #edf2fb; border-radius: 5px; }
 .overview-line b.missing { color: #8f5b14; background: #fff1d3; }
 .overview-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
