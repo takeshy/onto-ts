@@ -5,6 +5,7 @@ import { createCaseView } from "/dist/editor-cases-view.js";
 import { newTests, renameIndividual, statusNamesFor } from "/dist/editor-cases.js";
 import { normalizeEditorLang } from "/dist/editor-i18n.js";
 import { createDiagram } from "/dist/editor-view.js";
+import { openOverview } from "/dist/editor-overview.js";
 import { createPlugins } from "./plugins.js";
 import { createHistory } from "./history.js";
 import { createWorkspace } from "./workspace.js";
@@ -40,6 +41,8 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     try { preferences = localStorage; } catch {}
   }
   let lang = language ?? initialLang(preferences);
+  // The results on screen, which the overview can color by. Empty while the rules or the tests have an error.
+  let shown = [];
   let tab = "diagram", original, filename, basename, schema, cases, timer, selected = 0;
   let linkedModule;
   let source = { format: "md" };
@@ -191,11 +194,21 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     content.definition = text;
     message();
     render();
-  }, () => showTab("definition"), getLang, (from, to) => {
+  }, () => showTab("definition"), getLang, { renameFacts(from, to) {
     if (!content.tests?.trim()) return;
     const renamed = renameIndividual(schema, cases, from, to, lang);
     content.tests = JSON.stringify(renamed.length === 1 && !content.tests.trimStart().startsWith("[") ? renamed[0] : renamed, null, 2);
-  });
+  }, openOverview(model, onOpen) {
+    const snapshots = new Map();
+    openOverview({ model, lang, onOpen, results: shown, selected,
+      snapshotFor(caseNumber) {
+        if (!snapshots.has(caseNumber)) {
+          const { expected: _expected, ...facts } = cases[caseNumber - 1];
+          snapshots.set(caseNumber, worldFromFacts(schema, facts).reason());
+        }
+        return snapshots.get(caseNumber);
+      } });
+  } });
 
   function ready() {
     if (emptyProject()) return true;
@@ -353,6 +366,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     selectedResult = undefined;
     output.replaceChildren();
     linkedModule = undefined;
+    shown = [];
     $("diagram").disabled = $("tests").disabled = false;
     $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("types").disabled = true;
     try {
@@ -404,6 +418,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
       const changedBases = new Set(comparison?.comparisons.filter(c => c.basisChanged).map(checkKey));
       const checks = suite.checks.map(check => ({ ...check, basisChanged: changedBases.has(checkKey(check)) }));
       const checked = checks.length;
+      shown = checks;
       const summary = element("div", "metrics");
       for (const [title, count, total] of [
         [t.metricPass, passed, checked], [t.metricRules, coverage.rules.covered, coverage.rules.total],

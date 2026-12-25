@@ -85,6 +85,10 @@ function strings(lang) {
         expandAll: "すべて展開",
         collapseAll: "すべて折りたたむ",
         newConceptBtn: "＋ 概念",
+        overview: "全体図",
+        overviewTitle: "すべての規則のつながりを図で見る",
+        back: "← 戻る",
+        backTo: (n) => (n || "すべての概念") + " に戻る",
         fixInJson: "ルール定義で修正",
       }
     : {
@@ -165,6 +169,10 @@ function strings(lang) {
         expandAll: "Expand all",
         collapseAll: "Collapse all",
         newConceptBtn: "+ Concept",
+        overview: "Overview",
+        overviewTitle: "See how all the rules connect",
+        back: "← Back",
+        backTo: (n) => "Back to " + (n || "all concepts"),
         fixInJson: "Fix in Rules JSON",
       };
 }
@@ -343,8 +351,10 @@ function metadataFields(parent, concept, t) {
 }
 
 /** Render the schema as a tree. Only validated edits escape this view. */
-export function createDiagram(root, onChange, showJSON, getLang = () => "en", renameFacts = () => {}) {
+export function createDiagram(root, onChange, showJSON, getLang = () => "en", { renameFacts = () => {}, openOverview } = {}) {
   let model, names, active = "", current, form, trigger, expanded, dirty = false;
+  // Views left behind, latest last, for the Back button.
+  const trail = [];
   const past = [], future = [];
   const undo = document.getElementById("undo");
   const redo = document.getElementById("redo");
@@ -369,7 +379,7 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en", re
     current = expanded = undefined;
     active = "";
     root.replaceChildren();
-    past.length = future.length = 0;
+    past.length = future.length = trail.length = 0;
     root.scrollTop = 0;
   }
   // `rename` is [from, to] when the step to the other side of this entry also renames an individual in the test data.
@@ -572,9 +582,28 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en", re
 
   function focus(name) {
     if (!ready()) return;
+    if (name !== active) {
+      trail.push({ active, scroll: root.scrollTop, open: openCards() });
+      if (trail.length > 50) trail.shift();
+    }
     active = name;
     draw();
     root.scrollTop = 0;
+  }
+  function openCards() {
+    return new Map([...root.querySelectorAll("details")].map(d => [d.dataset.name, d.open]));
+  }
+  /** The latest view that still exists. An edit can remove the concept that a view was about. */
+  function lastView() {
+    while (trail.length && ((trail.at(-1).active && !Object.hasOwn(names, trail.at(-1).active)) || trail.at(-1).active === active)) trail.pop();
+    return trail.at(-1);
+  }
+  function back() {
+    if (!ready() || !lastView()) return;
+    const view = trail.pop();
+    active = view.active;
+    draw(view.open);
+    root.scrollTop = view.scroll;
   }
 
   function branch(rule, path, lang, t, sectionLabels, typeLabels) {
@@ -661,18 +690,19 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en", re
     return card;
   }
 
-  function draw() {
+  function draw(open = openCards()) {
     close();
     const lang = getLang();
     const t = strings(lang);
     const groupLabels = groupLabelsFor(lang);
     const sectionLabels = sectionLabelsFor(lang);
     const typeLabels = typeLabelsFor(lang);
-    const previous = new Map([...root.querySelectorAll("details")].map(d => [d.dataset.name, d.open]));
     const scroll = root.scrollTop;
     const list = Object.keys(names);
     if (!list.includes(active)) active = "";
     const tools = el("div", "diagram-tools");
+    const last = lastView();
+    if (last) tools.append(button(t.back, "diagram-back", back, t.backTo(names[last.active])));
     const filter = select({ "": t.allConcepts(list.length), ...names }, active);
     filter.setAttribute("aria-label", t.filterLabel);
     filter.onchange = () => {
@@ -697,6 +727,7 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en", re
       };
       tools.append(toggle);
     }
+    if (openOverview) tools.append(button(t.overview, "show-overview", () => { if (ready()) openOverview(model, focus); }, t.overviewTitle));
     tools.append(button(t.newConceptBtn, "new-concept", () => metadata(tools), t.addConceptTitle));
     root.replaceChildren(tools);
     if (model.comment) root.append(el("p", "diagram-note", model.comment));
@@ -704,7 +735,7 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en", re
     list.sort((a, b) => Number(Boolean(model.concepts[b].equivalentTo?.length)) - Number(Boolean(model.concepts[a].equivalentTo?.length)));
     for (const name of list) {
       if (active && name !== active) continue;
-      const card = conceptCard(name, active === name || (previous.get(name) ?? expanded ?? list.length <= 5), lang, t, groupLabels, sectionLabels, typeLabels);
+      const card = conceptCard(name, active === name || (open.get(name) ?? expanded ?? list.length <= 5), lang, t, groupLabels, sectionLabels, typeLabels);
       if (refresh) card.ontoggle = refresh;
       root.append(card);
     }

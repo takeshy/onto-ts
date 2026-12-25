@@ -1,5 +1,12 @@
 # Changelog / 変更履歴
 
+## onto-ts-studio 1.5.0 · 2026-12-25
+
+- **Overview** in the diagram draws every concept that takes part in a rule, with an arrow to each concept it uses. Choose a test result to color the concepts it went through and to see the values and individuals behind it. Click a box to edit the concept.
+- **← Back** returns to the view before a jump, with the same cards open and the same scroll position.
+
+図解に **全体図** を追加しました。規則に関わるすべての概念と、使っている概念への矢印を描きます。テストの判定を選ぶと、関わった概念に判定の色が付き、使われた値と個体が分かります。箱を押すと、その概念の編集へ移ります。**← 戻る** で、移動する前の表示に、開いていたカードとスクロール位置のまま戻れます。
+
 ## onto-ts-studio 1.4.0 · 2026-12-25
 
 - The diagram can rename, delete and add the individuals of an enumeration (`oneOf`). A new ID also applies to conditions and test data that name the individual.

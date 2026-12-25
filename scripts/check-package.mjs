@@ -54,7 +54,7 @@ async function checkEditor(name, args) {
     ]);
     const url = String(data).trim();
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-    for (const path of ["", "start.js", "app.js", "examples/shipping.md", "dist/editor-view.js",
+    for (const path of ["", "start.js", "app.js", "examples/shipping.md", "dist/editor-view.js", "dist/editor-overview.js",
       "assistant.js", "dist/editor-chats.js", "dist/editor-markdown.js", "dist/markdown-it.js",
       "dist/editor-library.js", "dist/editor-context.js", "dist/editor-resources.js", "dist/onto-skill.js", "dist/pdfjs.js",
       "history.js", "dist/editor-history.js", "dist/editor-revision-graph.js", "dist/editor-files.js", "dist/editor-recovery.js", "dist/editor-projects.js",

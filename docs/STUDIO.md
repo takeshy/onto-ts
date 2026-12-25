@@ -49,8 +49,9 @@ Studio is organized into three panes plus a top header:
 2. Click a condition branch (e.g., `Order total ≥ 5000`) to edit thresholds, comparison operators, values, or target references, then click **Apply**.
 3. Click the pencil icon beside a concept to edit its label and comment, or **+ Add** to add conditions and properties. Click **+ Concept** to create a new concept.
 4. Click an individual under **One of** to change its ID or delete it, and **＋** to add one. A new ID also applies to conditions and test data that name the individual.
-5. Follow arrow links to jump to referenced concepts; use the top concept dropdown to filter or return to **All concepts**.
+5. Follow arrow links to jump to referenced concepts; use the top concept dropdown to filter or return to **All concepts**. **← Back** returns to the view you were on before.
 6. Use the undo/redo arrows in the toolbar (up to 50 diagram edits). Switching to **Rules JSON** lets you edit the raw schema directly and click **Format** to pretty-print it.
+7. **Overview** shows how all the rules connect in one picture. Choose a test result to color the concepts it went through and see the values they used, so you can tell what decided it. Click a box to edit that concept.
 
 > **Tip**: Editing a shared property updates every concept that uses it. Removing a property branch only detaches it from that concept.
 
