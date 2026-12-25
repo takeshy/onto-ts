@@ -79,6 +79,7 @@ export const SCHEMA_JSON_SCHEMA = {
         required: ["terms"],
         properties: {
           title: text,
+          distinct: { type: "boolean", description: "非推奨でない語は互いに別のもの" },
           terms: {
             type: "object",
             propertyNames: name,
@@ -165,6 +166,7 @@ export const SCHEMA_JSON_SCHEMA = {
             description: "必要十分条件。複数書くと、すべてを満たすことが条件になる",
             items: { $ref: "#/$defs/filler" },
           },
+          oneOf: { ...names, minItems: 1, uniqueItems: true, description: "属する個体のすべて。互いに別個体になる。equivalentTo とは併用できない" },
           disjointWith: {
             type: "array",
             items: {

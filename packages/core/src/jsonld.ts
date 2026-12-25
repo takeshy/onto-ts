@@ -40,6 +40,8 @@ const typed = (type: string, value: string | number) => ({ "@type": "xsd:" + typ
 const sourceRef = (id: string) => ref("source/" + encodeURIComponent(id));
 const termRef = (vocab: string, name: string) => ref("vocab/" + vocab + "/" + name);
 
+const different = (members: unknown[]): Node => ({ "@type": "owl:AllDifferent", "owl:distinctMembers": list(members) });
+
 function cite(node: Node, ids?: readonly string[]): Node {
   if (ids?.length) node["dct:source"] = ids.map(sourceRef);
   return node;
@@ -138,6 +140,8 @@ export function ontologyGraph(schema: Schema): Node[] {
       }
       graph.push(node);
     }
+    const current = Object.keys(v.terms).filter(id => !v.terms[id]!.deprecated);
+    if (v.distinct && current.length) graph.push(different(current.map(id => termRef(name, id))));
   }
   for (const [name, p] of Object.entries(props)) {
     const data = p.type && p.type !== "object";
@@ -159,6 +163,7 @@ export function ontologyGraph(schema: Schema): Node[] {
     graph.push(node);
   }
   const expr = (r: FillerJSON) => expression(r, props);
+  const individuals = new Set<string>();
   for (const [name, c] of Object.entries(model.concepts)) {
     const node = cite({ ...ref(name), "@type": "owl:Class" }, c.sources);
     labels(node, c);
@@ -184,6 +189,15 @@ export function ontologyGraph(schema: Schema): Node[] {
       const parts = [...parents, ...c.equivalentTo].map(expr);
       node["owl:equivalentClass"] = parts.length === 1 ? parts[0]
         : { "@type": "owl:Class", "owl:intersectionOf": list(parts) };
+    }
+    if (c.oneOf) {
+      const members = c.oneOf.map(ref);
+      node["owl:equivalentClass"] = { "@type": "owl:Class", "owl:oneOf": list(members) };
+      for (const m of members) if (!individuals.has(m["@id"])) {
+        individuals.add(m["@id"]);
+        graph.push({ ...m, "@type": "owl:NamedIndividual" });
+      }
+      if (members.length > 1) graph.push(different(members));
     }
     graph.push(node);
   }

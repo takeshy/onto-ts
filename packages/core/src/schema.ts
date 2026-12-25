@@ -26,6 +26,8 @@ import { World } from "./world.ts";
 
 export interface VocabularyBuilder {
   title(value: string): string;
+  /** 非推奨でない語は互いに別のものだと宣言する。値を閉じたときに、一覧にない語を否定できる。 */
+  distinct(): void;
   term(name: string, options?: TermOptions, setup?: (t: TermBuilder) => void): void;
 }
 
@@ -53,6 +55,8 @@ export interface ConceptBuilder {
   subClassOf(parentOrRestriction: ConceptRef | Axiom, options?: RuleOptions): void;
   disjointWith(other: ConceptRef, options?: RuleOptions): void;
   equivalentTo(axiom: Axiom, options?: RuleOptions): void;
+  /** 属する個体をすべて列挙する（owl:oneOf）。並べた個体は互いに別個体になる。equivalentTo とは併用できない。 */
+  oneOf(individuals: readonly string[]): void;
   /** 概念そのものの出典 id を加える。 */
   cites(...sourceIds: string[]): void;
   hasKey(...properties: string[]): void;
@@ -167,6 +171,7 @@ export class SchemaBuilder {
     const vocab = new Vocabulary(this.prefix, validName);
     const vBuilder: VocabularyBuilder = {
       title: (val) => vocab.title(val),
+      distinct: () => vocab.declareDistinct(),
       term: (tName, opts, tSetup) => {
         vocab.term(tName, opts, tSetup);
       },
@@ -280,6 +285,7 @@ export class SchemaBuilder {
         meta.axioms.push(axiom);
         cite(axiom, options);
       },
+      oneOf: individuals => meta.setMembers(individuals),
       cites: (...sourceIds) => {
         for (const id of normalizeSourceIds(sourceIds)) if (!meta.sources.includes(id)) meta.sources.push(id);
       },
@@ -539,6 +545,8 @@ export class Schema<
           .map((r) => (r.schemaKey ? r.schemaKey() : r.kind))
           .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
         meta.keys,
+        // 使わない定義の指紋は変えない。
+        ...(meta.members.length ? [["one_of", [...meta.members].sort()]] : []),
       ]);
     const properties = [...this.properties.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -571,6 +579,7 @@ export class Schema<
               .map((other) => [other.vocabulary.name, other.name])
               .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
           ]),
+        ...(vocab.distinct ? ["distinct"] : []),
       ]);
     const payload = [
       this.prefix,
@@ -623,6 +632,28 @@ export class Schema<
       throw new InputError(`:${name} はオブジェクトプロパティではありません`, `Expected :${name} to be an object property.`);
     }
     return spec;
+  }
+
+  /** oneOf で個体を列挙した概念。 */
+  enumerations(): readonly ConceptMeta[] {
+    return [...this.concepts.values()].filter((meta) => meta.members.length > 0);
+  }
+
+  /** プロパティの値として書ける語または個体。値域が列挙された概念か語彙でなければ null。 */
+  valueChoices(name: string): readonly string[] | null {
+    const spec = this.property(name);
+    if (spec.vocabulary) return [...this.vocabulary(spec.vocabulary).terms.keys()];
+    if (!spec.isObject()) return null;
+    let choices: readonly string[] | null = null;
+    for (const sup of this.superPropertiesOf(name)) {
+      const range = this.property(sup).range;
+      if (!range) continue;
+      for (const concept of this.ancestorsOf(range)) {
+        const { members } = this.conceptMeta(concept);
+        if (members.length) choices = choices ? choices.filter((v) => members.includes(v)) : members;
+      }
+    }
+    return choices;
   }
 
   superPropertiesOf(name: string): ReadonlySet<string> {

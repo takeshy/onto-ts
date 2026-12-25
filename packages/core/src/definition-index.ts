@@ -34,7 +34,7 @@ export class DefinitionIndex {
       if (meta.requirements.length !== 1 || !(rule instanceof HasValue) ||
           rule.includeNarrower || schema.property(rule.prop).isObject()) {
         if (meta.axioms.length) this.positive.push(meta);
-        if (meta.requirements.length) this.negative.push(meta);
+        if (meta.requirements.length || meta.members.length) this.negative.push(meta);
         continue;
       }
       let values = this.byProperty.get(rule.prop);

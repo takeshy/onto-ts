@@ -723,6 +723,22 @@ export class HasValue implements Axiom {
         ]);
       }
     }
+    if (spec.vocabulary && typeof this.value === "string") {
+      const owner = ctx.closureOwner(id, this.prop);
+      const vocab = ctx.schema.vocabulary(spec.vocabulary);
+      if (owner && vocab.distinct) {
+        // includeNarrower は、定義に書かれた下位語のどれかという意味。閉じた値がどれとも別なら満たせない。
+        const term = vocab.get(this.value);
+        const wanted = [term.name, ...(this.includeNarrower ? term.descendants().filter((t) => t.vocabulary === vocab).map((t) => t.name) : [])];
+        const vals = ctx.propertyValues(owner, this.prop);
+        if (vals.every((v) => typeof v === "string" && !this.matchesTerm(ctx, v) && wanted.every((w) => vocab.differ(v, w)))) {
+          return new Evidence("reason", id, this.prop, localized(`反例: 閉鎖された :${this.prop} に :${this.value} が含まれません。`, `The closed set of :${this.prop} values excludes :${this.value}.`), [
+            ctx.closureEvidence(owner, this.prop),
+            ...vals.map((v) => ctx.valueEvidence(owner, this.prop, v)),
+          ]);
+        }
+      }
+    }
     if (spec.isObject() && typeof this.value === "string") {
       const owner = ctx.closureOwner(id, this.prop);
       if (owner) {

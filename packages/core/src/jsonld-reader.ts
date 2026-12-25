@@ -152,10 +152,12 @@ export function schemaFromJSONLD(input: unknown): Schema {
   const sources: Node = Object.create(null);
   const properties: Record<string, Node> = Object.create(null);
   const concepts: Node = Object.create(null);
-  const vocabularies: Record<string, { terms: Node; title?: string }> = Object.create(null);
+  const vocabularies: Record<string, { terms: Node; title?: string; distinct?: boolean }> = Object.create(null);
   const propertyChains: Node[] = [];
   const model: Node = { format: SCHEMA_JSON_FORMAT, prefix, sources, properties, concepts, vocabularies, propertyChains };
   const edges = new Map<string, Node>();
+  const individuals = new Map<string, string>();
+  const different: { names: string[]; path: string }[] = [];
   const local = (iri: unknown, path: string) => {
     const name = text(iri, path);
     return name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : fail(path, localized("名前空間外の IRI です", "The IRI is outside the ontology namespace."));
@@ -202,6 +204,12 @@ export function schemaFromJSONLD(input: unknown): Schema {
       const edge = [ref(n["owl:annotatedSource"], path), id(n["owl:annotatedProperty"], path), ref(n["owl:annotatedTarget"], path)].join("|");
       if (edges.has(edge)) fail(path, localized("公理が重複しています", "Duplicate axiom."));
       edges.set(edge, cite(n, path));
+    } else if (types.length === 1 && types[0] === "owl:NamedIndividual") {
+      keys(n, path, meta);
+      individuals.set(local(n["@id"], path), path);
+    } else if (types.length === 1 && types[0] === "owl:AllDifferent") {
+      keys(n, path, ["@type", "owl:distinctMembers"]);
+      different.push({ names: refs(list(n["owl:distinctMembers"], path), path), path });
     } else if (types.length === 1 && types[0] === "skos:ConceptScheme") {
       keys(n, path, [...meta, "dct:title"]);
       const name = local(n["@id"], path);
@@ -290,6 +298,21 @@ export function schemaFromJSONLD(input: unknown): Schema {
     return { ...base, op: p.type ? "data" + op[0]!.toUpperCase() + op.slice(1) : op, count };
   }
 
+  /** The members of a class given by a list, which must also be declared different from each other. */
+  function enumerated(v: unknown, path: string): string[] | null {
+    if (!v || typeof v !== "object" || Array.isArray(v) || !Object.hasOwn(v, "owl:oneOf")) return null;
+    const n = object(v, path);
+    keys(n, path, ["@type", "owl:oneOf"]);
+    if (n["@type"] !== undefined && one(n["@type"], path) !== "owl:Class") fail(path, localized("owl:Class が必要です", "Expected owl:Class."));
+    const names = refs(list(n["owl:oneOf"], path + ".owl:oneOf"), path);
+    if (names.length > 1 && !names.every(a => names.every(b => a === b || different.some(d => d.names.includes(a) && d.names.includes(b))))) {
+      fail(path, localized("owl:oneOf の個体が互いに別であることを owl:AllDifferent で宣言してください", "Declare the individuals of owl:oneOf different with owl:AllDifferent."));
+    }
+    names.forEach(name => members.add(name));
+    return names;
+  }
+
+  const members = new Set<string>();
   for (const { node: n, types, path } of nodes) {
     if (seen.has(n)) continue;
     const name = local(n["@id"], path);
@@ -329,7 +352,9 @@ export function schemaFromJSONLD(input: unknown): Schema {
     if (n["owl:disjointWith"]) c.disjointWith = refs(n["owl:disjointWith"], path).map(x => edge("owl:disjointWith", x, "concept"));
     if (n["owl:hasKey"]) c.keys = many(n["owl:hasKey"]).map(v => refs(list(v, path), path));
     if (n["onto:property"]) c.properties = refs(n["onto:property"], path);
-    if (n["owl:equivalentClass"] !== undefined) {
+    const enumeration = enumerated(n["owl:equivalentClass"], path + ".owl:equivalentClass");
+    if (enumeration) c.oneOf = enumeration;
+    else if (n["owl:equivalentClass"] !== undefined) {
       const expr = expression(n["owl:equivalentClass"], path + ".owl:equivalentClass");
       let parts = typeof expr !== "string" && expr.op === "intersection" && !expr.sources ? expr.of as unknown[] : [expr];
       // Current exports list the parents first. Earlier ones list only the other conditions.
@@ -342,6 +367,24 @@ export function schemaFromJSONLD(input: unknown): Schema {
       c.equivalentTo = parts;
     }
     assign(concepts, name, c, path);
+  }
+  for (const { names, path } of different) {
+    const [first = ""] = names;
+    const vocab = vocabularies[/^vocab\/([^/]+)\//.exec(first)?.[1] ?? ""];
+    if (vocab) {
+      const listed = new Set(names.map(name => term(name, path, first.split("/")[1]).term));
+      const current = Object.entries(vocab.terms).filter(([, t]) => !(t as Node).deprecated).map(([name]) => name);
+      if (listed.size !== current.length || !current.every(name => listed.has(name))) {
+        fail(path, localized("語彙の非推奨でない語をすべて、それだけを並べてください", "List every term of the vocabulary that is not deprecated, and no others."));
+      }
+      vocab.distinct = true;
+    } else if (!Object.values(concepts).some(c => {
+      const { oneOf } = c as { oneOf?: string[] };
+      return oneOf?.length === new Set(names).size && oneOf.every(name => names.includes(name));
+    })) fail(path, localized("owl:AllDifferent は owl:oneOf の個体か語彙の語に使えます", "Use owl:AllDifferent for the individuals of an owl:oneOf or the terms of a vocabulary."));
+  }
+  for (const [name, path] of individuals) {
+    if (!members.has(name)) fail(path, localized("owl:oneOf にない個体です。事実は JSON のブロックに書いてください", "This individual is in no owl:oneOf. Put facts in a JSON block."));
   }
   if (!nodes.length || edges.size) fail("$.@graph", localized("空のグラフまたは対応する定義のない公理です", "The graph is empty or an axiom has no matching definition."));
   return schemaFromJSON(model);

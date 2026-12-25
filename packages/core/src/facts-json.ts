@@ -67,6 +67,41 @@ export function worldFromFacts(schema: Schema, input: string | FactsJSON | unkno
   return applyFacts(json, target ?? schema.newWorld());
 }
 
+/**
+ * 列挙された概念は、並べた個体のほかを含まない。推論だけなら知らない名前も「どれかの別名」とみなすので、
+ * 入力の誤りとしてここで知らせる。別名を使うときは World の API で assertSame を使う。
+ */
+function checkEnumerations(individuals: Record<string, unknown>, world: World, issues: IssueInput[]): void {
+  const { schema } = world;
+  if (!schema.enumerations().length) return;
+  const outside = (path: string, id: string, names: readonly string[]) =>
+    issues.push({ path, message: localized(`:${id} は使えません（使える個体: ${names.join(", ")}）`, `:${id} is not one of ${names.join(", ")}.`) });
+  for (const [id, facts] of Object.entries(individuals)) {
+    if (!isObj(facts)) continue;
+    const base = `$.individuals.${id}`;
+    for (const [i, type] of (Array.isArray(facts.types) ? facts.types : []).entries()) {
+      if (typeof type !== "string" || !schema.concepts.has(type)) continue;
+      for (const concept of schema.ancestorsOf(type)) {
+        const { members } = schema.conceptMeta(concept);
+        if (members.length && !members.includes(id)) outside(`${base}.types[${i}]`, id, members);
+      }
+    }
+    for (const field of ["values", "notValues"] as const) {
+      const map = facts[field];
+      if (!isObj(map)) continue;
+      for (const [prop, raw] of Object.entries(map)) {
+        const spec = schema.properties.get(prop);
+        if (!spec?.isObject()) continue;
+        const names = schema.valueChoices(prop);
+        if (!names) continue;
+        for (const v of Array.isArray(raw) ? raw : [raw]) {
+          if (typeof v === "string" && !names.includes(v)) outside(`${base}.${field}.${prop}`, v, names);
+        }
+      }
+    }
+  }
+}
+
 function applyFacts(json: unknown, world: World): World {
   const issues: IssueInput[] = [];
   const attempt = (path: string, fn: () => void): void => {
@@ -183,6 +218,7 @@ function applyFacts(json: unknown, world: World): World {
       attempt(path, () => (field === "same" ? world.assertSame(a, b) : world.assertDifferent(a, b)));
     });
   }
+  checkEnumerations(json.individuals, world, issues);
   if (issues.length > 0) throw new FactsJSONError(issues);
   return world;
 }

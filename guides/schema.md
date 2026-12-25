@@ -41,6 +41,26 @@ cafe.conceptMeta("Bean").comment;      // "焙煎ロット単位で登録する�
 cafe.lookup("ビーン", { lang: "ja" }); // [ConceptMeta("Bean")]
 ```
 
+## 列挙（`oneOf`）
+
+レベルやサイズのように、選択肢が少数で固定なら、概念に属する個体をすべて並べます。その概念をプロパティの値域にすると、使える値が決まります。
+
+```ts
+s.concept("Level", (c) => c.oneOf(["beginner", "intermediate", "advanced"]));
+s.concept("Session", (c) => {
+  c.property("level", { range: "Level", multiple: true });
+});
+s.concept("ForBeginners", (c) => c.equivalentTo(hasValue("level", "beginner")));
+```
+
+- 並べた個体はその概念に属し、互いに別個体です。事実に書く必要はありません。値を `["advanced"]` で閉じると `ForBeginners` は否定されます。
+- `worldFromFacts` は、一覧にない名前を誤りとして知らせます。フォーム、生成した型、`factsJSONSchema` には一覧の名前が選択肢として入ります。`schema.valueChoices("level")` でも取得できます。
+- 推論は OWL に従い、新しい名前を新しいものとは決めつけません。`World` の API では、`expert` は一覧のどれかの別名かもしれません。`assertDifferent` ですべてと別だと分かった時点で矛盾になります。
+- JSON-LD と Turtle には `owl:oneOf`、`owl:AllDifferent`、`owl:NamedIndividual` を書きます。OWL は互いに別だと仮定しないので、読み込みには `owl:AllDifferent` が必要です。
+- 一つの概念で `equivalentTo` と併用したり、式の中に入れたりはできません。並べた個体の数は、個数の制約の上限としては使いません。その場合の結果は `unknown` のままです。
+
+語が増えていくものや、上下の関係があるものには、次の SKOS 語彙を使います。
+
 ## SKOS 語彙と非推奨語の移行
 
 コード表や分類語（国・産地・カテゴリなど）は `s.vocabulary` で定義します。
@@ -62,6 +82,8 @@ s.vocabulary("origins", (v) => {
 - `vocab.byCode("ET")` でコードから語を引けます。
 - `world.withTermReplacements()` で、非推奨語を使っている事実を後継の現行語へ一括置換したコピーを得られます。
 - `hasValue("origin", "africa", { includeNarrower: true })` で上位語指定による分類ができます。
+- 値がこれですべてなら `closeProperty("origin")`、事実の JSON では `closed` で閉じます。
+- 現行の語がすべて別のものなら `v.distinct()` を呼びます。SKOS だけでは別のものとは言えず、閉じた一覧にない語を否定できるのは、この宣言があるときだけです。非推奨の語は後継の語として比べます。`includeNarrower` の下位語は、スキーマに書かれたものを指します。
 
 ## タクソノミ解析とスキーマ差分
 

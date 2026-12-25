@@ -9,7 +9,8 @@ const pair = { ...list(id), minItems: 2, maxItems: 2 };
 const choices = (values: string[]) => values.length ? { type: "string", enum: values } : false;
 
 function field(schema: Schema, prop: Property, negative: boolean) {
-  const scalar = prop.vocabulary ? choices([...schema.vocabulary(prop.vocabulary).terms.keys()])
+  const allowed = schema.valueChoices(prop.name);
+  const scalar = allowed ? choices([...allowed])
     : prop.type === "object" ? id
     : prop.type === "date" ? { type: "string", format: "date", pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
     : { type: prop.type };
@@ -51,7 +52,7 @@ export function factsJSONSchema(schema: Schema, options: { readonly concept?: Co
     properties: Object.fromEntries([...fields].map(name => [name, field(schema, schema.property(name), negative)])),
     additionalProperties: false,
   });
-  const closable = [...fields].filter(name => schema.property(name).isObject());
+  const closable = [...fields].filter(name => schema.property(name).isObject() || schema.property(name).vocabulary);
   const concepts = [...schema.concepts.keys()];
   const types = list(choices(concepts));
   const refs = (names: string[]) => ({ type: "object", propertyNames: choices(names), additionalProperties: list(id) });

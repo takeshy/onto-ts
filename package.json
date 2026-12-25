@@ -1,6 +1,6 @@
 {
   "name": "onto-ts",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Infer TypeScript object capabilities from ontology rules (TypeScript port of Onto)",
   "license": "Apache-2.0",
   "repository": {
@@ -78,8 +78,8 @@
     "test:hermit:generated": "node test/hermit.generated.ts"
   },
   "dependencies": {
-    "onto-ts-core": "^1.1.0",
-    "onto-ts-studio": "^1.1.0"
+    "onto-ts-core": "^1.2.0",
+    "onto-ts-studio": "^1.3.0"
   },
   "devDependencies": {
     "@types/jsonld": "^1.5.15",

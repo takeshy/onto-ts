@@ -28,6 +28,7 @@
 | スキーマ定義・合成 | `define({ prefix, fragments })`、`fragment(name, fn)`、`s.import(...)`、`s.title(...)`、`s.comment(...)`、`s.version(...)`、`s.concept(...)`、`s.propertyChain(...)`、`s.disjointProperties(...)` |
 | 規則の出典・注釈 | `s.source(id, info)`、`c.cites(...)`、`c.comment(...)`、`c.prefLabel` / `altLabel` / `definition`、`schema.lookup(text, { lang })` |
 | SKOS 語彙 | `s.vocabulary(name, fn)`、`v.term(name, { code, deprecated, replacedBy })`、`t.broader` / `narrower` / `related` / `exactMatch` / `closeMatch`、`world.withTermReplacements()` |
+| 列挙と、語の相異性 | `c.oneOf([...])`、`v.distinct()`、`schema.valueChoices(property)` |
 | クラス式・制約 | `allValuesFrom`、`someValuesFrom`、`hasValue`、`unionOf`、`intersectionOf`、`complementOf`、`dataSomeValuesFrom`、`dataAllValuesFrom`、`minCardinality`、`maxCardinality`、`exactCardinality`、`dataMinCardinality`、`dataMaxCardinality`、`dataExactCardinality` |
 | 事実の編集 | `schema.newWorld()`、`world.individual(id, { type, source })`、`world.get(id)`、`rec.set(prop, val, { source })`、`rec.retractValue`、`rec.assertType` / `retractType`、`rec.assertNotType` / `retractNotType`、`rec.assertNot` / `retractNot`、`rec.closeProperty` / `openProperty`、`world.assertSame` / `retractSame`、`world.assertDifferent` / `retractDifferent` |
 | 推論・型安全な分類 | `world.reason({ strictMethods, previous })`、`snap.classify(id, token)`、`snap.classification(id, concept)`、`snap.status(id, concept)`、`snap.match(id, tokens)`、`snap.is(ind, token)`、`snap.as(id, token)`、`snap.classifyValue(id, prop, val)` |

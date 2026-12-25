@@ -1,5 +1,4 @@
-import { InputError } from "./language.ts";
-import { english } from "./language.ts";
+import { english, InputError, localized } from "./language.ts";
 import { AnnotationStore, type Annotation } from "./annotation.ts";
 import { ParentAxiom } from "./axioms.ts";
 import { Evidence } from "./evidence.ts";
@@ -37,6 +36,8 @@ export class ConceptMeta<
   readonly methods: Record<string, (...args: unknown[]) => unknown> = {};
   readonly propertyReaders = new Set<string>();
   readonly rawKeys: string[][] = [];
+  /** この概念に属する個体のすべて（owl:oneOf）。互いに別個体。空なら列挙しない。 */
+  readonly members: string[] = [];
   /** 概念そのものの出典 id。 */
   readonly sources: string[] = [];
   /** 親概念名・公理ごとの出典 id。 */
@@ -107,6 +108,14 @@ export class ConceptMeta<
     this.rawKeys.push(props.map((p) => assertName(p)));
   }
 
+  setMembers(names: readonly string[]): void {
+    if (this.members.length) throw new InputError(`:${this.name} の oneOf は一度だけ指定してください`, `Specify oneOf only once for :${this.name}.`);
+    if (!names.length) throw new InputError("oneOf に個体を指定してください", "Provide at least one individual for oneOf.");
+    const valid = names.map((n) => assertName(n));
+    if (new Set(valid).size !== valid.length) throw new InputError("oneOf の個体が重複しています", "The individuals in oneOf must be unique.");
+    this.members.push(...valid);
+  }
+
   registerMethods(methods: MethodMap): void {
     for (const [key, fn] of Object.entries(methods)) {
       if (RESERVED_METHODS.has(key)) {
@@ -152,6 +161,9 @@ export class ConceptMeta<
     normalizedKeys.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     this._keys = Object.freeze(normalizedKeys);
 
+    if (this.members.length && this.axioms.length) {
+      throw new InputError(`:${this.name} に oneOf と equivalentTo は併用できません`, `:${this.name} cannot use both oneOf and equivalentTo.`);
+    }
     this._requirements = Object.freeze([...this.axioms, ...this.restrictions]);
     for (const rule of this._requirements) {
       rule.validate(schema);
@@ -166,6 +178,7 @@ export class ConceptMeta<
     Object.freeze(this.restrictions);
     Object.freeze(this.properties);
     Object.freeze(this.methods);
+    Object.freeze(this.members);
     this._finalized = true;
     Object.freeze(this);
   }
@@ -184,6 +197,17 @@ export class ConceptMeta<
   }
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
+    if (this.members.length && !this.members.includes(id)) {
+      const proofs: Evidence[] = [];
+      for (const member of this.members) {
+        const diff = ctx.differenceEvidence(id, member);
+        if (!diff) break;
+        proofs.push(diff);
+      }
+      if (proofs.length === this.members.length) {
+        return new Evidence("reason", id, "not_a", localized(`:${id} は :${this.name} のどの個体とも別個体です。`, `:${id} differs from every individual of :${this.name}.`), proofs);
+      }
+    }
     for (const rule of this._requirements) {
       const proof = rule.refutation(ctx, id);
       if (proof) {
@@ -195,7 +219,10 @@ export class ConceptMeta<
 
   explainFailure(ctx: ReasoningContext, id: string, lang: string | null = null): readonly string[] {
     const reasons = this._conditions.flatMap((c) => c.explainFailure(ctx, id, lang));
-    if (this.axioms.length === 0) {
+    if (this.members.length > 0) {
+      const names = this.members.map((m) => `:${m}`).join(", ");
+      reasons.push(english(lang) ? `It is not known whether :${id} is one of ${names}.` : `:${id} が ${names} のどれかだとは分かっていません。`);
+    } else if (this.axioms.length === 0) {
       reasons.push(english(lang) ? `:${this.name} has no equivalentTo definition.` : `:${this.name} には equivalentTo による定義がありません。`);
     }
     return reasons;
@@ -214,6 +241,12 @@ export class ConceptMeta<
       if (ax.toTurtleExpr) {
         lines.push(`:${this.name} rdfs:subClassOf ${ax.toTurtleExpr(schema)} .`);
       }
+    }
+    if (this.members.length > 0) {
+      const names = this.members.map((m) => `:${m}`).join(" ");
+      lines.push(`:${this.name} owl:equivalentClass [ a owl:Class ; owl:oneOf ( ${names} ) ] .`);
+      for (const m of this.members) lines.push(`:${m} a owl:NamedIndividual .`);
+      if (this.members.length > 1) lines.push(`[ a owl:AllDifferent ; owl:distinctMembers ( ${names} ) ] .`);
     }
     if (this.axioms.length > 0) {
       const parts = this._conditions

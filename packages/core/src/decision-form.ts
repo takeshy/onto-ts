@@ -103,7 +103,8 @@ export class DecisionForm {
     const addField = (property: string, group?: string) => {
       const spec = schema.property(property);
       const choices = spec.vocabulary ? [...schema.vocabulary(spec.vocabulary).terms].map(([value, term]) =>
-        ({ value, label: displayLabel(term, this.lang) || value })) : undefined;
+        ({ value, label: displayLabel(term, this.lang) || value }))
+        : schema.valueChoices(property)?.map(value => ({ value, label: value }));
       fields.push(Object.freeze({ key: group ? group + "/" + property : property, property,
         label: spec.label ?? property, type: spec.type, multiple: !spec.functional && spec.multiple !== false,
         ...(group ? { group } : {}), ...(choices ? { choices } : {}) }));

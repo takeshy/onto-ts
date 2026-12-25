@@ -58,8 +58,8 @@ export function questions(snapshot: Snapshot, id: string, options: QuestionOptio
           ? en ? "Is " + individual + " a member of " + label + "?" : individual + " は「" + label + "」に該当しますか？"
           : en ? "What is " + label + " for " + individual + "?" : individual + " の「" + label + "」を教えてください。";
       const type = kind === "value" ? need.propertyType ?? "string" : "boolean";
-      const choices = spec?.vocabulary ? [...snapshot.schema.vocabulary(spec.vocabulary).terms.keys()]
-        : type === "boolean" ? [true, false] : undefined;
+      const choices = type === "boolean" ? [true, false]
+        : spec ? snapshot.schema.valueChoices(spec.name) : null;
       entry = { goals: new Set(), rules: new Map(), item: {
         individual, question, kind, type, path: need.path ?? [],
         ...(property ? { property } : { concept: concept! }),

@@ -10,9 +10,11 @@ function literals(names: Iterable<string>): string {
 export function generateTypes(schema: Schema, options: { readonly concept?: ConceptRef } = {}): string {
   const names = [...factFields(schema, options)];
   const links = names.filter(name => schema.property(name).isObject());
+  const closable = names.filter(name => links.includes(name) || schema.property(name).vocabulary);
   const fields = (negative: boolean) => names.map(name => {
     const prop = schema.property(name);
-    const scalar = prop.vocabulary ? literals(schema.vocabulary(prop.vocabulary).terms.keys())
+    const choices = schema.valueChoices(name);
+    const scalar = choices ? literals(choices)
       : prop.type === "integer" ? "number" : prop.type === "boolean" ? "boolean" : "string";
     const type = negative || prop.multiple !== false ? "OneOrMany<" + scalar + ">" : scalar;
     return "  readonly " + JSON.stringify(name) + "?: " + type + ";";
@@ -21,6 +23,7 @@ export function generateTypes(schema: Schema, options: { readonly concept?: Conc
 export type ConceptName = ${literals(schema.concepts.keys())};
 export type PropertyName = ${literals(names)};
 export type ObjectPropertyName = ${literals(links)};
+export type ClosablePropertyName = ${literals(closable)};
 type OneOrMany<T> = T | readonly T[];
 type Sources<K extends string> = Readonly<Partial<Record<K, readonly string[]>>>;
 type Pairs = readonly (readonly [string, string])[];
@@ -36,12 +39,12 @@ export type IndividualFacts = {
   readonly notTypes?: readonly ConceptName[];
   readonly values?: Values;
   readonly notValues?: NegativeValues;
-  readonly closed?: readonly ObjectPropertyName[];
+  readonly closed?: readonly ClosablePropertyName[];
   readonly typeSources?: Sources<ConceptName>;
   readonly notTypeSources?: Sources<ConceptName>;
   readonly valueSources?: Sources<PropertyName>;
   readonly notValueSources?: Sources<PropertyName>;
-  readonly closedSources?: Sources<ObjectPropertyName>;
+  readonly closedSources?: Sources<ClosablePropertyName>;
 };
 export type Facts = {
   readonly sources?: Readonly<Record<string, { readonly name: string; readonly url?: string | null }>>;

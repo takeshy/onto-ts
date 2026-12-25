@@ -486,7 +486,21 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
       }
     }
 
-    // 3. Concept hasKey declarations
+    // 3. An individual of an enumerated concept is the one member it can still be
+    for (const meta of this.schema.enumerations()) {
+      for (const id of this.records.keys()) {
+        if (!this.instanceOf(id, meta.name) || meta.members.some((m) => this.identity.same(id, m))) continue;
+        const premises = [this.typeEvidence(id, meta.name)];
+        const left = meta.members.filter((m) => {
+          const diff = this.differenceEvidence(id, m);
+          if (diff) premises.push(diff);
+          return !diff;
+        });
+        if (left.length === 1 && this.identity.connect(id, left[0]!, premises)) changed = true;
+      }
+    }
+
+    // 4. Concept hasKey declarations
     for (const meta of this.schema.concepts.values()) {
       if (meta.keys.length === 0) continue;
       const instances = [...this.records.keys()].filter((id) => this.instanceOf(id, meta.name));
@@ -1298,6 +1312,7 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
       if (inferredForId) {
         for (const [prop, infVals] of inferredForId) {
           if (!rec.closedProperties.has(prop)) continue;
+          const vocabulary = this.schema.property(prop).vocabulary;
           const rawListed = rec.props.get(prop);
           const listed = rawListed == null ? [] : Array.isArray(rawListed) ? rawListed : [rawListed];
           for (const val of infVals) {
@@ -1311,6 +1326,14 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
               if (typeof candidate !== "string") {
                 outside = false;
                 break;
+              }
+              if (vocabulary) {
+                if (!this.schema.vocabulary(vocabulary).differ(val, candidate)) {
+                  outside = false;
+                  break;
+                }
+                facts.push(this.valueEvidence(id, prop, candidate));
+                continue;
               }
               const diff = this.differenceEvidence(val, candidate);
               if (!diff) {

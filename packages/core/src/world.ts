@@ -259,11 +259,21 @@ export class World {
       frozenRecords.set(id, rec.freezeCopy());
     }
 
+    // 列挙された個体は定義の一部。事実に書かれていなくても、所属と相異性を推論に加える。
+    const different = new Set(this.differentPairs);
+    for (const { name, members } of this.schema.enumerations()) {
+      members.forEach((id, i) => {
+        const known = frozenRecords.get(id) ?? new Record(id, this.schema).freezeCopy();
+        frozenRecords.set(id, { ...known, assertedTypes: new Set([...known.assertedTypes, name]) });
+        for (const other of members.slice(i + 1)) different.add(pairKey(id, other));
+      });
+    }
+
     const snapshot = Reasoner.reason(
       options.previous ?? null,
       this.schema,
       frozenRecords,
-      new Set(this.differentPairs),
+      different,
       Object.freeze(this.identityPairs.map(([a, b]) => Object.freeze([a, b] as const))),
       this.sourceMap,
     );

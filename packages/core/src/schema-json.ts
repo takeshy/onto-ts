@@ -63,6 +63,8 @@ export interface ConceptJSON {
   readonly subClassOf?: readonly (string | AxiomJSON | { readonly parent: string; readonly sources?: readonly string[] })[];
   /** 必要十分条件（定義）。すべて満たせばこの概念に属する。 */
   readonly equivalentTo?: readonly FillerJSON[];
+  /** 属する個体のすべて。互いに別個体。equivalentTo とは併用できない。 */
+  readonly oneOf?: readonly string[];
   readonly disjointWith?: readonly (string | { readonly concept: string; readonly sources?: readonly string[] })[];
   readonly keys?: readonly (readonly string[])[];
   /** この概念の個体から読めるプロパティ。定義は properties に置く。 */
@@ -107,6 +109,8 @@ export interface TermJSON {
 
 export interface VocabularyJSON {
   readonly title?: string;
+  /** 非推奨でない語は互いに別のもの。 */
+  readonly distinct?: boolean;
   readonly terms: Readonly<Record<string, TermJSON>>;
 }
 
@@ -364,6 +368,7 @@ const CONCEPT_KEYS = [
   "annotations",
   "subClassOf",
   "equivalentTo",
+  "oneOf",
   "disjointWith",
   "keys",
   "properties",
@@ -474,7 +479,8 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       r.fail(path, localized("{ title, terms } が必要です", "Expected a vocabulary object with title and terms."));
       continue;
     }
-    r.keys(raw, path, ["title", "terms"]);
+    r.keys(raw, path, ["title", "distinct", "terms"]);
+    const distinct = r.bool(raw.distinct, `${path}.distinct`);
     const vtitle = r.optString(raw.title, `${path}.title`);
     const terms = r.record(raw.terms, `${path}.terms`).map(([termName, t]) => {
       const tpath = keyPath(`${path}.terms`, termName);
@@ -518,6 +524,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
     guarded(path, (s) =>
       s.vocabulary(name, (v) => {
         if (vtitle) v.title(vtitle);
+        if (distinct) v.distinct();
         for (const term of terms) {
           if (!term) continue;
           v.term(term.name, term.options, (tb) => {
@@ -636,6 +643,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
       ownedProperties.add(p);
     });
     const cites = r.sourceIds(raw.sources, `${path}.sources`);
+    const members = raw.oneOf === undefined ? null : r.strings(raw.oneOf, `${path}.oneOf`);
 
     guarded(path, (s) =>
       s.concept(name, (c) => {
@@ -658,6 +666,7 @@ export function schemaFromJSON(input: string | SchemaJSON | unknown): Schema {
         for (const [axiom, sources, p] of restrictions) step(p, () => c.subClassOf(axiom, { sources }));
         // 複数の定義は、すべてを満たすことが条件（交わり）。DSL と同じく一つずつ登録する。
         for (const [axiom, sources, p] of definitions) step(p, () => c.equivalentTo(axiom, { sources }));
+        if (members) step(`${path}.oneOf`, () => c.oneOf(members));
         for (const [other, sources, p] of disjoints) step(p, () => c.disjointWith(other, { sources }));
         keys.forEach((key, i) => step(`${path}.keys[${i}]`, () => c.hasKey(...key)));
         props.forEach((p, i) => {
@@ -780,7 +789,7 @@ function vocabularyToJSON(vocab: Vocabulary): VocabularyJSON {
     terms[name] = entry as TermJSON;
   }
   const title = vocab.title();
-  return title === null ? { terms } : { title, terms };
+  return { ...(title === null ? {} : { title }), ...(vocab.distinct ? { distinct: true } : {}), terms };
 }
 
 /** スキーマを JSON にする。メソッド（関数）は書き出せないので含まない。 */
@@ -840,6 +849,7 @@ export function schemaToJSON(schema: Schema): SchemaJSON {
     for (const rule of meta.restrictions) sub.push(withSources(axiomToJSON(rule), meta.ruleSources.get(rule)));
     if (sub.length > 0) c.subClassOf = sub;
     if (meta.axioms.length > 0) c.equivalentTo = meta.axioms.map((rule) => withSources(axiomToJSON(rule), meta.ruleSources.get(rule)));
+    if (meta.members.length > 0) c.oneOf = [...meta.members];
     const disjoint = disjointOwner.get(name);
     if (disjoint) c.disjointWith = disjoint.map((d) => (d.sources ? d : d.concept));
     if (meta.keys.length > 0) c.keys = meta.keys.map((k) => [...k]);

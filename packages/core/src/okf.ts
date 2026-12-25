@@ -138,7 +138,7 @@ export function summarizeOntology(schema: Schema, lang: string | null = null): O
     title: schema.title,
     concepts: [...schema.concepts].map(([name, meta]) => {
       const label = displayLabel(meta, lang);
-      return { name, ...(label ? { label } : {}), defined: meta.axioms.length > 0 };
+      return { name, ...(label ? { label } : {}), defined: meta.axioms.length > 0 || meta.members.length > 0 };
     }),
     properties: [...schema.properties].map(([name, spec]) => ({
       name,

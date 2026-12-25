@@ -74,6 +74,7 @@ function strings(lang) {
         addRuleBtn: "＋ 追加",
         addRuleTitle: (n) => n + " に条件やプロパティを追加",
         emptyConcept: "条件やプロパティを追加できます。",
+        oneOf: (names) => "次のどれか（列挙）: " + names,
         allConcepts: (n) => "すべての概念 (" + n + ")",
         filterLabel: "概念を絞り込む",
         expandAll: "すべて展開",
@@ -149,6 +150,7 @@ function strings(lang) {
         addRuleBtn: "+ Add",
         addRuleTitle: (n) => "Add condition or property to " + n,
         emptyConcept: "You can add conditions or properties here.",
+        oneOf: (names) => "One of " + names,
         allConcepts: (n) => "All concepts (" + n + ")",
         filterLabel: "Filter concepts",
         expandAll: "Expand all",
@@ -580,7 +582,8 @@ export function createDiagram(root, onChange, showJSON, getLang = () => "en") {
     card.append(heading);
     if (concept.comment) card.append(el("p", "diagram-note", concept.comment));
     if (concept.definition) card.append(el("p", "diagram-note", concept.definition));
-    let count = 0;
+    if (concept.oneOf) card.append(el("p", "diagram-note", t.oneOf(concept.oneOf.join(", "))));
+    let count = concept.oneOf?.length ?? 0;
     for (const [key, label] of Object.entries(sectionLabels)) {
       const list = concept[key];
       if (!list?.length) continue;

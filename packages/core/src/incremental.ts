@@ -36,7 +36,8 @@ export function affectedIds(
   if (previous.assertedIdentityPairs.length || previous.identityPairs().length ||
       JSON.stringify([...previous.sources]) !== JSON.stringify([...sources])) return null;
   for (const meta of schema.concepts.values()) {
-    if (meta.keys.length || !meta.requirements.every(r => local(schema, r))) return null;
+    // An enumerated individual can be reached from any record.
+    if (meta.members.length || meta.keys.length || !meta.requirements.every(r => local(schema, r))) return null;
   }
 
   const affected = new Set<string>();

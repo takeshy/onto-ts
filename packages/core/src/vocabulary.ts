@@ -172,6 +172,7 @@ export class Vocabulary {
   readonly name: string;
   readonly iri: string;
   private _title: string | null = null;
+  private _distinct = false;
   private readonly termMap = new Map<string, Term>();
   private readonly codeMap = new Map<string, Term>();
   private _replacements: ReadonlyMap<string, Term> = new Map();
@@ -195,6 +196,26 @@ export class Vocabulary {
     if (value === undefined) return this._title;
     this._title = assertAnnotationText(value);
     return this._title;
+  }
+
+  /** 非推奨でない語が互いに別のものだという宣言の有無。SKOS だけでは、語の名前が違っても別物とは限らない。 */
+  get distinct(): boolean {
+    return this._distinct;
+  }
+
+  declareDistinct(): void {
+    this._distinct = true;
+  }
+
+  /** 二つの語が別物だと言えるか。非推奨の語は後継語として比べ、後継語がなければ判断しない。 */
+  differ(a: string, b: string): boolean {
+    if (!this._distinct) return false;
+    const current = (name: string): string | undefined => {
+      const term = this.termMap.get(name);
+      return term?.deprecated ? this._replacements.get(name)?.name : term?.name;
+    };
+    const left = current(a), right = current(b);
+    return left !== undefined && right !== undefined && left !== right;
   }
 
   term(name: string, options: TermOptions = {}, setup?: (t: TermBuilder) => void): Term {
@@ -295,6 +316,14 @@ export class Vocabulary {
     this._replacements = this.resolveReplacements();
     for (const term of this.termMap.values()) {
       term.finalize();
+    }
+    if (this._distinct) {
+      for (const term of this.termMap.values()) {
+        const same = term.exactMatches.find((t) => t.vocabulary === this && this.differ(term.name, t.name));
+        if (same) {
+          throw new InputError(`distinct の語彙 :${this.name} の :${term.name} と :${same.name} が exactMatch で同じ語になっています`, `Terms :${term.name} and :${same.name} of the distinct vocabulary :${this.name} are linked as exact matches.`);
+        }
+      }
     }
     Object.freeze(this);
   }

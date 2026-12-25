@@ -1,5 +1,13 @@
 # Changelog / 変更履歴
 
+## onto-ts-core 1.2.0 · onto-ts-studio 1.3.0 · onto-ts 1.2.0 · 2026-12-25
+
+- `c.oneOf([...])` (`oneOf` in JSON, `owl:oneOf` in JSON-LD) lists every individual of a class. The individuals differ from each other. JSON facts with a name outside the list are reported as errors when the class is the range of the property.
+- Vocabulary properties can be closed. With `v.distinct()` (`distinct` in JSON, `owl:AllDifferent` in JSON-LD), a closed list refutes a term that is not in it. Without the declaration the result stays `unknown`, as before.
+- Schemas that use neither keep their fingerprint.
+
+概念に属する個体をすべて並べる `c.oneOf([...])` を追加しました。並べた個体は互いに別個体になり、値域に使うと、事実の JSON にある一覧外の名前を誤りとして知らせます。語彙を指すプロパティも値を閉じられます。`v.distinct()` で語が互いに別だと宣言すると、閉じた一覧にない語を否定できます。どちらも使わないスキーマの指紋は変わりません。
+
 ## onto-ts-studio 1.2.0 · 2026-12-22
 
 - Use **▾ → Delete** to remove a file and its revision history from a Studio project. The original file stays on disk.

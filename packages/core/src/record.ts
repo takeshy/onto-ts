@@ -164,15 +164,20 @@ export class Record {
     return this;
   }
 
+  // 値の一覧を閉じられるのは、個体か語彙の語を指すプロパティ。
+  private closable(prop: string): void {
+    if (!this.schema.property(prop).vocabulary) this.schema.objectProperty(prop);
+  }
+
   closeProperty(prop: string, options: SourceOption = {}): this {
-    this.schema.objectProperty(prop);
+    this.closable(prop);
     this._closedProperties.add(prop);
     if (options.source) this._factSources.add(closedSlotKey(prop), options.source);
     return this;
   }
 
   openProperty(prop: string): this {
-    this.schema.objectProperty(prop);
+    this.closable(prop);
     this._closedProperties.delete(prop);
     this._factSources.clearSlot(closedSlotKey(prop));
     return this;

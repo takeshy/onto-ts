@@ -60,7 +60,7 @@ export function studioInstructions(lang: EditorLang) {
     "Use the engine for decisions, cite only returned sources, distinguish unknown from refuted and ask about missing facts.",
     "Clarify ambiguous boundaries. Never invent facts, exceptions, references or rules. Use explicit units and ASCII IDs.",
     'Example draft: {"format":"onto-schema/1","prefix":"https://example.org/shop#","properties":{"total":{"type":"integer","functional":true}},"concepts":{"Order":{"properties":["total"]},"Free":{"subClassOf":["Order"],"equivalentTo":[{"op":"dataSome","property":"total","range":{"gte":5000}}]}}}',
-    "Use equivalentTo for definitions (AND), subClassOf for requirements, union with of for OR, hasValue with property and value for booleans. Bounds: lt/lte/gt/gte.",
+    "Use oneOf with IDs for a class with a fixed list of members, such as levels, and make it the range of the property. Use equivalentTo for definitions (AND), subClassOf for requirements, union with of for OR, hasValue with property and value for booleans. Bounds: lt/lte/gt/gte.",
     "For edits read get_current_schema first and preserve all unrelated fields. Use propose_changes, or add_test_cases for tests alone.",
     "For cross-file requests use list_workspace_files and filePath to consult other shared rules. Proposals target the active file only. Never replace it with another file.",
     "For new documents use propose_changes mode new and include representative, boundary and missing-value tests. Check expected outcomes independently.",
