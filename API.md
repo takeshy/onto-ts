@@ -45,7 +45,7 @@
 | 仮編集・差分・取引・マージ | `world.whatIf(fn)`、`snap.whatIf(fn)`、`snap.toWorld()`、`before.diff(after)`、`world.transaction(opts, fn)`、`world.factDiff(other)`（`applyTo` / `reverse` / `toJSON` / `save`）、`base.merge(local, remote, opts)`（`conflicts` / `resolve` / `applyTo`） |
 | 修正案の探索（Repairs） | `world.repairs(opts)`、`world.repairsFor(contract, opts)`、`report.candidates`、`report.diagnostics`、`report.explainFailure()`、`report.recheck(world, cand)`、`report.applyTo(world, cand, opts)` |
 | 有効期間（Timeline） | `world.timeline()`、`tl.assertType` / `assertNotType` / `assertNot` / `set`（`validFrom` / `validUntil` / `source`）、`tl.worldAt(at)`、`tl.reason({ at })`、`tl.diff({ from, to })`、`tl.validate(contract, { during })`、`tl.intervals(id, opts)`、`tl.toJSON()` / `save(path)` / `schema.loadTimeline(path)` |
-| 保存・Turtle・Mermaid・SPARQL | `world.toJSON()` / `schema.worldFromJSON(raw)`、`world.save(path)` / `schema.loadWorld(path)`、`schema.toTurtle()`、`world.toTurtle()`、`snap.toTurtle()`、`tl.toTurtle()`、`schema.worldFromTurtle(ttl)`、`schema.inferredAxiomsToTurtle()`、`schema.taxonomyToMermaid({ inferred })`、`snap.toRdfGraph()`、`snap.sparql(query)` |
+| 保存・Turtle・Mermaid・SPARQL | `world.toJSON()` / `schema.worldFromJSON(raw)`、`world.save(path)` / `schema.loadWorld(path)`、`schema.toTurtle()`、`world.toTurtle()`、`snap.toTurtle()`、`tl.toTurtle()`、`schema.worldFromTurtle(ttl)`、`schema.inferredAxiomsToTurtle()`、`schema.taxonomyToMermaid({ inferred })`、`schemaToMermaid(schema, opts)`、`snapshotToMermaid(snap, id, opts)`、`snap.toRdfGraph()`、`snap.sparql(query)` |
 
 ---
 

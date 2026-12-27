@@ -49,9 +49,11 @@ Studio is organized into three panes plus a top header:
 2. Click a condition branch (e.g., `Order total ≥ 5000`) to edit thresholds, comparison operators, values, or target references, then click **Apply**.
 3. Click the pencil icon beside a concept to edit its label and comment, or **+ Add** to add conditions and properties. Click **+ Concept** to create a new concept.
 4. Click an individual under **One of** to change its ID or delete it, and **＋** to add one. A new ID also applies to conditions and test data that name the individual.
-5. Follow arrow links to jump to referenced concepts; use the top concept dropdown to filter or return to **All concepts**. **← Back** returns to the view you were on before.
+5. Follow arrow links to jump to referenced concepts; use the top concept dropdown to filter or return to **All concepts**. **← Back** returns to the view you were on before, keeping the same open cards and scroll position.
 6. Use the undo/redo arrows in the toolbar (up to 50 diagram edits). Switching to **Rules JSON** lets you edit the raw schema directly and click **Format** to pretty-print it.
 7. **Overview** shows how all the rules connect in one picture. Choose a test result to color the concepts it went through and see the values they used, so you can tell what decided it. Click a box to edit that concept.
+
+![onto-ts Studio Overview dialog](images/studio-overview.png)
 
 > **Tip**: Editing a shared property updates every concept that uses it. Removing a property branch only detaches it from that concept.
 
@@ -65,7 +67,7 @@ Open the **Test data** tab to manage test cases alongside your rules:
 
 - **Cards vs. JSON**: Each individual is shown as a card displaying asserted types, input values (distinguishing `0`, `false`, and `Missing`), saved expectations, and actual outcomes. **Mismatch** highlights any discrepancy. Click **JSON** in the toolbar for raw JSON editing (needed for negative assertions, list closure, identity pairs, and fact source citations) and **Cards** to return.
 - **Editing & managing cases**:
-  - Click **Edit** on a card to change types, values, or expectations, then **Apply**.
+  - Click **Edit** on a card to change types, values, or expectations, then **Apply**. Listed individuals from enumerations (`oneOf`) can be picked from a list, and references to other individuals can be chosen from the case or entered as another ID.
   - Use **+ Add individual** to add another individual to the current case.
   - Use **+ Case** to create an independent world, or the copy button to duplicate a case before experimenting.
 - **Test generators & exports** (bottom of **Test results**):

@@ -395,6 +395,17 @@ world.assertNotType("special_milk", "Dairy"); // Explicitly NOT Dairy
 world.assertNot("order", "items", "peanuts"); // Explicitly does NOT contain peanuts
 ```
 
+### ⑩ Listing Fixed Individuals of a Class (Enumerations with `oneOf`)
+
+When a concept has a small fixed set of choices (such as sizes or levels), list all of its individuals with `c.oneOf([...])`. Listed individuals automatically belong to the concept and are distinct from one another:
+
+```ts
+const Size = s.concept("Size", (c) => c.oneOf(["short", "tall", "grande"]));
+const Drink = s.concept("Drink", (c) => {
+  c.property("size", { range: "Size", functional: true });
+});
+```
+
 ---
 
 ## 4. Working with Snapshots
@@ -423,13 +434,19 @@ const withOats = snap.subjects("ingredients", "oats").map((d) => d.id);
 Show the badge only on `"entailed"`, and hold for review on `"unknown"`.
 Use `snap.match("latte", [DairyFree, Dairy] as const)` to branch across multiple concepts cleanly.
 
-### Explanations, Missing Facts & Structured Reports
+### Explanations, Missing Facts, Reports & Mermaid Diagrams
 
 ```ts
+import { schemaToMermaid, snapshotToMermaid } from "onto-ts";
+
 console.log(snap.explain("latte", DairyFree)); // pass { lang: "ja" } for Japanese
 console.log(snap.explainNot("latte", DairyFree));
 console.log(snap.explainMethod("latte", "allergyBadge"));
 console.log(snap.evidence("latte", DairyFree).toMermaid());
+
+// Render rule definitions and color-coded individual results as Mermaid (graph LR)
+console.log(schemaToMermaid(cafe, { concept: "DairyFree" }));
+console.log(snapshotToMermaid(snap, "latte", { concept: "DairyFree" }));
 
 // Structured JSON report for UIs or LLM tools (includes citations & missing facts)
 const report = snap.report("latte", { concepts: ["DairyFree"] });
@@ -557,7 +574,7 @@ You can also use `world.repairsFor(contract)` to search edits that satisfy a `Co
 ## 6. Practical Advanced Features (Read When Needed)
 
 - **Decision Forms, Decision Tables, Formulas & Revision CI**: The [CLI & Decision Support guide](guides/decision-support.md) covers interactive decision forms (`schema.form` / `schema.mapping`), saved sessions, repeated nested items, decision tables with priority/exclusions/diagnostics (`compileDecisionTable`), integer formulas & derived facts (`snap.calculate` / `snap.derive`), Markdown/HTML reports (`renderDecisionReport`), combination/MC/DC tests, local module composition (`composeOntologies`), and CI revision checks (`checkOntologyRevision`).
-- **Web Editor (`onto-ts-studio` / `onto-ts Studio`), AI & MCP Plugins, and CLI (`npx onto-ts`)**: Start Studio via `npx onto-ts-studio` (or `npm run editor`) to visually edit diagrams, test cases, decision forms, and decision tables across multi-file folder workspaces with per-file revision **History**, optional **AI** assistant / voice / CLI plugins, and read-only **MCP** sharing (`onto-ts/ai` exposes the shared model-neutral tools). You can also run `validate`, `lint`, `test --coverage`, `boundaries`, `combinations`, `compare`, `form`, `table`, `calculate`, `derive`, `compose`, `report`, `ci`, `types`, `question`, `audit`, `aggregate`, `reason`, `diff`, `facts-schema`, `counterfactuals`, and `verify` from the CLI. See [CLI & Decision Support](guides/decision-support.md).
+- **Web Editor (`onto-ts-studio` / `onto-ts Studio`), AI & MCP Plugins, and CLI (`npx onto-ts`)**: Start Studio via `npx onto-ts-studio` (or `npm run editor`) to visually edit diagrams (including **Overview**, **← Back** navigation, and `oneOf` enumerations), test cases, decision forms, and decision tables across multi-file folder workspaces with per-file revision **History**, optional **AI** assistant / voice / CLI plugins, and read-only **MCP** sharing (`onto-ts/ai` exposes the shared model-neutral tools). You can also run `validate`, `lint`, `test --coverage`, `boundaries`, `combinations`, `compare`, `form`, `table`, `calculate`, `derive`, `compose`, `report`, `ci`, `types`, `question`, `audit`, `aggregate`, `reason`, `diff`, `facts-schema`, `counterfactuals`, and `verify` from the CLI. See the [Studio Manual](STUDIO.md) and [CLI & Decision Support](guides/decision-support.md).
 - **Decision Support, Questions, Counterfactuals & Audits**: Generate JSON Schema input forms (`factsJSONSchema`), trace missing facts across references (`missingFacts(..., { recursive: true })`), prioritize next questions (`snap.nextQuestion` / `answerQuestion`), search threshold changes (`snap.counterfactuals`), compute integer aggregates (`snap.aggregate`), and record/replay audits (`snap.audit` / `replayAudit`).
 - **Effective-Dated Schema Revisions (`schemaTimeline`)**: Register multiple schema versions with `validFrom` / `validUntil` dates, evaluate facts against the revision active at a given date, and diff decisions across a revision boundary.
 - **Test Suites, Boundary Generation & Type Generation**: Run Markdown test suites with coverage (`evaluateOntologySuite`), generate integer/date boundary cases (`generateBoundaryTests`), and emit standalone TypeScript types (`generateTypes`).
@@ -567,8 +584,8 @@ You can also use `world.repairsFor(contract)` to search edits that satisfy a `Co
 - **Modular Schemas (`fragment` / `import`)**: Split domain rules across files and compose them cleanly.
 - **Persistence, Diffs & 3-Way Merge**: Serialize worlds with `toJSON()` / `save()`, compute compact reversible `factDiff`, and merge concurrent edits with `base.merge(local, remote)`.
 - **Provenance Auditing**: Track fact sources with `world.source`, inspect `evidence.sources` / `essentialSources`, and retract a source with `world.retractSource`.
-- **SKOS Vocabularies (`vocabulary`)**: Manage controlled term hierarchies, codes, label lookup, and deprecation migration (`withTermReplacements`).
-- **Independent Verification & Interop**: Cross-check `unknown` results with HermiT (`onto-ts/hermit`), plus Mermaid diagrams, OWL Turtle export/import, SHACL export (`profile.toShacl()`), and SPARQL (`snap.sparql(...)`).
+- **Enumerations & SKOS Vocabularies (`oneOf` / `vocabulary`)**: Enumerate fixed individuals with `c.oneOf([...])`, manage controlled SKOS term hierarchies, codes, label lookup, deprecation migration (`withTermReplacements`), and close vocabulary properties with `v.distinct()`.
+- **Independent Verification & Interop**: Cross-check `unknown` results with HermiT (`onto-ts/hermit`), plus Mermaid diagrams (`schemaToMermaid`, `snapshotToMermaid`, `evidence.toMermaid()`, `taxonomyToMermaid()`), OWL Turtle export/import, SHACL export (`profile.toShacl()`), and SPARQL (`snap.sparql(...)`).
 
 ---
 

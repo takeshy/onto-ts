@@ -42,6 +42,18 @@ graph TD
   n4 --> n5[":latte は :DairyFree と推論されました。"]
 ```
 
+個別の証明ツリーに加えて、ルール全体や個体の判定結果を Mermaid の `graph LR` で出力できます。
+
+```ts
+import { schemaToMermaid, snapshotToMermaid } from "onto-ts";
+
+// 規則の定義・必要条件・排他関係・列挙を図示（concept で絞り込み、labels で表示名を上書き可能）
+const rulesDiagram = schemaToMermaid(cafe, { concept: "DairyFree", lang: "ja" });
+
+// 指定した個体の概念・値の一致判定を成立・不成立・未確定の文字と色で表示
+const resultDiagram = snapshotToMermaid(snap, "latte", { concept: "DairyFree", lang: "ja" });
+```
+
 ## 未確定の理由と「足りない事実」
 
 `unknown` のとき、`snap.explainNot(id, concept)` は満たせなかった条件を文章で返します。

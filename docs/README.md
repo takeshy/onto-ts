@@ -24,6 +24,7 @@ In a checkout, run `npm ci` at the repository root. The workspaces use local pac
 - **Explanations & conflict detection**: `explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`.
 - **OWL as JSON-LD & JSON drafts**: Store OWL rules as offline JSON-LD 1.1 (`schemaToJSONLD` / `schemaFromJSONLD`) or load concise `onto-schema/1` drafts from LLMs (`schemaFromJSON` / `SCHEMA_JSON_SCHEMA`) without executing code.
 - **Rule citations & missing facts**: Trace which source rules supported a decision (`citations`), and inspect structured missing facts (`missingFacts`) whenever a classification is `unknown`.
+- **Mermaid diagrams**: Render rules and dependencies (`schemaToMermaid`), color-coded individual verdicts (`snapshotToMermaid`), and proof trees (`evidence.toMermaid()`) as Mermaid flowcharts in English or Japanese.
 
 Explanations, missing facts and validation messages default to English. For Japanese, pass `{ lang: "ja" }` to each call, for example `validateOntology(note, { lang: "ja" })` and `evaluateOntologyTest(schema, facts, { lang: "ja" })`.
 
@@ -48,11 +49,15 @@ Open the local URL printed in the terminal. The editor loads the [free shipping 
 | `exact` | 5,000 | Entailed | Entailed |
 | `pending` | Missing | Unknown | Unknown |
 
+Switch to **Overview** in **Diagram** to see the whole rule set in one graph, color concepts by a test result with their underlying values, and click any box to edit it (use **← Back** to return to the previous view and scroll position). Enumerations (`oneOf`) can also be edited directly in **Diagram** and picked from lists in conditions and test data.
+
+![onto-ts Studio Overview dialog](images/studio-overview.png)
+
 Use **Edit** on a card to change inputs or expectations. Duplicate the case first to keep the original for comparison. Select **JSON** to edit the underlying data directly.
 
 Click **+ Add boundary tests** to check totals of 3,999, 4,000, and 4,001 around the new threshold. The editor generates expectations from the current rules, so check them against your requirements before saving.
 
-Use **Add files** to load Markdown, JSON-LD, or draft JSON locally. On supported browsers, the save icon in the file tree or Ctrl+S (⌘S on Mac) writes to the original file. Use **▾** beside a file for a copy, or beside **Save all** to copy every file. Markdown includes tests. Turtle and JSON-LD contain rules only, and Studio cannot open Turtle files. Browsers without direct file access download a copy. Writing to disk is always manual.
+Use **Add files** to load Markdown, JSON-LD, or draft JSON locally. On supported browsers, the save icon in the file tree or Ctrl+S (⌘S on Mac) writes to the original file. Use **▾** beside a file for a copy (or **▾ → Delete** to remove it from the project while keeping the original on disk), or beside **Save all** to copy every file. Markdown includes tests. Turtle and JSON-LD contain rules only, and Studio cannot open Turtle files. Browsers without direct file access download a copy. Writing to disk is always manual.
 
 ### Studio plugins and history
 
@@ -61,7 +66,7 @@ Use **Add files** to load Markdown, JSON-LD, or draft JSON locally. On supported
 - Use **AI → Models** to add Codex CLI, Claude CLI, cloud APIs or a local LLM. Select a separate voice model under **Live**.
 - Attach files in **Chat** and enable **Web search** on supported models. Open **Resources** to choose Knowledge, Skills and external MCP tools.
 - **AI → History** lists chats and Live transcripts saved in this browser. Select a chat to reopen it, use its trash icon to delete it, or choose **+ New** to start a separate conversation.
-- In **MCP**, select which rules to share and choose the default ontology. **Start sharing** publishes a read-only snapshot to local clients. Sharing is off by default.
+- In **MCP**, select rules and choose **Start sharing** to publish a read-only snapshot to local clients. With multiple files, clients get results grouped by file unless they specify a path. Sharing is off by default.
 - **History** compares manual edits and applied AI proposals. Studio restores tabs, drafts and revisions for each project from IndexedDB in this browser.
 - Studio first opens the sample in **default**. Choose **Switch project → + New project** at the top of the file tree to name an empty project. Use **Add files** or **Add folder** to add rules to it without uploading them.
 
@@ -169,6 +174,7 @@ snap.missingFacts("pc", "ChushoTokureiOption"); // what values/relations would s
 ```
 
 - **Restrictions**: `some` / `all` / `hasValue` / `union` / `intersection` / `not` / `min` / `max` / `exact` / `dataSome` / `dataAll` / `dataMin` / `dataMax` / `dataExact`.
+- **Enumerations & closed vocabularies**: `oneOf` (`c.oneOf([...])`, `owl:oneOf`) enumerates every individual of a class, and `v.distinct()` (`distinct` in JSON) lets closed vocabulary properties refute missing terms.
 - **Datatypes**: `integer` / `string` / `boolean` / `date` (`YYYY-MM-DD`). `dataSome` / `dataAll` ranges accept integer or date bounds (e.g., `{ "gte": "2006-04-01", "lte": "2029-03-31" }`), and Turtle preserves `owl:withRestrictions` and typed values.
 - **Citations**: Register sources in `sources` and reference them from concepts, rules, and properties. `report` collects only the sources used in the proof under `citations`.
 
@@ -226,7 +232,7 @@ New to `onto-ts`? Start with the [User Manual](MANUAL.md) or the [Studio Manual]
 | Build class expressions, data ranges, and cardinality rules | [Conditions & Reasoning Rules](guides/reasoning.md) · [Properties & Identity](guides/properties.md) |
 | Use JSON-LD, JSON schemas, LLMs, OKF bundles, and citations | [JSON, JSON-LD, LLM & OKF](guides/json-and-llm.md) |
 | Try a real-world OKF ontology bundle (Japanese tax rules) | [Example: jp-tax-okf Ontologies](guides/jp-tax-okf.md) |
-| Compose fragments, SKOS vocabularies, and taxonomy analysis | [Concepts, Vocabularies & Taxonomy](guides/schema.md) |
+| Compose fragments, enumerations (`oneOf`), SKOS vocabularies, and taxonomy analysis | [Concepts, Vocabularies & Taxonomy](guides/schema.md) |
 | Query snapshots, validate with profiles/SHACL, Turtle, and SPARQL | [Querying, Validation, SHACL & SPARQL](guides/validation.md) |
 | Preview edits, diff, merge, search repairs, and track timelines | [What-If, Diff, Repairs & Timeline](guides/changes.md) |
 | Use the CLI, web editor, counterfactuals, questions, audits, aggregates, dated rules, and HermiT | [CLI & Decision Support](guides/decision-support.md) |

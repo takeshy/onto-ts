@@ -42,6 +42,18 @@ graph TD
   n4 --> n5[":latte is inferred :DairyFree"]
 ```
 
+In addition to per-decision proof trees, you can render rule definitions and color-coded reasoning results as Mermaid `graph LR` diagrams:
+
+```ts
+import { schemaToMermaid, snapshotToMermaid } from "onto-ts";
+
+// Render definitions, requirements, disjoint pairs, and enumerations (filter with concept, override names with labels)
+const rulesDiagram = schemaToMermaid(cafe, { concept: "DairyFree" });
+
+// Annotate and color concepts and value checks as Met / Not met / Unknown for an individual
+const resultDiagram = snapshotToMermaid(snap, "latte", { concept: "DairyFree" });
+```
+
 ## Unproven Results & Missing Facts
 
 When `status === "unknown"`, `snap.explainNot(id, concept)` lists the unmet conditions.

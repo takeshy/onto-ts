@@ -45,7 +45,7 @@ An overview of public entry points across `onto-ts`, `onto-ts-core`, and `onto-t
 | What-If, Diff, Transactions & Merge | `world.whatIf(fn)`, `snap.whatIf(fn)`, `snap.toWorld()`, `before.diff(after)`, `world.transaction(opts, fn)`, `world.factDiff(other)` (`applyTo` / `reverse` / `toJSON` / `save`), `base.merge(local, remote, opts)` (`conflicts` / `resolve` / `applyTo`) |
 | Repairs | `world.repairs(opts)`, `world.repairsFor(contract, opts)`, `report.candidates`, `report.diagnostics`, `report.explainFailure()`, `report.recheck(world, cand)`, `report.applyTo(world, cand, opts)` |
 | Temporal Timeline | `world.timeline()`, `tl.assertType` / `assertNotType` / `assertNot` / `set` (`validFrom` / `validUntil` / `source`), `tl.worldAt(at)`, `tl.reason({ at })`, `tl.diff({ from, to })`, `tl.validate(contract, { during })`, `tl.intervals(id, opts)`, `tl.toJSON()` / `save(path)` / `schema.loadTimeline(path)` |
-| Storage, Turtle, Mermaid & SPARQL | `world.toJSON()` / `schema.worldFromJSON(raw)`, `world.save(path)` / `schema.loadWorld(path)`, `schema.toTurtle()`, `world.toTurtle()`, `snap.toTurtle()`, `tl.toTurtle()`, `schema.worldFromTurtle(ttl)`, `schema.inferredAxiomsToTurtle()`, `schema.taxonomyToMermaid({ inferred })`, `snap.toRdfGraph()`, `snap.sparql(query)` |
+| Storage, Turtle, Mermaid & SPARQL | `world.toJSON()` / `schema.worldFromJSON(raw)`, `world.save(path)` / `schema.loadWorld(path)`, `schema.toTurtle()`, `world.toTurtle()`, `snap.toTurtle()`, `tl.toTurtle()`, `schema.worldFromTurtle(ttl)`, `schema.inferredAxiomsToTurtle()`, `schema.taxonomyToMermaid({ inferred })`, `schemaToMermaid(schema, opts)`, `snapshotToMermaid(snap, id, opts)`, `snap.toRdfGraph()`, `snap.sparql(query)` |
 
 ---
 
@@ -93,3 +93,15 @@ type EvaluationResult =
 - `StaleWorldError`: Explicit facts changed before applying a `FactDiff` or `RepairReport`
 - `SchemaJSONError` / `FactsJSONError`: JSON / JSON-LD validation error (`error.issues` with JSONPath locations)
 - `SpecFailure`: Failed scenario in `spec(...)` (`error.failures`)
+
+## Rendering Rules & Reasoning Results as Mermaid
+
+`schemaToMermaid(schema, options?)` draws concept definitions, necessary conditions, disjoint relations, and enumerations (`oneOf`). Arrows point from each condition to the concept that uses it. Pass `concept` to focus on one concept and the definitions it reaches (including disjoint pairs from either side). Pass `labels` to override concept or property display names for that call, and `lang: "ja"` for Japanese labels.
+
+```ts
+import { schemaToMermaid, snapshotToMermaid } from "onto-ts-core";
+const rules = schemaToMermaid(schema);
+const result = snapshotToMermaid(snapshot, "latte", { concept: "DairyFree" });
+```
+
+`snapshotToMermaid(snapshot, id, options?)` annotates and colors each concept and value check for the given individual as entailed (`Met`), refuted (`Not met`), or unknown (`Unknown`). Conditions on related individuals and expressions without a direct status remain uncolored. For step-by-step derivation proofs, use `snapshot.evidence(id, concept).toMermaid()`. Both functions return a Mermaid `graph LR` string.

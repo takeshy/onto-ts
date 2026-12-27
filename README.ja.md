@@ -26,6 +26,7 @@
 - **根拠の説明と矛盾検出**：`explain` / `explainNot` / `InconsistencyError` / `MethodConflictError`。
 - **JSON-LD・JSON のスキーマと事実**：OWL 規則をオフラインの JSON-LD 1.1（`schemaToJSONLD` / `schemaFromJSONLD`）として保存・復元でき、LLM が出力した `onto-schema/1` の下書き JSON もそのまま使えます。
 - **規則の出典と足りない事実**：判定の根拠から条文などの出典をたどれます。未確定の判定には、何が分かれば決まるかを返します。
+- **Mermaid 図の出力**：規則のつながり（`schemaToMermaid`）、個体の判定結果の色分け（`snapshotToMermaid`）、証明ツリー（`evidence.toMermaid()`）を日英対応の Mermaid 図として出力できます。
 
 判定理由・不足している事実・検証エラーの既定言語は英語です。日本語で表示するには、`validateOntology(note, { lang: "ja" })` と `evaluateOntologyTest(schema, facts, { lang: "ja" })` のように各呼び出しで指定します。
 
@@ -50,11 +51,15 @@ npm run editor
 | `exact` | 5,000円 | 成立 | 成立 |
 | `pending` | 未入力 | 未確定 | 未確定 |
 
+**図解** の **全体図** では、規則に関わるすべての概念のつながりを 1 つの図で確認でき、テストの判定結果を選ぶと関わった概念に判定の色と使われた値が付きます。箱を押すとその概念の編集へ移り、**← 戻る** で移動前の表示とスクロール位置に戻れます。列挙（`oneOf`）の個体も図解上で編集でき、条件やテストデータでは一覧から選べます。
+
+![onto-ts Studio の全体図画面](docs/images/studio-overview-ja.png)
+
 カードの **編集** から入力値や期待値を変更できます。元のケースを残して試すには、先にケースを複製します。**JSON** を選ぶとテストデータを直接編集できます。
 
 **＋ 境界値テストを追加** を押すと、変更後の下限の前後と下限ちょうど（3,999円、4,000円、4,001円）を試せます。期待値は現在のルールから生成されるため、保存前に仕様と照らし合わせてください。
 
-**ファイルを追加** で選んだ Markdown、JSON-LD、下書き JSON はブラウザ内で処理します。対応ブラウザではファイル一覧の保存アイコンまたは Ctrl+S（Mac は ⌘S）で元ファイルを上書きします。各ファイルの右の **▾** ではそのファイル、**一括保存** の右の **▾** では全ファイルのコピーを、Markdown（定義とテスト）、Turtle・JSON-LD（定義のみ）で保存できます。Turtle は書き出し専用です。直接書き込めないブラウザではダウンロードします。元ファイルの更新は手動です。
+**ファイルを追加** で選んだ Markdown、JSON-LD、下書き JSON はブラウザ内で処理します。対応ブラウザではファイル一覧の保存アイコンまたは Ctrl+S（Mac は ⌘S）で元ファイルを上書きします。各ファイルの右の **▾** ではそのファイル、**一括保存** の右の **▾** では全ファイルのコピーを、Markdown（定義とテスト）、Turtle・JSON-LD（定義のみ）で保存できます（**▾ → 削除** で元ファイルを残したままプロジェクトから削除することもできます）。Turtle は書き出し専用です。直接書き込めないブラウザではダウンロードします。元ファイルの更新は手動です。
 
 ### Studio のプラグインと変更履歴
 
@@ -170,6 +175,7 @@ snap.missingFacts("pc", "ChushoTokureiOption", { lang: "ja" }); // 未確定な�
 ```
 
 - **制約**：`some` / `all` / `hasValue` / `union` / `intersection` / `not` / `min` / `max` / `exact` / `dataSome` / `dataAll` / `dataMin` / `dataMax` / `dataExact`。
+- **列挙と語彙の閉鎖**：`oneOf`（`c.oneOf([...])`、`owl:oneOf`）で概念に属する個体をすべて並べられ、`v.distinct()`（JSON の `distinct`）を宣言すると閉じた語彙プロパティで一覧外の語を否定できます。
 - **データの型**：`integer` / `string` / `boolean` / `date`（`YYYY-MM-DD`）。`dataSome` などの範囲には、整数か日付を指定します（例: `{ "gte": "2006-04-01", "lte": "2029-03-31" }`）。
 - **出典**：`sources` に出典を登録し、概念の `sources`、各規則の `sources`、プロパティの `sources` から id で参照します。`report` の `citations` に、判定の根拠に関わった出典が `resource`（例: `/sources/sochiho-28-2.md`）つきで並びます。TypeScript の DSL では `s.source(...)`、`c.cites(...)`、`c.equivalentTo(rule, { sources })` です。
 - `schemaToJSON(schema)` で、DSL で書いたスキーマを JSON にできます（メソッドは含みません）。
@@ -228,7 +234,7 @@ npm run example:latte
 | 分類ルール・個数制約・データ範囲を組み立てる | [概念の条件と推論規則](guides/reasoning.md) ・ [プロパティと同一性](guides/properties.md) |
 | JSON スキーマ・LLM・OKF・出典を使う | [JSON・LLM・OKF 連携](guides/json-and-llm.md) |
 | 実例（日本の所得税 OKF バンドル）を Studio・TS・CLI で試す | [実践例: jp-tax-okf を使う](guides/jp-tax-okf.md) |
-| 定義を合成する、SKOS 語彙・タクソノミを扱う | [概念・語彙・タクソノミ](guides/schema.md) |
+| 定義を合成する、列挙（`oneOf`）・SKOS 語彙・タクソノミを扱う | [概念・語彙・タクソノミ](guides/schema.md) |
 | 入力を検証する、SHACL・SPARQL・Turtle を使う | [検索・検証・SHACL・SPARQL](guides/validation.md) |
 | 仮編集・差分・マージ・修正探索・有効期間を使う | [仮編集・差分・修正案・履歴](guides/changes.md) |
 | CLI・Web エディタ・反実仮想・質問選択・監査・集計・適用日別ルール・HermiT を使う | [CLIと判定の確認](guides/decision-support.md) |
