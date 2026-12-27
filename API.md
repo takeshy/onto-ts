@@ -93,3 +93,15 @@ type EvaluationResult =
 - `StaleWorldError`：`FactDiff` や `RepairReport` 適用時に、対象 `World` の明示事実が変更されていた場合
 - `SchemaJSONError` / `FactsJSONError`：JSON スキーマ・事実の検証エラー（`error.issues` に JSONPath 付きの箇所一覧）
 - `SpecFailure`：`spec(...)` のシナリオ失敗（`error.failures` に失敗メッセージ一覧）
+
+## 判定ルールを Mermaid で表示する
+
+`schemaToMermaid(schema, { lang: "ja" })` は概念の定義、必要条件、排他関係を描きます。矢印は条件からその条件を参照する概念に向かいます。`concept` で対象を指定すると、その定義からたどれる範囲を表示します。`labels` に概念名・プロパティ名と表示名の対応を渡すと、その呼び出しだけ名称を上書きできます。
+
+```ts
+import { schemaToMermaid, snapshotToMermaid } from "onto-ts-core";
+const rules = schemaToMermaid(schema, { lang: "ja" });
+const result = snapshotToMermaid(snapshot, "latte", { concept: "DairyFree", lang: "ja" });
+```
+
+`snapshotToMermaid` は指定した個体の概念と値の一致判定を成立・不成立・未確定の文字と色で示します。関連先の個体に対する条件や、判定を付けていない式は無色です。個別の証明手順には `snapshot.evidence(id, concept).toMermaid()` を使えます。いずれも出力は Mermaid 文字列です。

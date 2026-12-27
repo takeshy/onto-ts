@@ -258,3 +258,4 @@ export {
   type TermOptions,
 } from "./vocabulary.ts";
 export { World, type IndividualOptions, type ReasonOptions } from "./world.ts";
+export { schemaToMermaid, snapshotToMermaid, type MermaidOptions } from "./mermaid.ts";

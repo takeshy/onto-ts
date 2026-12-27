@@ -1,5 +1,18 @@
 # Changelog / 変更履歴
 
+## onto-ts-core 1.3.1 · onto-ts 1.3.1
+
+- Focused Mermaid diagrams now show disjoint concepts from either side of the pair, with one edge per pair.
+
+Mermaid 図で概念を絞り込んだとき、排他関係のどちら側を指定しても両方の概念と排他の線が表示されます。
+
+## onto-ts-core 1.3.0 · onto-ts 1.3.0 · 2026-12-28
+
+- `schemaToMermaid` draws concept definitions and their dependencies. Use `concept` to focus on one rule and `labels` to customize display names.
+- `snapshotToMermaid` shows an individual's classification and value checks with text and colors for entailed, refuted and unknown results. Both exports support Japanese and English.
+
+`schemaToMermaid` で概念の定義と条件のつながりを描けます。`concept` で対象を絞り、`labels` で表示名を変更できます。`snapshotToMermaid` では、指定した個体の判定を成立・不成立・未確定の文字と色で示します。どちらも日本語と英語に対応しています。
+
 ## onto-ts-studio 1.5.0 · 2026-12-25
 
 - **Overview** in the diagram draws every concept that takes part in a rule, with an arrow to each concept it uses. Choose a test result to color the concepts it went through and to see the values and individuals behind it. Click a box to edit the concept.
