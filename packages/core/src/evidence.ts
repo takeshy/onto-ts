@@ -98,7 +98,12 @@ export type EvidenceKind =
   | "empty_class"
   | "empty_scope"
   | "denied_definition"
-  | "case_split";
+  | "always_true"
+  | "case_split"
+  | "case_assumption"
+  | "case_branch"
+  | "case_impossible"
+  | "case_conclusion";
 
 // 概念名なら :Name、入れ子の式などはそのままの文で表示する。
 function termLabel(o: unknown): string {
@@ -327,10 +332,23 @@ export class Evidence {
         return `${p === "not_a" ? `:${s} cannot belong to :${String(o)} because the class is empty.` : `No individual can belong to :${s}.`}`;
       case "case_split":
         return `The union holds whether or not :${s} belongs to :${String(o)}.`;
+      case "case_assumption":
+        return `Assume that :${s} belongs to ${termLabel(o)}.`;
+      case "case_branch":
+        return `If :${s} belongs to ${termLabel(o)}:`;
+      case "case_impossible":
+        return `:${s} cannot belong to ${termLabel(o)}, because that case is contradictory.`;
+      case "case_conclusion":
+        if (p === "type") return `Every possible case places :${s} in :${String(o)}.`;
+        if (p === "not_a") return `Every possible case excludes :${s} from :${String(o)}.`;
+        if (p === "different_from") return `Every possible case distinguishes :${s} from :${String(o)}.`;
+        return `Every possible case gives :${s} the value ${JSON.stringify(o)} for :${p}.`;
       case "denied_definition":
         return `Exclusion from a defined class rules out ${termLabel(o)} for :${s}.`;
       case "empty_scope":
         return `No individual can satisfy ${termLabel(s)}.`;
+      case "always_true":
+        return `Every individual satisfies ${termLabel(s)}.`;
       case "common_value":
         return `Every remaining alternative requires :${s} to satisfy ${termLabel(o)}.`;
       case "property_partition":
@@ -484,7 +502,7 @@ export class Evidence {
       case "inverse_difference":
         return `逆機能性により :${s} と :${String(o)} は別個体です。`;
       case "union_member":
-        return `和集合の候補絞り込みにより :${s} は :${String(o)} に属します。`;
+        return `和集合の候補絞り込みにより :${s} は ${termLabel(o)} に属します。`;
       case "union_ancestor":
         return `和集合の共通祖先により :${s} は :${String(o)} に属します。`;
       case "double_negation":
@@ -539,10 +557,23 @@ export class Evidence {
           : `:${s} に属する個体は存在し得ません。`;
       case "case_split":
         return `:${s} が :${String(o)} に属する場合も属さない場合も、和集合のいずれかが成り立ちます（場合分け）。`;
+      case "case_assumption":
+        return `:${s} は ${termLabel(o)} に属すると仮定します。`;
+      case "case_branch":
+        return `:${s} が ${termLabel(o)} に属する場合:`;
+      case "case_impossible":
+        return `:${s} が ${termLabel(o)} に属する場合は矛盾するため、あり得ません。`;
+      case "case_conclusion":
+        if (p === "type") return `あり得るどの場合でも :${s} は :${String(o)} に属します（場合分け）。`;
+        if (p === "not_a") return `あり得るどの場合でも :${s} は :${String(o)} に属しません（場合分け）。`;
+        if (p === "different_from") return `あり得るどの場合でも :${s} と :${String(o)} は別個体です（場合分け）。`;
+        return `あり得るどの場合でも :${s} の :${p} に ${JSON.stringify(o)} があります（場合分け）。`;
       case "denied_definition":
         return `定義された概念に属さないため、:${s} は ${termLabel(o)} を満たしません。`;
       case "empty_scope":
         return `${termLabel(s)} を満たす個体は存在し得ません。`;
+      case "always_true":
+        return `${termLabel(s)} は、どの個体でも必ず成り立ちます。`;
       case "common_value":
         return `残る全候補に共通する値なので :${s} は ${termLabel(o)} の条件を受けます。`;
       case "property_partition":

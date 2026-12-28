@@ -47,6 +47,8 @@ export { composeOntologies, type OntologyModule } from "./modules.ts";
 export { DecisionForm, DecisionSession, formSubjects, createMapping, type FieldMapping, type FormGroup, type FormAnswers, type FormField, type FormOptions, type SessionData } from "./decision-form.ts";
 export { aggregate, type AggregateOperation, type AggregateRange, type AggregateOptions, type AggregateResult } from "./aggregate.ts";
 export { generateTypes } from "./generate-types.ts";
+export { createChecker, type CheckInput, type CheckResult, type CheckerOptions } from "./checker.ts";
+export { generateModule, type GenerateModuleOptions, type GeneratedModule, type SkippedTest } from "./generate-module.ts";
 export { questions, answerQuestion, type Question, type QuestionOptions } from "./questions.ts";
 export { SchemaTimeline, schemaTimeline, type SchemaPeriod } from "./schema-timeline.ts";
 export { auditSnapshot, replayAudit, type AuditOptions, type AuditRecord } from "./audit.ts";

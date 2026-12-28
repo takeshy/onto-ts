@@ -75,6 +75,21 @@ describe("decision forms", () => {
     assert.throws(() => m.answers({ entries: [{ amount: "invalid" }] }));
   });
 
+  it("resumes a session only with the same asserted subject, including legacy sessions without one", () => {
+    const purchase = schema.form("Approved", { subject: "Purchase" });
+    const plain = schema.form("Approved");
+    const saved = JSON.parse(JSON.stringify(purchase.session(checked)));
+    assert.equal(saved.subject, "Purchase");
+    assert.equal(purchase.toJSON().subject, "Purchase");
+    assert.equal(purchase.resume(saved).result.concepts[0]!.status, "entailed");
+    assert.throws(() => schema.form("Approved", { subject: "Customer" }).resume(saved), /Incompatible/);
+    assert.throws(() => plain.resume(saved), /Incompatible/);
+    const legacy = JSON.parse(JSON.stringify(plain.session()));
+    assert.ok(!Object.hasOwn(legacy, "subject"));
+    assert.doesNotThrow(() => plain.resume(legacy));
+    assert.throws(() => purchase.resume(legacy), /Incompatible/);
+  });
+
   it("resumes with the redo stack intact, branches and validates atomically", () => {
     const form = schema.form("Purchase");
     const tags = ["a"];

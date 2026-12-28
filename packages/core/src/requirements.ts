@@ -1,6 +1,7 @@
 import { disjointMinima } from "./disjoint-minima.ts";
 import { Evidence } from "./evidence.ts";
 import {
+  alwaysTrueProof,
   covers,
   disjointScopes,
   fillerEvidence,
@@ -16,7 +17,7 @@ import {
   universalScope,
 } from "./filler.ts";
 import type { PropertyScalar } from "./property.ts";
-import type { Axiom, ReasoningContext } from "./types.ts";
+import type { Axiom, ReasoningContext, SchemaLike } from "./types.ts";
 
 const propOf = (rule: Axiom): string => (rule as unknown as { prop: string }).prop;
 
@@ -26,6 +27,8 @@ const propOf = (rule: Axiom): string => (rule as unknown as { prop: string }).pr
  */
 export function requirementCover(ctx: ReasoningContext, id: string, axiom: Axiom): Evidence | null {
   const schema = ctx.schema;
+  const always = knownAlwaysTrue(schema, axiom);
+  if (always) return always;
   const rules = ctx.requiredRules(id);
   for (const [rule, proof] of rules) {
     if (rule === axiom) return proof;
@@ -86,6 +89,16 @@ export function requirementCover(ctx: ReasoningContext, id: string, axiom: Axiom
     if (parts) return covered(id, axiom, parts.map((r) => sources.get(r)!));
   }
   return null;
+}
+
+const alwaysTrue = new WeakMap<SchemaLike, WeakMap<Axiom, Evidence | null>>();
+
+function knownAlwaysTrue(schema: SchemaLike, axiom: Axiom): Evidence | null {
+  let known = alwaysTrue.get(schema);
+  if (!known) alwaysTrue.set(schema, (known = new WeakMap()));
+  let proof = known.get(axiom);
+  if (proof === undefined) known.set(axiom, (proof = alwaysTrueProof(schema, axiom)));
+  return proof;
 }
 
 function covered(id: string, axiom: Axiom, premises: readonly Evidence[]): Evidence {

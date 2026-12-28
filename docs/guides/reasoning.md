@@ -43,6 +43,11 @@ c.equivalentTo(
 
 - When all but one branch of a `unionOf` are refuted, the remaining branch is inferred (`union_member`).
 - Common ancestors of all union branches are inferred automatically (`union_ancestor`).
+- When a union is still open, each remaining alternative is assumed in turn. Conclusions shared by every consistent case are adopted (`case_conclusion`), and `explain` shows each case. From "A or B" and "K", this proves "(A and K) or (B and K)".
+- Case analysis covers unions, and negated intersections, that an individual is required to satisfy. It is bounded: up to 64 assumptions and 3 nested unions for each group of up to 100 linked individuals. Beyond these limits the result stays `unknown`.
+- Double negation is resolved. A condition that holds for every individual, such as "A or not A", is recognized from the definitions alone (`always_true`).
+
+The rules are not complete for OWL. For example, the reasoner does not split a number into "at least 5" and "less than 5". Check an `unknown` that matters with [HermiT](decision-support.md#independent-hermit-checks).
 
 ## Data Ranges (`dataSomeValuesFrom` / `dataAllValuesFrom`)
 

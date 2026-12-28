@@ -182,6 +182,23 @@ snap.missingFacts("pc", "ChushoTokureiOption", { lang: "ja" }); // 未確定な�
 
 整数値の合計・平均・最小・最大は `snap.aggregate()` で計算できます。集計結果は OWL の推論に自動では反映されません。ルールで使う場合は、計算結果を事実として渡してください。
 
+## 作ったルールをアプリに組み込む
+
+Studio でルールとテストを作り、型付き関数として書き出せます。アプリ側に必要なのは `npm install onto-ts-core` だけです。
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.ts --lang ja
+```
+
+```ts
+import { checkFreeShipping } from "./shipping.ts";
+
+checkFreeShipping({ total: 6000 }).status; // "entailed"
+checkFreeShipping({}).missing;             // ["total"]
+```
+
+元のファイルにある期待値を引き継いだ `shipping.test.ts` も作られます。CI では `--check` を付けると再生成忘れを検出できます。詳しくは[判定を型付き関数としてアプリに組み込む](guides/decision-support.md)を参照してください。
+
 ## CLI でオントロジーをテストする
 
 リポジトリで次のコマンドを実行すると、サンプルに保存された3件の判定と、ルール・概念の網羅状況を確認できます。

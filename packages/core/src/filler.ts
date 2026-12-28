@@ -193,13 +193,16 @@ function scopeKey(f: Scope | null): string {
   if (f === null) return "null";
   if (typeof f === "string") return f;
   const s = f as Shaped;
-  if (s.kind === "complement_of") return JSON.stringify(["complement_of", fillerKey(s.target!)]);
+  if (s.kind === "complement_of") return JSON.stringify(["complement_of", scopeKey(s.target!)]);
   if (s.kind === "parent") return s.name!;
-  return JSON.stringify(fillerKey(f as Axiom));
+  // negation が組み立てた式には schemaKey がない。種類だけで比べると別の式を同一視してしまう。
+  return JSON.stringify((f as Axiom).schemaKey ? fillerKey(f as Axiom) : f);
 }
 
 function includesScope(schema: SchemaLike, wide: Shaped, narrow: Shaped): boolean {
-  return schema.superPropertiesOf(narrow.prop!).has(wide.prop!) && covers(schema, scopeOf(wide), scopeOf(narrow));
+  if (!schema.superPropertiesOf(narrow.prop!).has(wide.prop!)) return false;
+  const scope = scopeOf(wide);
+  return covers(schema, scope, scopeOf(narrow)) || alwaysTrueProof(schema, scope) !== null;
 }
 
 /** lower の下限が upper の上限を超えるか（同じ対象・プロパティの範囲内で）。 */
@@ -269,6 +272,15 @@ function universalExcludes(schema: SchemaLike, universal: Shaped, q: Filler | nu
   return q !== null && disjointScopes(schema, scope, q);
 }
 
+/** 値が一つまでのプロパティ（上位も含む）に minimum 個は置けないことの証拠。 */
+export function functionalLimit(schema: SchemaLike, prop: string, minimum: number): Evidence | null {
+  if (minimum <= 1) return null;
+  for (const sup of schema.superPropertiesOf(prop)) {
+    if (schema.property(sup).functional) return new Evidence("functional", prop, sup, 1);
+  }
+  return null;
+}
+
 /** 対象 f を満たす個体が存在し得ないことの証拠（スキーマだけで判定できる範囲）。 */
 export function emptyFillerProof(schema: SchemaLike, f: Filler | null): Evidence | null {
   if (f === null) return null;
@@ -304,12 +316,111 @@ export function emptyFillerProof(schema: SchemaLike, f: Filler | null): Evidence
     case "min_cardinality":
     case "exact_cardinality": {
       if (minimumOf(f) === 0) return null;
-      const proof = schema.emptyPropertyProof(s.prop!) ?? emptyFillerProof(schema, scopeOf(f));
+      const proof = schema.emptyPropertyProof(s.prop!) ?? functionalLimit(schema, s.prop!, minimumOf(f)) ??
+        emptyFillerProof(schema, scopeOf(f));
+      return proof ? new Evidence("empty_scope", label(), "empty", null, [proof]) : null;
+    }
+    case "data_min_cardinality":
+    case "data_exact_cardinality":
+      return s.minimum! > 1 && schema.property(s.prop!).functional
+        ? new Evidence("empty_scope", label(), "empty", null, [new Evidence("functional", s.prop!, s.prop!, 1)])
+        : null;
+    case "complement_of": {
+      const proof = alwaysTrueProof(schema, s.target!);
       return proof ? new Evidence("empty_scope", label(), "empty", null, [proof]) : null;
     }
     default:
       return null;
   }
+}
+
+/** 式の否定。covers と disjointScopes が読める形だけを使う。 */
+function negation(f: Filler): Filler {
+  const s = shape(f);
+  const make = (value: Shaped) => value as unknown as Filler;
+  switch (s?.kind) {
+    case "parent":
+      return make({ kind: "complement_of", target: s.name! });
+    case "complement_of":
+      return s.target!;
+    case "intersection_of":
+      return make({ kind: "union_of", members: s.parts!.map(negation) });
+    case "union_of":
+      return make({ kind: "intersection_of", parts: s.members!.map(negation) as Axiom[] });
+    case "some_values_from":
+    case "min_cardinality":
+      return make({ kind: "max_cardinality", prop: s.prop!, maximum: minimumOf(f) - 1, qualifier: scopeOf(f) });
+    case "max_cardinality":
+      return make({ kind: "min_cardinality", prop: s.prop!, minimum: s.maximum! + 1, qualifier: scopeOf(f) });
+    case "all_values_from":
+      return make({ kind: "some_values_from", prop: s.prop!, target: negation(s.target!) });
+    case "all_values_from_not":
+      return make({ kind: "some_values_from", prop: s.prop!, target: s.target! });
+    default:
+      return make({ kind: "complement_of", target: f });
+  }
+}
+
+/** どの個体も f を満たすことの証拠（スキーマだけで判定できる範囲）。「A か A でない」など。 */
+export function alwaysTrueProof(schema: SchemaLike, f: Filler | null): Evidence | null {
+  const s = shape(f);
+  if (f === null || !s) return null;
+  const proven = (premises: readonly Evidence[] = []) => new Evidence("always_true", fillerText(f), "holds", null, premises);
+  switch (s.kind) {
+    case "complement_of": {
+      const proof = emptyFillerProof(schema, s.target!);
+      return proof && proven([proof]);
+    }
+    case "intersection_of": {
+      const proofs: Evidence[] = [];
+      for (const part of s.parts!) {
+        const proof = alwaysTrueProof(schema, part);
+        if (!proof) return null;
+        proofs.push(proof);
+      }
+      return proven(proofs);
+    }
+    case "union_of": {
+      const members = flatMembers(s);
+      for (const m of members) {
+        const proof = alwaysTrueProof(schema, m);
+        if (proof) return proven([proof]);
+      }
+      // 一つの候補が成り立たないとき、残りのどれかが必ず成り立つか。
+      const holds = members.some((m, i) =>
+        covers(schema, { kind: "union_of", members: members.filter((_, j) => j !== i) } as unknown as Filler, negation(m)));
+      return holds ? proven() : null;
+    }
+    case "min_cardinality":
+      return s.minimum === 0 ? proven() : null;
+    case "max_cardinality": {
+      if (s.maximum! >= 1 && schema.property(s.prop!).functional) return proven([new Evidence("functional", s.prop!, s.prop!, 1)]);
+      const proof = schema.emptyPropertyProof(s.prop!) ?? emptyFillerProof(schema, scopeOf(f));
+      return proof ? proven([proof]) : null;
+    }
+    case "all_values_from":
+    case "all_values_from_not": {
+      const empty = schema.emptyPropertyProof(s.prop!);
+      if (empty) return proven([empty]);
+      const scope = universalScopeOf(s) as Filler;
+      const proof = alwaysTrueProof(schema, scope);
+      if (proof) return proven([proof]);
+      for (const sup of schema.superPropertiesOf(s.prop!)) {
+        const range = schema.property(sup).range;
+        if (range && covers(schema, scope, range)) return proven([new Evidence("property_range", sup, "range", range)]);
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+function flatMembers(s: Shaped): Filler[] {
+  return s.members!.flatMap((m) => {
+    const inner = shape(m);
+    return inner?.kind === "union_of" ? flatMembers(inner) : [m];
+  });
 }
 
 /** left と right を同時に満たす個体が存在しないか。 */
