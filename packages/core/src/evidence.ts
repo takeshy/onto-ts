@@ -98,6 +98,7 @@ export type EvidenceKind =
   | "empty_class"
   | "empty_scope"
   | "denied_definition"
+  | "always_true"
   | "case_split"
   | "case_assumption"
   | "case_branch"
@@ -346,6 +347,8 @@ export class Evidence {
         return `Exclusion from a defined class rules out ${termLabel(o)} for :${s}.`;
       case "empty_scope":
         return `No individual can satisfy ${termLabel(s)}.`;
+      case "always_true":
+        return `Every individual satisfies ${termLabel(s)}.`;
       case "common_value":
         return `Every remaining alternative requires :${s} to satisfy ${termLabel(o)}.`;
       case "property_partition":
@@ -569,6 +572,8 @@ export class Evidence {
         return `定義された概念に属さないため、:${s} は ${termLabel(o)} を満たしません。`;
       case "empty_scope":
         return `${termLabel(s)} を満たす個体は存在し得ません。`;
+      case "always_true":
+        return `${termLabel(s)} は、どの個体でも必ず成り立ちます。`;
       case "common_value":
         return `残る全候補に共通する値なので :${s} は ${termLabel(o)} の条件を受けます。`;
       case "property_partition":

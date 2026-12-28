@@ -1087,17 +1087,26 @@ export class ComplementOf implements Axiom {
     ]);
   }
 
-  consequences(_ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
-    if (typeof this.target !== "string") {
-      const negated = negateRestriction(this.target);
+  consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {
+    const { target } = this;
+    if (target instanceof ComplementOf) {
+      return typeof target.target === "string"
+        ? [{ kind: "type", targetId: id, concept: target.target,
+            evidence: new Evidence("double_negation", id, "type", target.target, [membership]) }]
+        : [restrictTo(id, target.target, membership)];
+    }
+    // 和集合に属さないなら、どの候補にも属さない。
+    if (target instanceof UnionOf) return target.members.flatMap((m) => new ComplementOf(m).consequences(ctx, id, membership));
+    if (typeof target !== "string") {
+      const negated = negateRestriction(target);
       return negated ? [restrictTo(id, negated, membership)] : [];
     }
     return [
       {
         kind: "exclude",
         targetId: id,
-        concept: this.target,
-        evidence: new Evidence("excluded", id, "not_a", this.target, [membership]),
+        concept: target,
+        evidence: new Evidence("excluded", id, "not_a", target, [membership]),
       },
     ];
   }

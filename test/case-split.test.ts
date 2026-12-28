@@ -37,6 +37,15 @@ describe("reasoning by cases", () => {
     assert.deepEqual(snap.missingFacts("aya", "Discount"), []);
   });
 
+  it("explains double negation and a condition that always holds", () => {
+    const explain = (concept: string, name: string, lang: "en" | "ja") =>
+      caseExamples().find(e => e.name === name)!.world.reason().explain("x", concept, { lang });
+    const always = "knows that everything is A or not A";
+    assert.match(explain("A", "resolves double negation", "en"), /Double negation places :x in :A\./);
+    assert.match(explain("AllDecided", always, "en"), /Every individual satisfies .*:A or the complement of :A/);
+    assert.match(explain("AllDecided", always, "ja"), /どの個体でも必ず成り立ちます。/);
+  });
+
   it("gives the same answer when reasoning incrementally", () => {
     const world = shop.newWorld();
     world.individual("aya", { type: "Reduced" });

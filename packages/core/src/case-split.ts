@@ -46,8 +46,11 @@ export function alternativesOf(rule: Axiom): readonly Filler[] | null {
 }
 
 function expand(rule: Axiom): readonly Filler[] | null {
-  const flat = (filler: Filler): readonly Filler[] =>
-    (typeof filler === "string" ? null : expand(filler)) ?? [filler];
+  const flat = (filler: Filler): readonly Filler[] => {
+    if (typeof filler === "string") return [filler];
+    if (filler instanceof ComplementOf && filler.target instanceof ComplementOf) return flat(filler.target.target);
+    return expand(filler) ?? [filler];
+  };
   if (rule instanceof UnionOf) return rule.members.flatMap(flat);
   if (!(rule instanceof ComplementOf) || !(rule.target instanceof IntersectionOf)) return null;
   return rule.target.parts.flatMap((part) => flat(new ComplementOf(part instanceof ParentAxiom ? part.name : part)));
