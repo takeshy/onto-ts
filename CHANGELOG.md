@@ -5,8 +5,11 @@
 - `npx onto-ts generate rules.md -o rules.ts` writes one judgement as a typed function with its definition, and a `node:test` file that keeps the original expectations. `--check` finds outdated files in CI.
 - `generateModule` does the same from TypeScript. `createChecker` decides a concept from a flat object and returns the explanation, missing inputs and citations. Bad input and contradictions are results, not exceptions.
 - `schema.form(concept, { subject })` asserts the type of the input instead of asking for it.
+- The reasoner now decides conclusions that hold in every case of an unresolved union. From "A or B" and "K" it proves "(A and K) or (B and K)", which used to be `unknown`. The explanation lists each case. A world where every case is contradictory is now reported as inconsistent. The search is bounded, and a result beyond the bound stays `unknown`.
 
 `npx onto-ts generate rules.md -o rules.ts` で、1つの判定を定義ごと型付き関数として書き出せます。元の期待値を引き継いだ `node:test` のテストも作ります。CI では `--check` で再生成忘れを検出できます。TypeScript からは `generateModule` を使います。`createChecker` は平らなオブジェクトから判定し、理由・不足している入力・出典を返します。不正な入力と矛盾も、例外ではなく結果として返します。`schema.form(concept, { subject })` では、入力の型を質問せずに指定できます。
+
+「A か B」のどちらか決まらなくても、どの場合でも成り立つ結論を導けるようになりました。「A か B」と「K」から「（A かつ K）か（B かつ K）」を導けます。以前は `unknown` でした。説明には場合ごとの根拠が出ます。どの場合も矛盾する事実は、不整合として報告します。調べる量には上限があり、超えた判定は `unknown` のまま残ります。
 
 ## onto-ts-core 1.3.1 · onto-ts 1.3.1
 

@@ -50,6 +50,10 @@ export class ParentAxiom implements Axiom {
     return ["parent", this.name];
   }
 
+  describe(): string {
+    return `:${this.name}`;
+  }
+
   toTurtleExpr(): string {
     return `:${this.name}`;
   }
@@ -970,6 +974,11 @@ export class IntersectionOf implements Axiom {
         .map((p) => (p.schemaKey ? p.schemaKey() : p.kind))
         .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
     ];
+  }
+
+  describe(lang: string | null = null): string {
+    const parts = this.parts.map((p) => fillerLabel(p, lang));
+    return english(lang) ? `(${parts.join(" and ")})` : `（${parts.join(" かつ ")}）`;
   }
 
   toTurtleExpr(schema?: SchemaLike): string {

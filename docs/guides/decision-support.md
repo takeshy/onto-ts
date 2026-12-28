@@ -114,6 +114,7 @@ For development, generate cases with a reproducible seed. On mismatch `--shrink`
 ```bash
 npm run test:hermit
 npm run test:hermit:generated -- --seed 1729 --count 64
+npm run test:hermit:generated -- --unions --seed 1 --count 200
 npm run test:hermit:generated -- --seed 1775 --count 1 --shrink
 npm run test:hermit:generated -- --replay case.json
 ```

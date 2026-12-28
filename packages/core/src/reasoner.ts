@@ -4,7 +4,8 @@ import { requirementDenial } from "./requirements.ts";
 import { Evidence } from "./evidence.ts";
 import type { SourceInfo } from "./fact-sources.ts";
 import { DefinitionIndex } from "./definition-index.ts";
-import { affectedIds } from "./incremental.ts";
+import { CASE_LIMITS, alternativesOf, type CaseBudget, type OpenCase } from "./case-split.ts";
+import { affectedIds, linkGraph, schemaIsLocal } from "./incremental.ts";
 import { IdentityGraph } from "./identity.ts";
 import { pairKey } from "./name.ts";
 import { NegativeRelations, negEdgeKey } from "./negative-relations.ts";
@@ -16,7 +17,7 @@ import { collectRequiredRules, disjointScopes, isCounted, isUniversal, maximumOf
 import { deriveImplications, describeImplication } from "./cardinality-implications.ts";
 import { MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { PropertyBounds } from "./property-bounds.ts";
-import { closedBounds, fillerEvidence, fillerText, fillerMatches, minimumOf } from "./filler.ts";
+import { closedBounds, fillerEvidence, fillerExclusion, fillerText, fillerMatches, minimumOf, type Filler } from "./filler.ts";
 import { excludeFiller } from "./axioms.ts";
 import type { Axiom, ReasoningContext } from "./types.ts";
 
@@ -24,6 +25,12 @@ export interface RelationGraph {
   readonly values: ReadonlyMap<string, ReadonlyMap<string, readonly PropertyScalar[]>>;
   readonly proofs: ReadonlyMap<string, Evidence>;
   readonly inferred: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<PropertyScalar>>>;
+}
+
+/** ある枝で得た結論。proof はほかの枝での根拠を探し、adopt は元の推論へ採り入れる。 */
+interface CommonFact {
+  readonly proof: (branch: Reasoner) => Evidence | null;
+  readonly adopt: (premises: readonly Evidence[]) => boolean;
 }
 
 export class Reasoner implements ReasoningContext {
@@ -63,11 +70,13 @@ export class Reasoner implements ReasoningContext {
       if (!affected.size) return old.project(records, true, []);
       const next = new Reasoner(schema, records, different, identities, sources, { old, affected });
       next.infer();
+      next.splitCases();
       // A merge can introduce dependencies not present in the original partition.
       if (next.identity.empty) return next.project(records, true, [...next.active]);
     }
     const full = new Reasoner(schema, records, different, identities, sources);
     full.infer();
+    full.splitCases();
     return full.project(records, false, [...records.keys()]);
   }
 
@@ -176,6 +185,244 @@ export class Reasoner implements ReasoningContext {
       this.relations.proofs,
       [...this.records.keys()],
     );
+  }
+
+  // ---------- Case analysis ----------
+
+  /**
+   * 通常の推論が終わっても決まらない「A か B」の条件を、候補ごとに仮定して調べる。
+   * 矛盾しないすべての場合に共通する結論だけを採る。上限に達したら未確定のまま残す。
+   */
+  private splitCases(): void {
+    let groups: { ids: ReadonlySet<string>; budget: CaseBudget }[] = [];
+    const seen = new Set<string>();
+    let linked: ((id: string) => ReadonlySet<string>) | null = null;
+    for (const id of this.active) {
+      if (seen.has(id) || !this.openCases([id]).length) continue;
+      linked ??= this.linkedIndividuals();
+      const ids = linked(id);
+      for (const member of ids) seen.add(member);
+      if (ids.size <= CASE_LIMITS.individuals) groups.push({ ids, budget: { left: CASE_LIMITS.branches } });
+    }
+    if (!groups.length) return;
+    // 元の事実の矛盾は、場合分けの説明を付けずにそのまま報告する。
+    this.checkConsistency();
+    while (groups.length) {
+      groups = groups.filter(({ ids, budget }) => this.explore(ids, new Set(), CASE_LIMITS.depth, budget).adopted);
+      if (groups.length) this.infer();
+    }
+  }
+
+  /** 関係でつながる個体の組。仮定の影響はこの外へ及ばないので、組ごとに独立して調べられる。 */
+  private linkedIndividuals(): (id: string) => ReadonlySet<string> {
+    if (!schemaIsLocal(this.schema)) {
+      const all = new Set(this.records.keys());
+      return () => all;
+    }
+    const same = this.identity.pairs().map(([a, b]) => pairKey(a, b));
+    const graph = linkGraph(this.schema, [this.records], [...this.differentPairs, ...same]);
+    return (id) => {
+      const ids = new Set([id]);
+      for (const current of ids) {
+        for (const neighbor of graph.get(current) ?? []) if (this.records.has(neighbor)) ids.add(neighbor);
+      }
+      return ids;
+    };
+  }
+
+  /** 個体に課された「どれか」の条件のうち、成り立つ候補が決まっていないもの。 */
+  private openCases(ids: Iterable<string>, done: ReadonlySet<string> = new Set()): OpenCase[] {
+    const out: OpenCase[] = [];
+    const seen = new Set(done);
+    for (const id of ids) {
+      for (const [rule, proof] of this.requiredRules(id)) {
+        const alternatives = alternativesOf(rule);
+        if (!alternatives) continue;
+        const key = `${id}\0${ruleKey(rule)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (alternatives.some((a) => fillerMatches(this, id, a))) continue;
+        const open: Filler[] = [];
+        const excluded: Evidence[] = [];
+        for (const alternative of alternatives) {
+          const exclusion = fillerExclusion(this, id, alternative);
+          if (exclusion) excluded.push(exclusion);
+          else open.push(alternative);
+        }
+        out.push({ id, key, open, premises: [proof, ...excluded] });
+      }
+    }
+    return out;
+  }
+
+  /** 浅い場合分けから順に試す。unresolved は、さらに深く調べる余地があること。 */
+  private explore(
+    ids: ReadonlySet<string>,
+    done: ReadonlySet<string>,
+    depth: number,
+    budget: CaseBudget,
+  ): { readonly adopted: boolean; readonly unresolved: boolean } {
+    const skip = new Set(done);
+    // 分ける順序だけが違う組み合わせは一度しか調べない。
+    let pending = this.openCases(ids, done).map((target) => ({ target, skip: new Set(skip.add(target.key)) }));
+    for (let level = 1; level <= depth && pending.length; level++) {
+      let adopted = false;
+      pending = pending.filter(({ target, skip }) => {
+        const result = this.splitCase(target, ids, skip, level - 1, budget);
+        if (result === "adopted") adopted = true;
+        return result === "unresolved";
+      });
+      if (adopted) return { adopted, unresolved: true };
+    }
+    return { adopted: false, unresolved: pending.length > 0 };
+  }
+
+  private splitCase(
+    target: OpenCase,
+    ids: ReadonlySet<string>,
+    skip: ReadonlySet<string>,
+    depth: number,
+    budget: CaseBudget,
+  ): "adopted" | "unresolved" | "done" {
+    const { id, open } = target;
+    const premises = [...target.premises];
+    const survivors: { readonly alternative: Filler; readonly branch: Reasoner }[] = [];
+    let facts: CommonFact[] = [];
+    let unresolved = false;
+    const adoptOnly = (alternative: Filler) => {
+      const text = typeof alternative === "string" ? alternative : fillerText(alternative);
+      return this.assume(id, alternative, new Evidence("union_member", id, "type", text, premises)) ? "adopted" : "done";
+    };
+    if (open.length === 1) return adoptOnly(open[0]!);
+    for (const alternative of open) {
+      if (budget.left <= 0) return "done";
+      budget.left--;
+      const branch = this.fork(ids);
+      branch.assume(id, alternative, new Evidence("case_assumption", id, "type", fillerText(alternative)));
+      try {
+        for (;;) {
+          branch.infer();
+          branch.checkConsistency();
+          branch.checkRestrictions();
+          if (depth === 0) {
+            if (branch.openCases(ids, skip).length) unresolved = true;
+            break;
+          }
+          const nested = branch.explore(ids, skip, depth, budget);
+          if (nested.adopted) continue;
+          if (nested.unresolved) unresolved = true;
+          break;
+        }
+      } catch (error) {
+        if (!(error instanceof InconsistencyError)) throw error;
+        premises.push(new Evidence("case_impossible", id, "not_a", fillerText(alternative), error.conflicts.slice(0, 1).map((c) => c.evidence)));
+        continue;
+      }
+      facts = survivors.length ? facts.filter((fact) => fact.proof(branch)) : this.newFacts(branch, ids);
+      survivors.push({ alternative, branch });
+      if (!facts.length) return unresolved ? "unresolved" : "done";
+    }
+    if (!survivors.length) {
+      throw new InconsistencyError([
+        Conflict.build("cases", id, localized(`:${id} に課された条件のどの候補も矛盾します。`, `Every alternative required of :${id} is contradictory.`), premises),
+      ]);
+    }
+    if (survivors.length === 1) return adoptOnly(survivors[0]!.alternative);
+    let adopted = false;
+    for (const fact of facts) {
+      const cases = survivors.map(({ alternative, branch }) =>
+        new Evidence("case_branch", id, "type", fillerText(alternative), [fact.proof(branch)!]));
+      if (fact.adopt([...premises, ...cases])) adopted = true;
+    }
+    return adopted ? "adopted" : unresolved ? "unresolved" : "done";
+  }
+
+  /** この時点の推論結果を引き継ぎ、ids だけを対象にする写しを作る。 */
+  private fork(ids: ReadonlySet<string>): Reasoner {
+    const inside = (key: string) => key.split("\0").every((id) => ids.has(id));
+    const copy = new Reasoner(
+      this.schema,
+      new Map([...ids].map((id) => [id, this.records.get(id)!])),
+      new Set([...this.differentPairs].filter(inside)),
+      this.assertedIdentityPairs.filter(([a, b]) => ids.has(a) && ids.has(b)),
+      this.sources,
+    );
+    for (const id of ids) {
+      copy.typesMap.set(id, new Set(this.typesMap.get(id)));
+      copy.proofs.set(id, new Map(this.proofs.get(id)));
+      copy.exclusions.set(id, new Map(this.exclusions.get(id)));
+      const restrictions = this.restrictions.get(id);
+      if (restrictions) copy.restrictions.set(id, new Map(restrictions));
+    }
+    for (const [key, row] of this.derivedValues) if (ids.has(row[0])) copy.derivedValues.set(key, row);
+    for (const [key, proof] of this.derivedDifferences) if (inside(key)) copy.derivedDifferences.set(key, proof);
+    return copy;
+  }
+
+  private assume(id: string, alternative: Filler, evidence: Evidence): boolean {
+    return typeof alternative === "string"
+      ? this.addType(id, alternative, evidence)
+      : this.addRestriction(id, alternative, evidence);
+  }
+
+  /** 仮定した枝で新しく分かった事実。ほかの枝でも proof が得られるものが共通の結論になる。 */
+  private newFacts(branch: Reasoner, ids: ReadonlySet<string>): CommonFact[] {
+    const facts: CommonFact[] = [];
+    const conclude = (subject: string, predicate: string, object: unknown, premises: readonly Evidence[]) =>
+      new Evidence("case_conclusion", subject, predicate, object, premises);
+    for (const id of ids) {
+      const types = branch.typesMap.get(id)!;
+      for (const name of types) {
+        if (this.instanceOf(id, name)) continue;
+        facts.push({
+          proof: (r) => r.proofs.get(id)?.get(name) ?? null,
+          adopt: (premises) => this.addType(id, name, conclude(id, "type", name, premises)),
+        });
+      }
+      const size = (r: Reasoner) => r.typesMap.get(id)!.size + r.exclusions.get(id)!.size + (r.restrictions.get(id)?.size ?? 0);
+      if (size(branch) === size(this)) continue;
+      for (const name of this.schema.concepts.keys()) {
+        if (types.has(name) || this.disjointFrom(id, name) || !branch.disjointFrom(id, name)) continue;
+        facts.push({
+          proof: (r) => r.exclusionEvidence(id, name),
+          adopt: (premises) => this.addExclusion(id, name, conclude(id, "not_a", name, premises)),
+        });
+      }
+    }
+    for (const [key, [id, prop, value]] of branch.derivedValues) {
+      if (this.derivedValues.has(key)) continue;
+      facts.push({
+        proof: (r) => r.derivedValues.get(key)?.[3] ?? null,
+        adopt: (premises) => {
+          this.derivedValues.set(key, [id, prop, value, conclude(id, prop, value, premises)]);
+          return true;
+        },
+      });
+    }
+    for (const key of branch.derivedDifferences.keys()) {
+      const [a, b] = key.split("\0") as [string, string];
+      if (this.differenceEvidence(a, b)) continue;
+      facts.push({
+        proof: (r) => r.differenceEvidence(a, b),
+        adopt: (premises) => {
+          this.derivedDifferences.set(key, conclude(a, "different_from", b, premises));
+          return true;
+        },
+      });
+    }
+    return facts;
+  }
+
+  /** 匿名の制約が、分かっている事実で反証されていないか。 */
+  private checkRestrictions(): void {
+    const conflicts: Conflict[] = [];
+    for (const [id, rules] of this.restrictions) {
+      for (const [rule, proof] of rules.values()) {
+        const refutation = rule.refutation(this, id);
+        if (refutation) conflicts.push(Conflict.build("requirement", id, localized(refutation.label({ lang: "ja" }), refutation.label()), [proof, refutation]));
+      }
+    }
+    if (conflicts.length) throw new InconsistencyError(conflicts);
   }
 
   private project(records: ReadonlyMap<string, RecordSnapshotData>, incremental: boolean, ids: string[]): Snapshot {

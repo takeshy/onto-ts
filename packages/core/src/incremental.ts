@@ -23,6 +23,49 @@ function local(schema: Schema, rule: Axiom | string): boolean {
   return false;
 }
 
+const localSchemas = new WeakMap<Schema, boolean>();
+
+/** Whether every rule reaches only individuals linked by asserted facts. */
+export function schemaIsLocal(schema: Schema): boolean {
+  let result = localSchemas.get(schema);
+  if (result === undefined) {
+    // An enumerated individual can be reached from any record.
+    result = [...schema.concepts.values()].every(meta =>
+      !meta.members.length && !meta.keys.length && meta.requirements.every(r => local(schema, r)));
+    localSchemas.set(schema, result);
+  }
+  return result;
+}
+
+/** Individuals adjacent through asserted relations or the given pairs. */
+export function linkGraph(
+  schema: Schema, groups: readonly ReadonlyMap<string, RecordSnapshotData>[], pairs: Iterable<string>,
+): Map<string, string[]> {
+  const graph = new Map<string, string[]>();
+  const link = (a: string, b: string) => {
+    if (!graph.has(a)) graph.set(a, []);
+    if (!graph.has(b)) graph.set(b, []);
+    graph.get(a)!.push(b);
+    graph.get(b)!.push(a);
+  };
+  for (const key of pairs) {
+    const [a, b] = key.split("\0");
+    link(a!, b!);
+  }
+  for (const group of groups) {
+    for (const [id, rec] of group) {
+      for (const [prop, value] of rec.props) {
+        if (value == null || !schema.property(prop).isObject()) continue;
+        for (const v of Array.isArray(value) ? value : [value]) link(id, v);
+      }
+      for (const [prop, values] of rec.negativeAssertions) {
+        if (schema.property(prop).isObject()) for (const v of values) link(id, String(v));
+      }
+    }
+  }
+  return graph;
+}
+
 function signature(r: RecordSnapshotData): string {
   return JSON.stringify([[...r.assertedTypes], [...r.negativeTypes], [...r.closedProperties], [...r.props],
     [...r.negativeAssertions].map(([p, vs]) => [p, [...vs]]), [...r.factSources.entries()]]);
@@ -35,10 +78,7 @@ export function affectedIds(
   const { schema, records: old } = previous;
   if (previous.assertedIdentityPairs.length || previous.identityPairs().length ||
       JSON.stringify([...previous.sources]) !== JSON.stringify([...sources])) return null;
-  for (const meta of schema.concepts.values()) {
-    // An enumerated individual can be reached from any record.
-    if (meta.members.length || meta.keys.length || !meta.requirements.every(r => local(schema, r))) return null;
-  }
+  if (!schemaIsLocal(schema)) return null;
 
   const affected = new Set<string>();
   for (const [id, rec] of records) {
@@ -54,28 +94,7 @@ export function affectedIds(
   }
   if (!affected.size) return affected;
 
-  const graph = new Map<string, string[]>();
-  const link = (a: string, b: string) => {
-    if (!graph.has(a)) graph.set(a, []);
-    if (!graph.has(b)) graph.set(b, []);
-    graph.get(a)!.push(b);
-    graph.get(b)!.push(a);
-  };
-  for (const key of pairs) {
-    const [a, b] = key.split("\0");
-    link(a!, b!);
-  }
-  for (const group of [old, records]) {
-    for (const [id, rec] of group) {
-      for (const [prop, value] of rec.props) {
-        if (value == null || !schema.property(prop).isObject()) continue;
-        for (const v of Array.isArray(value) ? value : [value]) link(id, v);
-      }
-      for (const [prop, values] of rec.negativeAssertions) {
-        if (schema.property(prop).isObject()) for (const v of values) link(id, String(v));
-      }
-    }
-  }
+  const graph = linkGraph(schema, [old, records], pairs);
   // Set iteration also visits the vertices discovered while walking the graph.
   for (const id of affected) for (const neighbor of graph.get(id) ?? []) affected.add(neighbor);
   return [...records.keys()].every(id => affected.has(id)) ? null : affected;
