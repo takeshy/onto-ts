@@ -1,6 +1,7 @@
 import { collectCitations, type Citation } from "./citations.ts";
 import { InconsistencyError } from "./conflict.ts";
 import type { FormAnswers } from "./decision-form.ts";
+import { worldFromFacts } from "./facts-json.ts";
 import { SchemaJSONError } from "./json-error.ts";
 import { InputError, english, type LanguageOptions } from "./language.ts";
 import type { Schema } from "./schema.ts";
@@ -48,7 +49,8 @@ export function checkerForm(schema: Schema, options: CheckerOptions) {
   return schema.form(concept, { ...options, individual, judgements: [concept] });
 }
 
-/** Decide one concept from a flat object. Bad input and contradictions are results, not exceptions. */
+/** Decide one concept from a flat object. Bad input and contradictions are results, not exceptions.
+ * Failures of the engine itself still throw. */
 export function createChecker<K extends string = string>(definition: unknown, options: CheckerOptions) {
   const schema = schemaFromJSON(definition);
   const form = checkerForm(schema, options);
@@ -58,16 +60,10 @@ export function createChecker<K extends string = string>(definition: unknown, op
     status: "invalid", explanation: issues.map(i => i.message).join("\n"), missing: [], citations: [], issues,
   });
   return (input: CheckInput): CheckResult<K> => {
+    // Only building the facts can blame the input. Reasoning failures must reach the caller.
     try {
-      const result = form.evaluate(input);
-      const { status, explanation, citations } = result.concepts[0]!;
-      return { status, explanation, missing: result.missing as K[], citations };
+      worldFromFacts(schema, form.facts(input));
     } catch (error) {
-      if (error instanceof InconsistencyError) {
-        const citations = collectCitations(schema, error.conflicts.map(c => c.evidence));
-        const explanation = error.conflicts.map(c => c.toText({ lang })).join("\n");
-        return { status: "inconsistent", explanation, missing: [], citations };
-      }
       if (error instanceof SchemaJSONError) {
         return invalid(error.issuesFor({ lang }).map(i => ({
           ...i, path: i.path.startsWith(prefix) ? "$." + i.path.slice(prefix.length) : i.path,
@@ -75,6 +71,16 @@ export function createChecker<K extends string = string>(definition: unknown, op
       }
       const message = error instanceof InputError && !english(lang) ? error.ja : error instanceof Error ? error.message : String(error);
       return invalid([{ path: "$", message }]);
+    }
+    try {
+      const result = form.evaluate(input);
+      const { status, explanation, citations } = result.concepts[0]!;
+      return { status, explanation, missing: result.missing as K[], citations };
+    } catch (error) {
+      if (!(error instanceof InconsistencyError)) throw error;
+      const citations = collectCitations(schema, error.conflicts.map(c => c.evidence));
+      const explanation = error.conflicts.map(c => c.toText({ lang })).join("\n");
+      return { status: "inconsistent", explanation, missing: [], citations };
     }
   };
 }

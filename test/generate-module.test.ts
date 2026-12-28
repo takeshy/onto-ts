@@ -59,6 +59,13 @@ it("uses one reasoning pass for an unknown result and its missing inputs", t => 
   assert.equal(inputs.length, 1);
 });
 
+it("throws engine failures instead of blaming valid input", t => {
+  const check = createChecker(definition, { concept: "FreeShipping", subject: "Order" });
+  t.mock.method(World.prototype, "reason", () => { throw new RangeError("engine failure"); });
+  assert.throws(() => check({ total: 6000 }), { name: "RangeError", message: "engine failure" });
+  assert.equal(check({ total: "6000" }).status, "invalid");
+});
+
 it("rejects a rule-free judgement and subjects that already imply the answer", () => {
   const plain = { ...definition, concepts: { Order: {}, Vip: { subClassOf: ["Order"] } } };
   const options = { concept: "Vip", subject: "Order" };
