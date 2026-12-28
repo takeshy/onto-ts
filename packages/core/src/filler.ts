@@ -272,6 +272,15 @@ function universalExcludes(schema: SchemaLike, universal: Shaped, q: Filler | nu
   return q !== null && disjointScopes(schema, scope, q);
 }
 
+/** 値が一つまでのプロパティ（上位も含む）に minimum 個は置けないことの証拠。 */
+export function functionalLimit(schema: SchemaLike, prop: string, minimum: number): Evidence | null {
+  if (minimum <= 1) return null;
+  for (const sup of schema.superPropertiesOf(prop)) {
+    if (schema.property(sup).functional) return new Evidence("functional", prop, sup, 1);
+  }
+  return null;
+}
+
 /** 対象 f を満たす個体が存在し得ないことの証拠（スキーマだけで判定できる範囲）。 */
 export function emptyFillerProof(schema: SchemaLike, f: Filler | null): Evidence | null {
   if (f === null) return null;
@@ -307,9 +316,15 @@ export function emptyFillerProof(schema: SchemaLike, f: Filler | null): Evidence
     case "min_cardinality":
     case "exact_cardinality": {
       if (minimumOf(f) === 0) return null;
-      const proof = schema.emptyPropertyProof(s.prop!) ?? emptyFillerProof(schema, scopeOf(f));
+      const proof = schema.emptyPropertyProof(s.prop!) ?? functionalLimit(schema, s.prop!, minimumOf(f)) ??
+        emptyFillerProof(schema, scopeOf(f));
       return proof ? new Evidence("empty_scope", label(), "empty", null, [proof]) : null;
     }
+    case "data_min_cardinality":
+    case "data_exact_cardinality":
+      return s.minimum! > 1 && schema.property(s.prop!).functional
+        ? new Evidence("empty_scope", label(), "empty", null, [new Evidence("functional", s.prop!, s.prop!, 1)])
+        : null;
     case "complement_of": {
       const proof = alwaysTrueProof(schema, s.target!);
       return proof ? new Evidence("empty_scope", label(), "empty", null, [proof]) : null;

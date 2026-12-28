@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { allValuesFrom, complementOf, dataMinCardinality, dataSomeValuesFrom, define, unionOf } from "../src/index.ts";
 import { checkWithHermit, verifyUnknown } from "../src/node/hermit.ts";
-import { caseExamples } from "./case-examples.ts";
+import { caseExamples, limitExamples } from "./case-examples.ts";
 
 const shop = define({ prefix: "https://example.org/shop#" }, s => {
   s.concept("Member");
@@ -52,8 +52,8 @@ it("distinguishes incomplete inference, open facts, refutation, closure and inco
     ]), ["both_possible", "entailed", "entailed", "refuted", "inconsistent", "entailed"]);
   });
 
-it("agrees with HermiT on conclusions reached by cases", { skip: !process.env.ONTO_HERMIT }, () => {
-  const queries = caseExamples();
+it("agrees with HermiT on cases and value limits", { skip: !process.env.ONTO_HERMIT }, () => {
+  const queries = [...caseExamples(), ...limitExamples()];
   assert.deepEqual(checkWithHermit(queries.map(({ world, individual, concept }) => ({ world, individual, concept }))),
     queries.map(q => q.expected === "unknown" ? "both_possible" : q.expected));
 });

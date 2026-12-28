@@ -4,6 +4,7 @@ import { Evidence } from "./evidence.ts";
 import {
   closedBounds,
   emptyFillerProof,
+  functionalLimit,
   rangeConflict,
   fillerText,
   restrictTo,
@@ -196,7 +197,7 @@ export class MinCardinality implements Axiom {
 
   refutation(ctx: ReasoningContext, id: string): Evidence | null {
     if (this.minimum === 0) return null;
-    const emptyProof = ctx.schema.emptyPropertyProof(this.prop);
+    const emptyProof = ctx.schema.emptyPropertyProof(this.prop) ?? functionalLimit(ctx.schema, this.prop, this.minimum);
     if (emptyProof) {
       return new Evidence("cardinality_shortage", id, this.prop, this.minimum, [emptyProof]);
     }
@@ -620,7 +621,24 @@ export class DataCardinality implements Axiom {
       if (spec.functional) premises.push(new Evidence("functional", id, this.prop, 1));
       return new Evidence("cardinality_shortage", id, this.prop, this.minimum, premises);
     }
+    for (const [rule, proof] of ctx.requiredRules(id)) {
+      if ((rule as { prop?: string }).prop !== this.prop) continue;
+      // 範囲条件を満たす値が必要なら、少なくとも 1 個ある。
+      const count = rule instanceof DataCardinality ? rule
+        : rule.kind === "data_some_values_from" ? { minimum: 1, maximum: null } : null;
+      if (!count) continue;
+      const maximum = Math.min(count.maximum ?? Infinity, this.maximum ?? Infinity);
+      if (maximum < Math.max(count.minimum, this.minimum)) {
+        return new Evidence("requirement_conflict", id, "conflicts", fillerText(this), [proof]);
+      }
+    }
     return null;
+  }
+
+  describe(lang: string | null = null): string {
+    const [en, ja] = { min: ["at least", "以上"], max: ["at most", "以下"], exact: ["exactly", "ちょうど"] }[this.mode] as [string, string];
+    if (english(lang)) return `(:${this.prop} has ${en} ${this.count} values)`;
+    return this.mode === "exact" ? `（:${this.prop} の値が${ja} ${this.count} 個）` : `（:${this.prop} の値が ${this.count} 個${ja}）`;
   }
 
   consequences(ctx: ReasoningContext, id: string, membership: Evidence): readonly Consequence[] {

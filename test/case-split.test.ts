@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { InconsistencyError, define, intersectionOf, unionOf } from "../src/index.ts";
-import { caseExamples } from "./case-examples.ts";
+import { caseExamples, limitExamples } from "./case-examples.ts";
 
 describe("reasoning by cases", () => {
   for (const { name, world, individual, concept, expected } of caseExamples()) {
@@ -77,5 +77,25 @@ describe("reasoning by cases", () => {
     };
     assert.deepEqual(wide(64), Array(5).fill("entailed"));
     assert.deepEqual(wide(65), Array(5).fill("unknown"));
+  });
+});
+
+describe("requirements of a property with at most one value", () => {
+  for (const { name, world, individual, concept, expected } of limitExamples()) {
+    it(`${name}: ${expected}`, () => {
+      if (expected === "inconsistent") assert.throws(() => world.reason(), InconsistencyError);
+      else assert.equal(world.reason().status(individual, concept), expected);
+    });
+  }
+
+  it("explains which limit is exceeded", () => {
+    const { world } = limitExamples()[0]!;
+    assert.throws(() => world.reason(), (error: unknown) => {
+      assert.ok(error instanceof InconsistencyError);
+      const text = error.conflicts.map(c => c.toText()).join("\n");
+      assert.match(text, /count of :one values for :x is below the minimum of 2/);
+      assert.match(text, /:one allows at most one value/);
+      return true;
+    });
   });
 });

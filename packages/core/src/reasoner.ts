@@ -18,7 +18,7 @@ import { deriveImplications, describeImplication } from "./cardinality-implicati
 import { MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { PropertyBounds } from "./property-bounds.ts";
 import { closedBounds, fillerEvidence, fillerExclusion, fillerText, fillerMatches, minimumOf, type Filler } from "./filler.ts";
-import { excludeFiller } from "./axioms.ts";
+import { ComplementOf, allValuesFrom, excludeFiller } from "./axioms.ts";
 import type { Axiom, ReasoningContext } from "./types.ts";
 
 export interface RelationGraph {
@@ -303,7 +303,6 @@ export class Reasoner implements ReasoningContext {
         for (;;) {
           branch.infer();
           branch.checkConsistency();
-          branch.checkRestrictions();
           if (depth === 0) {
             if (branch.openCases(ids, skip).length) unresolved = true;
             break;
@@ -413,8 +412,8 @@ export class Reasoner implements ReasoningContext {
     return facts;
   }
 
-  /** 匿名の制約が、分かっている事実で反証されていないか。 */
-  private checkRestrictions(): void {
+  /** 匿名の制約のうち、分かっている事実で反証されるもの。 */
+  private restrictionConflicts(): Conflict[] {
     const conflicts: Conflict[] = [];
     for (const [id, rules] of this.restrictions) {
       for (const [rule, proof] of rules.values()) {
@@ -422,7 +421,7 @@ export class Reasoner implements ReasoningContext {
         if (refutation) conflicts.push(Conflict.build("requirement", id, localized(refutation.label({ lang: "ja" }), refutation.label()), [proof, refutation]));
       }
     }
-    if (conflicts.length) throw new InconsistencyError(conflicts);
+    return conflicts;
   }
 
   private project(records: ReadonlyMap<string, RecordSnapshotData>, incremental: boolean, ids: string[]): Snapshot {
@@ -1163,10 +1162,44 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
     return changed;
   }
 
+  /**
+   * 値が一つまでのプロパティに値が必要なら、必要条件はすべてその一つの値に課される。
+   * 「上限 1」と、値の条件を全称にしたものを制約として加え、互いの矛盾や値の型を導く。
+   */
+  private applyFunctionalLimits(id: string): boolean {
+    const rules = this.requiredRules(id).filter(([rule]) => isCounted(rule) || isUniversal(rule));
+    const propOf = (rule: Axiom) => (rule as unknown as { prop: string }).prop;
+    let changed = false;
+    for (const [lower, proof] of rules) {
+      if (minimumOf(lower) === 0) continue;
+      const supers = this.schema.superPropertiesOf(propOf(lower));
+      for (const prop of supers) {
+        if (!this.schema.property(prop).functional) continue;
+        const limit = new Evidence("functional", id, prop, 1);
+        if (this.addRestriction(id, new MaxCardinality(prop, 1), limit)) changed = true;
+        const apply = (scope: Filler, premises: readonly Evidence[]) => {
+          const rule = allValuesFrom(prop, { isA: scope });
+          const ev = new Evidence("nested_requirement", id, "satisfies", fillerText(rule), [...premises, limit]);
+          if (this.addRestriction(id, rule, ev)) changed = true;
+        };
+        const scope = scopeOf(lower);
+        if (scope !== null) apply(scope, [proof]);
+        for (const [universal, reason] of rules) {
+          if (isUniversal(universal) && propOf(universal) !== prop && supers.has(propOf(universal))) {
+            const target = (universal as unknown as { target: Filler }).target;
+            apply(universal.kind === "all_values_from_not" ? new ComplementOf(target) : target, [proof, reason]);
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
   /** 型の個数制約・全称制約と観測した値の個数から、新しい匿名の制約を導く。 */
   private inferCardinalityRestrictions(): boolean {
     let changed = false;
     for (const id of this.active) {
+      if (this.applyFunctionalLimits(id)) changed = true;
       const sources = new Map<Axiom, Evidence>();
       for (const [rule, proof] of this.requiredRules(id)) {
         if ((isCounted(rule) || isUniversal(rule)) && !sources.has(rule)) sources.set(rule, proof);
@@ -1651,6 +1684,8 @@ requiredRules(id: string): readonly (readonly [Axiom, Evidence])[] {
       }
     }
 
+    // 型の条件から直接説明できる矛盾を優先する。
+    if (conflicts.length === 0) conflicts.push(...this.restrictionConflicts());
     if (conflicts.length > 0) {
       throw new InconsistencyError(conflicts);
     }

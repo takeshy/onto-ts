@@ -17,7 +17,7 @@ import {
   type Filler,
   type FillerInput,
 } from "./filler.ts";
-import { ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
+import { DataCardinality, ExactCardinality, MaxCardinality, MinCardinality } from "./cardinality.ts";
 import { capacityConflict, requirementConflict, requirementCover } from "./requirements.ts";
 import { assertName } from "./name.ts";
 import { dateToDay, type PropertyScalar } from "./property.ts";
@@ -1364,24 +1364,44 @@ export class DataValuesFrom implements Axiom {
     return out;
   }
 
+  /** 値が高々一つと分かる根拠。機能性か、必要条件の個数の上限。 */
+  private valueLimit(ctx: ReasoningContext, id: string): { readonly count: number; readonly evidence: Evidence } | null {
+    let best = ctx.schema.property(this.prop).functional
+      ? { count: 1, evidence: new Evidence("functional", id, this.prop, 1) }
+      : null;
+    for (const [rule, evidence] of ctx.requiredRules(id)) {
+      if (!(rule instanceof DataCardinality) || rule.prop !== this.prop || rule.maximum === null || rule.maximum > 1) continue;
+      if (!best || rule.maximum < best.count) best = { count: rule.maximum, evidence };
+    }
+    return best;
+  }
+
   /**
    * 存在が必要な範囲 some と、全値が従う範囲 alls に共通部分がなければ反例を返す。
    * this が some なら他の all 全部と、this が all なら必要条件の各 some と他の all 全部とで調べる。
+   * 値が一つまでのプロパティでは、存在条件もその一つの値に課されるので、全値の条件と同じに扱う。
    */
   private rangeConflict(ctx: ReasoningContext, id: string): Evidence | null {
+    const limit = this.valueLimit(ctx, id);
+    if (limit?.count === 0 && this.mode === "some") {
+      return new Evidence("data_range_conflict", id, this.prop, this.range.text, [limit.evidence]);
+    }
+    const somes = this.requiredRanges(ctx, id, "some");
     const alls = this.requiredRanges(ctx, id, "all");
-    const premisesOf = (rules: readonly [DataValuesFrom, Evidence][]): Evidence[] =>
-      rules.map(([rule, membership]) =>
-        new Evidence(rule.kind, id, rule.prop, rule.range.text, [membership]),
-      );
+    if (limit) alls.push(...somes);
+    const premisesOf = (rules: readonly [DataValuesFrom, Evidence][]): Evidence[] => [
+      ...rules.map(([rule, membership]) =>
+        new Evidence(rule.kind, id, rule.prop, rule.range.text, [membership])),
+      ...(limit && somes.length ? [limit.evidence] : []),
+    ];
     if (this.mode === "some") {
       if (alls.length === 0 || DataRange.overlap([this.range, ...alls.map(([r]) => r.range)])) return null;
       return new Evidence("data_range_conflict", id, this.prop, this.range.text, premisesOf(alls));
     }
-    for (const some of this.requiredRanges(ctx, id, "some")) {
-      const ranges = [some[0].range, this.range, ...alls.map(([r]) => r.range)];
-      if (DataRange.overlap(ranges)) continue;
-      return new Evidence("data_range_conflict", id, this.prop, some[0].range.text, premisesOf([some, ...alls]));
+    for (const some of somes) {
+      const others = alls.filter((rule) => rule !== some);
+      if (DataRange.overlap([some[0].range, this.range, ...others.map(([r]) => r.range)])) continue;
+      return new Evidence("data_range_conflict", id, this.prop, some[0].range.text, premisesOf([some, ...others]));
     }
     return null;
   }
@@ -1401,15 +1421,12 @@ export class DataValuesFrom implements Axiom {
     }
     const conflict = this.rangeConflict(ctx, id);
     if (conflict) return conflict;
-    const spec = ctx.schema.property(this.prop);
-    if (spec.functional && vals.length > 0 && vals.every((v) => !this.range.includes(v))) {
-      return new Evidence(
-        "outside_range",
-        id,
-        this.prop,
-        this.range.text,
-        vals.map((v) => ctx.valueEvidence(id, this.prop, v)),
-      );
+    if (vals.length > 0 && vals.every((v) => !this.range.includes(v))) {
+      const limit = this.valueLimit(ctx, id);
+      if (!limit) return null;
+      const values = vals.map((v) => ctx.valueEvidence(id, this.prop, v));
+      return new Evidence("outside_range", id, this.prop, this.range.text,
+        limit.evidence.kind === "functional" ? values : [...values, limit.evidence]);
     }
     return null;
   }

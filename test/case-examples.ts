@@ -1,5 +1,5 @@
 import {
-  allValuesFrom, complementOf, define, intersectionOf, maxCardinality, minCardinality, someValuesFrom, unionOf, type World,
+  allValuesFrom, complementOf, dataExactCardinality, dataMaxCardinality, dataMinCardinality, dataSomeValuesFrom, define, exactCardinality, intersectionOf, maxCardinality, minCardinality, someValuesFrom, unionOf, type Axiom, type World,
 } from "../src/index.ts";
 
 export interface CaseExample {
@@ -87,5 +87,58 @@ export function caseExamples(): CaseExample[] {
       world.individual("y", { type: "AorB" });
       world.get("x").set("p", ["y"]);
     }),
+  ];
+}
+
+/** Requirements that a property with at most one value can or cannot meet. Also compared with HermiT. */
+export function limitExamples(): CaseExample[] {
+  const example = (
+    name: string, rules: Axiom[], expected: CaseExample["expected"],
+    { concept = "Required", edit }: { concept?: string; edit?: (world: World) => void } = {},
+  ): CaseExample => {
+    const schema = define({ prefix: "https://example.org/limits#" }, s => {
+      s.concept("A", c => {
+        c.disjointWith("B");
+        c.property("one", { functional: true });
+        c.property("sub", { multiple: true, subPropertyOf: ["one"] });
+        c.property("many", { multiple: true });
+        c.property("age", { type: "integer", functional: true });
+        c.property("scores", { type: "integer", multiple: true });
+      });
+      s.concept("B");
+      s.concept("Required", c => { for (const rule of rules) c.subClassOf(rule); });
+      s.concept("OnlyA", c => c.equivalentTo(allValuesFrom("one", { isA: "A" })));
+    });
+    const world = schema.newWorld();
+    world.individual("x", concept === "Required" && !edit ? { type: "Required" } : {});
+    edit?.(world);
+    return { name, world, individual: "x", concept, expected };
+  };
+  const typed = (world: World) => { world.get("x").assertType("Required"); };
+  const pointing = (type: string) => (world: World) => {
+    world.individual("y", { type });
+    world.get("x").set("one", "y");
+    typed(world);
+  };
+  return [
+    example("two values", [minCardinality("one", 2)], "inconsistent"),
+    example("exactly two values", [exactCardinality("one", 2)], "inconsistent"),
+    example("two values of a subproperty", [minCardinality("sub", 2)], "inconsistent"),
+    example("two values of a related individual", [someValuesFrom("many", { isA: minCardinality("one", 2) })], "inconsistent"),
+    example("disjoint classes for one value", [someValuesFrom("one", { isA: "A" }), someValuesFrom("sub", { isA: "B" })], "inconsistent"),
+    example("a class and its complement for one value", [someValuesFrom("one", { isA: "A" }), someValuesFrom("one", { isA: complementOf("A") })], "inconsistent"),
+    example("a known value of another class", [someValuesFrom("one", { isA: "A" })], "inconsistent", { edit: pointing("B") }),
+    example("ranges without a common number", [dataSomeValuesFrom("age", { gte: 5 }), dataSomeValuesFrom("age", { lt: 5 })], "inconsistent"),
+    example("ranges for the only allowed number", [
+      dataMaxCardinality("scores", 1), dataSomeValuesFrom("scores", { gte: 5 }), dataSomeValuesFrom("scores", { lt: 5 })], "inconsistent"),
+    example("more numbers than allowed", [dataMinCardinality("scores", 2), dataMaxCardinality("scores", 1)], "inconsistent"),
+    example("a required number where none is allowed", [dataExactCardinality("scores", 0), dataSomeValuesFrom("scores", { gte: 5 })], "inconsistent"),
+    example("a contradictory class without members", [minCardinality("one", 2)], "refuted", { edit: () => {} }),
+    example("the class of the only value", [someValuesFrom("one", { isA: "A" })], "entailed", { concept: "OnlyA", edit: typed }),
+    example("one value", [minCardinality("one", 1)], "entailed"),
+    example("one value in two compatible classes", [someValuesFrom("one", { isA: "A" }), someValuesFrom("one", { isA: "Required" })], "entailed"),
+    example("disjoint classes for separate values", [someValuesFrom("many", { isA: "A" }), someValuesFrom("many", { isA: "B" })], "entailed"),
+    example("overlapping ranges", [dataSomeValuesFrom("age", { gte: 5 }), dataSomeValuesFrom("age", { lt: 6 })], "entailed"),
+    example("separate ranges for separate numbers", [dataSomeValuesFrom("scores", { gte: 5 }), dataSomeValuesFrom("scores", { lt: 5 })], "entailed"),
   ];
 }
