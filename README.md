@@ -182,6 +182,23 @@ snap.missingFacts("pc", "ChushoTokureiOption"); // what values/relations would s
 
 Use `snap.aggregate()` to compute the sum, average, minimum, or maximum of integer values. Aggregates do not automatically affect OWL reasoning. To use a result in a rule, supply it as a fact.
 
+## Use a rule in your app
+
+Write a rule and its tests in Studio, then generate a typed function. The app only needs `npm install onto-ts-core`.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.ts
+```
+
+```ts
+import { checkFreeShipping } from "./shipping.ts";
+
+checkFreeShipping({ total: 6000 }).status; // "entailed"
+checkFreeShipping({}).missing;             // ["total"]
+```
+
+This also writes `shipping.test.ts` with the expectations saved in the source. Add `--check` in CI to find outdated files. See [Use a rule in an app as a typed function](docs/guides/decision-support.md#use-a-rule-in-an-app-as-a-typed-function).
+
 ## Test an ontology from the command line
 
 From the repository root, run the three checks saved in the sample and inspect rule and concept coverage.

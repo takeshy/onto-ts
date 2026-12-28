@@ -19,12 +19,13 @@ export interface ComparisonOptions extends SuiteOptions {
 
 const statuses = ["entailed", "refuted", "unknown"] as const;
 
-function parse(input: unknown): unknown {
+export function parse(input: unknown): unknown {
   if (typeof input !== "string") return input;
   try { return JSON.parse(input); } catch { return input; }
 }
 
-function casesOf(input: unknown): readonly unknown[] {
+/** Test cases from Markdown, a JSON string, one case or an array. */
+export function casesOf(input: unknown): readonly unknown[] {
   const parsed = parse(input);
   if (Array.isArray(parsed)) return parsed;
   if (typeof parsed === "string" && !/^\s*[\[{]/.test(parsed)) return extractOntologyTests(parsed);

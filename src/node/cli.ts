@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   renderDecisionReport, checkOntologyRevision,
   compareOntologySuites, composeOntologies, generateCombinationTests,
-  evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
+  evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateModule, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
   schemaToJSON, validateOntology, worldFromFacts, type FactsJSON,
 } from "../index.ts";
 import { policyFor } from "onto-ts-core/integration";
@@ -29,6 +29,8 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   compose <manifest>                    Combine local modules into one draft JSON
   boundaries <ontology> [facts]          Generate integer/date examples (optional --concept and --id)
   types <ontology> [--concept C]         Write TypeScript declarations to stdout
+  generate <ontology> [tests] [-o file.ts]  Write a typed function and its node:test file
+    [--concept C] [--subject S] [--function name] [--no-tests] [--check]
   question <ontology> [facts] --id ID [--concept C]
   audit <ontology> [facts] [--id ID] [--concept C]
   aggregate <ontology> [facts] --id ID --op sum|average|min|max --property P [--via P] [--range JSON] [--complete]
@@ -37,7 +39,7 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   facts-schema <ontology> [--concept C]  Generate an input JSON Schema
   counterfactuals <ontology> [facts] --id ID --concept C [--target entailed|refuted]
   verify <ontology> [facts] --id ID --concept C   Verify unknown with HermiT (JDK 17 + Maven)
-Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types and report.`;
+Use - for stdin. Omit facts to use the Markdown test block. Output is JSON except for types, report and generate without -o.`;
 
 function output(value: unknown, status = 0): void {
   console.log(JSON.stringify(value, null, 2));
@@ -75,6 +77,11 @@ async function main(): Promise<void> {
       range: { type: "string" },
       complete: { type: "boolean" },
       target: { type: "string" },
+      output: { type: "string", short: "o" },
+      subject: { type: "string" },
+      function: { type: "string" },
+      check: { type: "boolean" },
+      "no-tests": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -100,7 +107,7 @@ async function main(): Promise<void> {
     return output(schemaToJSON(schema));
   }
   const compare = command === "diff" || command === "compare" || command === "ci";
-  const commands = ["ci", "table", "derive", "report", "compare", "combinations", "form", "calculate", "validate", "lint", "test", "boundaries", "types", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
+  const commands = ["ci", "table", "derive", "report", "compare", "combinations", "form", "calculate", "validate", "lint", "test", "boundaries", "types", "generate", "question", "audit", "aggregate", "reason", "diff", "facts-schema", "counterfactuals", "verify"];
   if (!commands.includes(command) || !path || (compare && !second) ||
     positionals.length > (compare ? 4 : ["validate", "lint", "facts-schema", "types"].includes(command) ? 2 : 3)) {
     throw new Error(usage);
@@ -115,6 +122,40 @@ async function main(): Promise<void> {
   if (command === "types") {
     process.stdout.write(generateTypes(schema, values.concept ? { concept: values.concept } : {}));
     return;
+  }
+  if (command === "generate") {
+    const target = values.output;
+    if (values.check && !target) throw new Error("Use --check with -o.");
+    if (target && !/\.[cm]?ts$/.test(target)) throw new Error("Specify a TypeScript file with -o.");
+    const testFile = target?.replace(/(\.[cm]?ts)$/, ".test$1");
+    const slashes = (file: string) => file.replaceAll("\\", "/");
+    const result = generateModule(schema, {
+      lang: values.lang, tests: second ? read(second) : extractOntologyTests(source),
+      source: path === "-" ? "stdin" : slashes(target ? relative(dirname(resolve(target)), resolve(path)) : path),
+      ...(values.concept ? { concept: values.concept } : {}),
+      ...(values.subject ? { subject: values.subject } : {}),
+      ...(values.function ? { functionName: values.function } : {}),
+      ...(target ? { importPath: "./" + basename(target) } : {}),
+    });
+    if (!result.ok) return output(result, 1);
+    const { code, testCode, ok, warnings, ...summary } = result;
+    if (!target) {
+      for (const warning of warnings) console.error(warning);
+      process.stdout.write(code);
+      return;
+    }
+    const files = new Map([[target, code]]);
+    if (testCode && !values["no-tests"]) files.set(testFile!, testCode);
+    const current = (file: string) => existsSync(file) ? read(file).replaceAll("\r\n", "\n") : null;
+    if (values.check) {
+      const outdated = [...files].filter(([file, text]) => current(file) !== text).map(([file]) => file);
+      return output({ ok: !outdated.length, outdated, ...summary, warnings }, outdated.length ? 1 : 0);
+    }
+    for (const file of files.keys()) {
+      if (current(file)?.startsWith("// Generated by onto-ts") === false) throw new Error("Not a generated file, so it was left as it is: " + file);
+    }
+    for (const [file, text] of files) writeFileSync(file, text);
+    return output({ ok, files: [...files.keys()], ...summary, warnings });
   }
   if (command === "facts-schema") return output(factsJSONSchema(schema, values.concept ? { concept: values.concept } : {}));
 

@@ -12,7 +12,8 @@ npx onto-ts lint examples/shipping.md
 npx onto-ts test examples/shipping.md --coverage
 npx onto-ts boundaries examples/shipping.md --concept FreeShipping > cases.json
 npx onto-ts test examples/shipping.md cases.json
-npx onto-ts types examples/shipping.md > shipping.ts
+npx onto-ts types examples/shipping.md > shipping-types.ts
+npx onto-ts generate examples/shipping.md -o shipping.ts
 npx onto-ts question examples/shipping.md --id pending --concept FreeShipping --lang ja
 npx onto-ts audit examples/shipping.md --id exact --concept FreeShipping > audit.json
 npx onto-ts aggregate examples/shipping.md --id exact --op sum --property total --range '{"gte":5000}'
@@ -27,7 +28,38 @@ npx onto-ts verify examples/shipping.md --id pending --concept FreeShipping
 - 定義には Markdown、JSON-LD、`onto-schema/1` の下書き JSON が使えます。ファイル名の `-` は標準入力です。
 - `test` は Markdown 内の `individuals` を含むすべての json ブロックを独立に実行します。別ファイルで1件の JSON または配列も渡せます。各ケースに1件以上の `expected` が必要です。期待値は推論には使いません。
 - 1つの世界を扱うコマンドは、事実の JSON ファイルを省略すると最初のテストブロックを使います。`diff` は旧定義の事実で移行を試し、データがなければ定義だけを比較します。
-- `types` は TypeScript、`editor` は起動 URL、その他のコマンドは JSON を出力します。終了コードは成功が 0、検証・照合の失敗や不整合が 1、引数やファイルの誤り、外部ツールの実行失敗などが 2 です。`lint` は警告だけなら成功します。
+- `types` と `-o` なしの `generate` は TypeScript、`editor` は起動 URL、その他のコマンドは JSON を出力します。終了コードは成功が 0、検証・照合の失敗や不整合が 1、引数やファイルの誤り、外部ツールの実行失敗などが 2 です。`lint` は警告だけなら成功します。
+
+## 判定を型付き関数としてアプリに組み込む
+
+`generate` は、1つのオントロジーファイルから、定義・入力型・判定関数を含む TypeScript を書き出します。アプリ側は `npm install onto-ts-core` だけで使え、オントロジーの知識は要りません。
+
+```bash
+npx onto-ts generate examples/shipping.md -o src/rules/shipping.ts
+npx onto-ts generate examples/shipping.md -o src/rules/shipping.ts --check   # CI 用
+```
+
+```ts
+import { checkFreeShipping } from "./rules/shipping.ts";
+
+const result = checkFreeShipping({ total: 4200 });
+switch (result.status) {
+  case "entailed": applyFreeShipping(); break;
+  case "refuted": chargeShipping(); break;
+  case "unknown": askFor(result.missing); break; // 例: ["total"]
+  case "invalid":
+  case "inconsistent": throw new Error(result.explanation);
+}
+```
+
+- 結果には常に `status`、`explanation`、`missing`、`citations` が入ります。不正な入力は `issues` 付きの `invalid`、矛盾は `inconsistent` として返し、例外は投げません。どの入力でも決まらない場合、`unknown` でも `missing` は空になります。
+- `FreeShipping` からは `checkFreeShipping` が作られ、規則を持たない最も近い親（`Order`）が入力の型になります。変えるときは `--function`、`--concept`、`--subject` を指定します。規則を持つ概念が複数ある場合、`--concept` は必須です。
+- ファイル内のテスト（または別の `[tests]` ファイル）を先に実行し、1件でも失敗すれば何も書き出しません。`shipping.test.ts` には、同じテストを `node:test` 形式で、**元の期待値のまま**書き出します。関数の入力だけでは再現できないテストはスキップとして残し、`skipped` に理由を示します。テストが不要なら `--no-tests` を付けます。
+- `--check` は何も書き込まず、生成物が元の定義と違えば終了コード 1 を返します。生成ヘッダーのないファイルは上書きしません。
+- 入力は平らな項目だけです。注文明細のように関連する対象を使う規則はエラーになるので、`schema.form()` を使ってください。決定表も含まれず、その旨を警告します。
+- 参照や語彙の一覧には `"@closed/<名前>"` という入力が付きます。一覧がそれで全部のときだけ `true` にします。`"@type/<名前>"` は、入力が別の概念に当てはまるかどうかです。
+- テストは `.ts` 付きでモジュールを読み込み、Node.js 22.18 以降でそのまま動きます。`tsc` で型検査するときは `allowImportingTsExtensions` を有効にしてください。
+- TypeScript からは `generateModule(schema, { tests, source })` を使います。`createChecker(definition, { concept, subject })` なら、コードを生成せずに同じ関数を得られます。
 
 ## 入力項目と判定を変える条件
 

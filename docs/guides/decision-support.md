@@ -12,7 +12,8 @@ npx onto-ts lint examples/shipping.md
 npx onto-ts test examples/shipping.md --coverage
 npx onto-ts boundaries examples/shipping.md --concept FreeShipping > cases.json
 npx onto-ts test examples/shipping.md cases.json
-npx onto-ts types examples/shipping.md > shipping.ts
+npx onto-ts types examples/shipping.md > shipping-types.ts
+npx onto-ts generate examples/shipping.md -o shipping.ts
 npx onto-ts question examples/shipping.md --id pending --concept FreeShipping --lang ja
 npx onto-ts audit examples/shipping.md --id exact --concept FreeShipping > audit.json
 npx onto-ts aggregate examples/shipping.md --id exact --op sum --property total --range '{"gte":5000}'
@@ -27,7 +28,38 @@ npx onto-ts verify examples/shipping.md --id pending --concept FreeShipping
 - Use Markdown, JSON-LD or an `onto-schema/1` draft as the definition. A file name of `-` reads stdin.
 - `test` runs every json block containing `individuals` in its own world. A separate JSON file can contain one case or an array. Each case needs at least one `expected` entry. Expectations are excluded from reasoning.
 - Commands operating on a single world use a separate facts JSON file or the first embedded test block. `diff` previews the given facts or the first document's embedded facts under both schemas. Without facts it compares definitions alone.
-- `types` prints TypeScript. `editor` prints its local URL. All other commands print JSON. Exit status 0 means success, 1 indicates failed checks, validation errors or inconsistency, and 2 indicates a usage, input or execution error. Lint warnings alone succeed.
+- `types`, and `generate` without `-o`, print TypeScript. `editor` prints its local URL. All other commands print JSON. Exit status 0 means success, 1 indicates failed checks, validation errors or inconsistency, and 2 indicates a usage, input or execution error. Lint warnings alone succeed.
+
+## Use a rule in an app as a typed function
+
+`generate` turns one ontology file into a TypeScript module with the definition, the input type and one function. The app needs `npm install onto-ts-core` and no knowledge of ontologies.
+
+```bash
+npx onto-ts generate examples/shipping.md -o src/rules/shipping.ts
+npx onto-ts generate examples/shipping.md -o src/rules/shipping.ts --check   # in CI
+```
+
+```ts
+import { checkFreeShipping } from "./rules/shipping.ts";
+
+const result = checkFreeShipping({ total: 4200 });
+switch (result.status) {
+  case "entailed": applyFreeShipping(); break;
+  case "refuted": chargeShipping(); break;
+  case "unknown": askFor(result.missing); break; // e.g. ["total"]
+  case "invalid":
+  case "inconsistent": throw new Error(result.explanation);
+}
+```
+
+- Every result has `status`, `explanation`, `missing` and `citations`. Bad input returns `invalid` with `issues`, and contradictions return `inconsistent`. Neither throws. `missing` can be empty for `unknown` when no input settles the result.
+- `FreeShipping` becomes `checkFreeShipping`, and its closest parent without rules (`Order`) becomes the type of the input. Use `--function`, `--concept` and `--subject` to choose others. `--concept` is required when several concepts have rules.
+- The tests in the file, or in a separate `[tests]` file, run first. Nothing is written if one fails. `shipping.test.ts` repeats them with `node:test` and **the original expectations**. A test that needs facts outside the function is written as skipped and listed under `skipped`. Use `--no-tests` to leave the test file out.
+- `--check` writes nothing and exits with 1 when the files differ from the source. Files without the generated header are never overwritten.
+- Inputs are flat. Rules about related objects, such as order lines, are rejected. Use `schema.form()` for them. Decision tables are not included either, and a warning says so.
+- A list of references or vocabulary terms has an extra `"@closed/<name>"` input. Set it to `true` only when the list is complete. `"@type/<name>"` asks whether the input belongs to another concept.
+- The test file imports the module with its `.ts` extension, which Node.js 22.18 or later runs directly. To type-check it with `tsc`, enable `allowImportingTsExtensions`.
+- From TypeScript, use `generateModule(schema, { tests, source })`. `createChecker(definition, { concept, subject })` returns the same function without generating code.
 
 ## Input fields and proposed changes
 

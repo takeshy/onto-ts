@@ -9,6 +9,8 @@ import type { PropertyType, PropertyValue } from "./property.ts";
 export interface FormOptions extends LanguageOptions {
   readonly individual?: string;
   readonly judgements?: readonly string[];
+  /** The type every input is already known to have. The form asserts it instead of asking. */
+  readonly subject?: string;
 }
 export interface FormField {
   readonly key: string;
@@ -90,6 +92,7 @@ export class DecisionForm {
   readonly groups: readonly FormGroup[];
   readonly lang: string;
   private readonly additional: readonly FormField[];
+  private readonly subject: string | null;
 
   constructor(schema: Schema, concept: string, options: FormOptions = {}) {
     this.schema = schema;
@@ -98,6 +101,8 @@ export class DecisionForm {
     this.label = displayLabel(schema.conceptMeta(concept), this.lang) || concept;
     this.individual = assertName(options.individual ?? "item");
     this.judgements = Object.freeze([...new Set(options.judgements ?? goals(schema, concept))]);
+    this.subject = options.subject === undefined ? null : schema.conceptMeta(options.subject).name;
+    const known = this.subject ? new Set([this.subject, ...schema.ancestorsOf(this.subject)]) : new Set<string>();
     const fields: FormField[] = [];
     const groups: FormGroup[] = [], additional: FormField[] = [];
     const addField = (property: string, group?: string) => {
@@ -117,7 +122,7 @@ export class DecisionForm {
         type: "boolean" as const, multiple: false,
       }));
       for (const name of memberships) {
-        if (!parent && (name === concept || this.judgements.includes(name))) continue;
+        if (!parent && (name === concept || this.judgements.includes(name) || known.has(name))) continue;
         special("@type/" + name, displayLabel(schema.conceptMeta(name), this.lang) || name);
       }
       for (const [property, targets] of children) {
@@ -197,6 +202,7 @@ export class DecisionForm {
     const main = node();
     data.set("", main);
     if (!this.schema.conceptMeta(this.concept).axioms.length) main.types.add(this.concept);
+    if (this.subject) main.types.add(this.subject);
     for (const [key, value] of Object.entries(answers)) {
       const field = byKey.get(key)!;
       if (value == null) continue;

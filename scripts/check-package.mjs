@@ -165,6 +165,19 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   assert.equal(cli("ci", policy, policy, "--table", table).ok, true);
   assert.equal(cli("derive", policy, "--id", "approved", "--formulas", sample("purchase-formulas.json"),
     "--bind", sample("purchase-bindings.json")).applied.net, 14900);
+  // A generated module must compile under strict settings and pass its own tests with only the published packages.
+  assert.equal(cli("generate", sample("shipping.md"), "-o", join(consumer, "shipping.ts")).tests, 3);
+  writeFileSync(join(consumer, "consumer.ts"), `
+import { checkFreeShipping } from "./shipping.js";
+const result = checkFreeShipping({});
+const missing: readonly "total"[] = result.missing;
+if (result.status !== "unknown" || missing[0] !== "total") throw new Error("Unexpected generated result");
+// @ts-expect-error Unknown inputs must not compile.
+if (checkFreeShipping({ totl: 1 }).status !== "invalid") throw new Error("Expected invalid input");
+`);
+  run([join(repo, "node_modules", "typescript", "bin", "tsc"), "-p", "tsconfig.json"]);
+  run(["consumer.js"]);
+  run(["--test", join(consumer, "shipping.test.ts")]);
   const versions = packages.map(pkg => pkg.name + "@" + pkg.version).join(", ");
   console.log("Verified " + versions + " on " + process.version + " (offline installs, types, both CLIs, editor assets, skill and README links)");
 } finally {
