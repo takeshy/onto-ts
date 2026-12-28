@@ -1,6 +1,6 @@
 # Changelog / 変更履歴
 
-## Unreleased (onto-ts-core · onto-ts)
+## onto-ts-core 1.4.0 · onto-ts 1.4.0
 
 - `npx onto-ts generate rules.md -o rules.ts` writes one judgement as a typed function with its definition, and a `node:test` file that keeps the original expectations. `--check` finds outdated files in CI.
 - `generateModule` does the same from TypeScript. `createChecker` decides a concept from a flat object and returns the explanation, missing inputs and citations. Bad input and contradictions are results, not exceptions.
