@@ -2,7 +2,7 @@
 
 [English](README.md) | **日本語** · [ドキュメントサイト](https://takeshy.github.io/onto-ts/#/ja/)
 
-オントロジー規則に沿ってデータを 3 値分類（`entailed` / `refuted` / `unknown`）し、推論結果に応じたメソッドを型安全に使えるようにします。
+オントロジー規則でデータを3値分類し、規則・判定・証明ツリーをMermaid図で表示します。
 
 ## パッケージの選び方
 

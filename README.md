@@ -2,7 +2,7 @@
 
 **English** | [日本語](README.ja.md) · [Documentation Site](https://takeshy.github.io/onto-ts/)
   
-Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from ontology rules, and expose concept methods with full TypeScript type safety.
+Classify data with 3-valued logic from ontology rules — and render the rules, verdicts, and proof trees as Mermaid diagrams.
 
 ## Packages
 
