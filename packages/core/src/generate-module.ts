@@ -1,4 +1,4 @@
-import { createChecker } from "./checker.ts";
+import { checkerForm, createChecker } from "./checker.ts";
 import { policyFor } from "./decision-table.ts";
 import type { DecisionForm, FormField } from "./decision-form.ts";
 import type { IndividualFactsJSON } from "./facts-json.ts";
@@ -64,13 +64,7 @@ function chooseConcept(schema: Schema, name?: string): string {
 }
 
 function chooseSubject(schema: Schema, concept: string, name?: string): string | null {
-  if (name !== undefined) {
-    const subject = schema.conceptMeta(name).name;
-    if (subject === concept || schema.ancestorsOf(subject).has(concept)) {
-      throw new TypeError("The subject " + subject + " already implies " + concept + ", so there is nothing to decide.");
-    }
-    return subject;
-  }
+  if (name !== undefined) return schema.conceptMeta(name).name;
   const plain = [...schema.ancestorsOf(concept)].filter(n => n !== concept && !schema.conceptMeta(n).axioms.length);
   const closest = plain.filter(n => !plain.some(other => other !== n && schema.ancestorsOf(other).has(n)));
   if (closest.length > 1) throw new TypeError("Choose the subject of the input: " + closest.join(", "));
@@ -147,7 +141,7 @@ export function generateModule(schema: Schema, options: GenerateModuleOptions = 
     throw new TypeError("Invalid function name: " + functionName);
   }
   const settings = { concept, ...(subject ? { subject } : {}), ...(options.lang ? { lang: options.lang } : {}) };
-  const form = schema.form(concept, { ...settings, judgements: [concept] });
+  const form = checkerForm(schema, settings);
   const fields = flatFields(schema, form);
 
   const cases = options.tests === undefined ? [] : casesOf(options.tests);
@@ -163,12 +157,12 @@ export function generateModule(schema: Schema, options: GenerateModuleOptions = 
   const definition = schemaToJSON(schema);
   const body = JSON.stringify(definition, null, 2).replace(/^(\s*)"__proto__":/gm, '$1["__proto__"]:');
   const code = `${header}
-import { createChecker, type CheckResult } from "onto-ts-core";
+import { createChecker } from "onto-ts-core";
 
 export type ${type}Input = {
 ${fields.map(f => fieldComment(f) + "  readonly " + property(f.key) + "?: " + fieldType(f) + " | null;").join("\n")}
 };
-export type ${type}Result = CheckResult<keyof ${type}Input>;
+export type ${type}Result = import("onto-ts-core").CheckResult<keyof ${type}Input>;
 
 const definition = ${body};
 
@@ -189,9 +183,12 @@ export function ${functionName}(input: ${type}Input): ${type}Result {
     for (const [individual, verdicts] of Object.entries(expected)) {
       if (!Object.hasOwn(verdicts, concept)) continue;
       const status = verdicts[concept]!;
-      const { input, omitted, asserted } = convert(schema, byKey, subject, individuals[individual]!);
+      // oneOf members may exist in the snapshot without an explicit row of input facts.
+      const row = Object.hasOwn(individuals, individual) ? individuals[individual] : undefined;
+      const { input, omitted, asserted } = convert(schema, byKey, subject, row ?? {});
       // The whole case already passed. A different answer here means that the input alone does not carry the facts it needs.
-      const reason = !asserted ? "The test does not give " + individual + " the type " + subject + "."
+      const reason = !row ? "No explicit input facts for " + individual + "."
+        : !asserted ? "The test does not give " + individual + " the type " + subject + "."
         : checker(input as Parameters<typeof checker>[0]).status === status ? null
         : "The result depends on facts that are not inputs" + (omitted.length ? ": " + omitted.join(", ") : " of " + functionName) + ".";
       const title = JSON.stringify(individual + " is " + status + (cases.length > 1 ? " (case " + caseNumber + ")" : ""));

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createChecker, generateModule, ontologyDocument, schemaFromJSON, type GenerateModuleOptions, type OntologyTestJSON } from "../src/index.ts";
+import { createChecker, generateModule, ontologyDocument, schemaFromJSON, World, type GenerateModuleOptions, type OntologyTestJSON } from "../src/index.ts";
 
 const definition = {
   format: "onto-schema/1", prefix: "https://example.org/shop#",
@@ -48,6 +48,41 @@ it("decides from a flat object and names the inputs that are still missing", () 
   assert.deepEqual([check({ total: 3000 }).status, check({ total: 3000 }).missing], ["unknown", ["premium"]]);
   assert.deepEqual(check({ total: null }).missing, ["total", "premium"]);
   assert.equal(check({ total: 3000, premium: false }).status, "refuted");
+});
+
+it("uses one reasoning pass for an unknown result and its missing inputs", t => {
+  const check = createChecker(definition, { concept: "FreeShipping", subject: "Order" });
+  const reason = t.mock.method(World.prototype, "reason");
+  assert.deepEqual(check({ total: 3000 }).missing, ["premium"]);
+  // The schema can also reason about a separate witness to rule out impossible classes.
+  const inputs = reason.mock.calls.filter(call => call.this instanceof World && call.this.has("item"));
+  assert.equal(inputs.length, 1);
+});
+
+it("rejects a rule-free judgement and subjects that already imply the answer", () => {
+  const plain = { ...definition, concepts: { Order: {}, Vip: { subClassOf: ["Order"] } } };
+  const options = { concept: "Vip", subject: "Order" };
+  assert.throws(() => generateModule(schemaFromJSON(plain), options), /No rules to decide Vip/);
+  assert.throws(() => createChecker(plain, options), /No rules to decide Vip/);
+  assert.throws(() => createChecker(definition, { concept: "FreeShipping", subject: "FreeShipping" }), /nothing to decide/);
+});
+
+it("keeps the anonymous input distinct from oneOf members and skips tests without explicit rows", () => {
+  const enumerated = { ...definition, concepts: {
+    Order: {}, Vip: { oneOf: ["item", "item1", "x"] },
+    Eligible: { subClassOf: ["Order"], equivalentTo: ["Vip"] },
+  } };
+  const check = createChecker(enumerated, { concept: "Eligible", subject: "Order" });
+  assert.equal(check({}).status, "unknown");
+  assert.throws(() => createChecker(enumerated, { concept: "Eligible", subject: "Vip" }), /enumerated subject/);
+  const result = generateModule(schemaFromJSON(enumerated), { tests: {
+    individuals: { order: { types: ["Order"] } },
+    expected: { x: { Eligible: "unknown" }, order: { Eligible: "unknown" } },
+  } });
+  assert.ok(result.ok);
+  assert.equal(result.tests, 1);
+  assert.deepEqual(result.skipped.map(t => t.individual), ["x"]);
+  assert.match(result.testCode!, /skip: "No explicit input facts for x/);
 });
 
 it("returns bad input and contradictions as results", () => {
@@ -160,6 +195,34 @@ it("writes runnable files from the CLI, detects outdated ones and protects handw
     assert.match(run(2, "generate", source, "-o", target).error, /Not a generated file/);
     assert.equal(readFileSync(target, "utf8"), before);
     assert.deepEqual(run(0, "generate", source, "-o", target, "--no-tests").files, [target]);
+    assert.equal(readFileSync(testFile, "utf8"), "// My own test\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("checks obsolete generated tests, preserves handwritten tests and creates output directories only on write", () => {
+  const dir = mkdtempSync(join(tmpdir(), "onto-generate-"));
+  try {
+    const source = join(dir, "shop.md"), out = join(dir, "rules");
+    const target = join(out, "ship.mts"), testFile = join(out, "ship.test.mts");
+    const args = ["generate", source, "-o", target];
+    writeFileSync(source, ontologyDocument(shop, { facts }));
+    assert.match(run(2, "generate", source, "-o", join(out, "ship.cts")).error, /ES module/);
+    assert.deepEqual(run(1, ...args, "--check").outdated, [target, testFile]);
+    assert.equal(existsSync(out), false);
+    assert.deepEqual(run(0, ...args).files, [target, testFile]);
+    const previous = readFileSync(testFile, "utf8");
+    writeFileSync(source, ontologyDocument(shop));
+    assert.deepEqual(run(1, ...args, "--check").outdated, [testFile]);
+    assert.equal(run(0, ...args, "--no-tests", "--check").ok, true);
+    run(0, ...args, "--no-tests");
+    assert.equal(readFileSync(testFile, "utf8"), previous);
+    assert.deepEqual(run(0, ...args).removed, [testFile]);
+    assert.equal(existsSync(testFile), false);
+    assert.equal(run(0, ...args, "--check").ok, true);
+    writeFileSync(testFile, "// My own test\n");
+    run(0, ...args);
     assert.equal(readFileSync(testFile, "utf8"), "// My own test\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });

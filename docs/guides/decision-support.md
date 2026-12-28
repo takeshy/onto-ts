@@ -55,7 +55,9 @@ switch (result.status) {
 - Every result has `status`, `explanation`, `missing` and `citations`. Bad input returns `invalid` with `issues`, and contradictions return `inconsistent`. Neither throws. `missing` can be empty for `unknown` when no input settles the result.
 - `FreeShipping` becomes `checkFreeShipping`, and its closest parent without rules (`Order`) becomes the type of the input. Use `--function`, `--concept` and `--subject` to choose others. `--concept` is required when several concepts have rules.
 - The tests in the file, or in a separate `[tests]` file, run first. Nothing is written if one fails. `shipping.test.ts` repeats them with `node:test` and **the original expectations**. A test that needs facts outside the function is written as skipped and listed under `skipped`. Use `--no-tests` to leave the test file out.
-- `--check` writes nothing and exits with 1 when the files differ from the source. Files without the generated header are never overwritten.
+- Choose a `.ts` or `.mts` output file. Generation creates missing directories and preserves files without the generated header.
+- `--check` writes nothing and exits with 1 when the files differ from the source. It also detects an obsolete generated test file when the last test for the judgement disappears. Regenerating removes that file and lists it under `removed`. Use `--no-tests` to leave test files out of both checks and updates.
+- The judgement needs rules. The subject cannot already imply the judgement or require a named individual from a `oneOf` enumeration. Use `worldFromFacts()` when identity matters.
 - Inputs are flat. Rules about related objects, such as order lines, are rejected. Use `schema.form()` for them. Decision tables are not included either, and a warning says so.
 - A list of references or vocabulary terms has an extra `"@closed/<name>"` input. Set it to `true` only when the list is complete. `"@type/<name>"` asks whether the input belongs to another concept.
 - The test file imports the module with its `.ts` extension, which Node.js 22.18 or later runs directly. To type-check it with `tsc`, enable `allowImportingTsExtensions`.

@@ -92,7 +92,7 @@ export class DecisionForm {
   readonly groups: readonly FormGroup[];
   readonly lang: string;
   private readonly additional: readonly FormField[];
-  private readonly subject: string | null;
+  readonly subject: string | null;
 
   constructor(schema: Schema, concept: string, options: FormOptions = {}) {
     this.schema = schema;
@@ -151,7 +151,8 @@ export class DecisionForm {
 
   toJSON() {
     const { concept, label, individual, fields, groups, judgements, lang } = this;
-    return { concept, label, individual, fields, groups, judgements, lang, additional: this.additional };
+    return { concept, label, individual, fields, groups, judgements, lang, additional: this.additional,
+      ...(this.subject ? { subject: this.subject } : {}) };
   }
 
   /** The first row keeps its original key. Further rows use [1], [2], ... on each repeated relation. */
@@ -285,7 +286,7 @@ export class DecisionForm {
 
   resume(saved: SessionData) {
     if (saved?.format !== "onto/session/1" || saved.fingerprint !== this.schema.fingerprint ||
-        saved.concept !== this.concept || saved.individual !== this.individual ||
+        saved.concept !== this.concept || saved.individual !== this.individual || (saved.subject ?? null) !== this.subject ||
         JSON.stringify(saved.judgements) !== JSON.stringify(this.judgements) ||
         !Array.isArray(saved.history) || !Number.isInteger(saved.index) ||
         saved.index < 0 || saved.index >= saved.history.length) throw new TypeError("Incompatible decision session.");
@@ -301,6 +302,7 @@ export interface SessionData {
   readonly format: "onto/session/1";
   readonly fingerprint: string;
   readonly concept: string;
+  readonly subject?: string;
   readonly individual: string;
   readonly judgements: readonly string[];
   readonly history: readonly FormAnswers[];
@@ -348,8 +350,8 @@ export class DecisionSession {
     return this.result;
   }
   toJSON(): SessionData {
-    const { schema, concept, individual, judgements } = this.form;
-    return { format: "onto/session/1", fingerprint: schema.fingerprint, concept, individual, judgements,
+    const { schema, concept, subject, individual, judgements } = this.form;
+    return { format: "onto/session/1", fingerprint: schema.fingerprint, concept, individual, judgements, ...(subject ? { subject } : {}),
       index: this.cursor, history: this.history.slice() };
   }
 }

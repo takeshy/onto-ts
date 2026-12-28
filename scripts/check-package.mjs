@@ -167,8 +167,12 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
     "--bind", sample("purchase-bindings.json")).applied.net, 14900);
   // A generated module must compile under strict settings and pass its own tests with only the published packages.
   assert.equal(cli("generate", sample("shipping.md"), "-o", join(consumer, "shipping.ts")).tests, 3);
+  cli("generate", sample("shipping.md"), "--function", "Check", "-o", join(consumer, "custom.ts"), "--no-tests");
   writeFileSync(join(consumer, "consumer.ts"), `
 import { checkFreeShipping } from "./shipping.js";
+import { Check, type CheckResult } from "./custom.js";
+const custom: CheckResult = Check({ total: 5000 });
+if (custom.status !== "entailed") throw new Error("Unexpected custom checker result");
 const result = checkFreeShipping({});
 const missing: readonly "total"[] = result.missing;
 if (result.status !== "unknown" || missing[0] !== "total") throw new Error("Unexpected generated result");
