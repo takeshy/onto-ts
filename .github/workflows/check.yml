@@ -26,6 +26,10 @@ jobs:
       - run: npm test
         env:
           ONTO_HERMIT: '1'
+      - run: npm run test:component
+        if: matrix.node == '24'
+        env:
+          CHROMIUM_PATH: google-chrome
       - run: npm run build-storybook -w onto-ts-studio
         if: matrix.node == '24'
       - run: npm run test:package

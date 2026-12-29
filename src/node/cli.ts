@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  renderDecisionReport, checkOntologyRevision,
+  renderDecisionReport, checkOntologyRevision, generateHTML, generateWebComponent,
   compareOntologySuites, composeOntologies, generateCombinationTests,
   evaluateFacts, evaluateOntologySuite, generateBoundaryTests, generateModule, generateTypes, type AggregateOperation, extractOntologyFacts, extractOntologyTests, factsJSONSchema,
   schemaToJSON, validateOntology, worldFromFacts, type FactsJSON,
@@ -31,6 +31,10 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   types <ontology> [--concept C]         Write TypeScript declarations to stdout
   generate <ontology> [tests] [-o file.ts]  Write a typed function and its node:test file
     [--concept C] [--subject S] [--function name] [--no-tests] [--check]
+  generate <ontology> [tests] -o file.html  Write an interactive offline page
+  generate <ontology> [tests] -o file.js --element onto-shipping  Write a standalone Web Component
+    [--concept C | --table file.json] [--subject S] [--title text] [--description text] [--theme "#11685e"] [--check]
+    [--no-explanation] [--no-citations] [--no-diagram] [--no-print]
   question <ontology> [facts] --id ID [--concept C]
   audit <ontology> [facts] [--id ID] [--concept C]
   aggregate <ontology> [facts] --id ID --op sum|average|min|max --property P [--via P] [--range JSON] [--complete]
@@ -80,13 +84,22 @@ async function main(): Promise<void> {
       output: { type: "string", short: "o" },
       subject: { type: "string" },
       function: { type: "string" },
+      element: { type: "string" },
       check: { type: "boolean" },
       "no-tests": { type: "boolean" },
+      title: { type: "string" },
+      description: { type: "string" },
+      theme: { type: "string" },
+      "no-explanation": { type: "boolean" },
+      "no-citations": { type: "boolean" },
+      "no-diagram": { type: "boolean" },
+      "no-print": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
   const [command, path, second, third] = positionals;
   if (values.help || !command) { console.log(usage); return; }
+  if (values.element !== undefined && command !== "generate") throw new Error("Use --element with generate.");
   if ((values["before-table"] !== undefined || values["after-table"] !== undefined) && !["ci", "compare"].includes(command)) {
     throw new Error("Use --before-table and --after-table with ci or compare.");
   }
@@ -126,13 +139,56 @@ async function main(): Promise<void> {
   if (command === "generate") {
     const target = values.output;
     if (values.check && !target) throw new Error("Use --check with -o.");
-    if (target && !/\.m?ts$/.test(target)) throw new Error("Specify an ES module (.ts or .mts) with -o.");
-    const slashes = (file: string) => file.replaceAll("\\", "/");
-    const result = generateModule(schema, {
-      lang: values.lang, tests: second ? read(second) : extractOntologyTests(source),
-      source: path === "-" ? "stdin" : slashes(target ? relative(dirname(resolve(target)), resolve(path)) : path),
+    const html = !!target && /\.html$/i.test(target);
+    const component = !!target && /\.js$/i.test(target);
+    if (component && !values.element) throw new Error("Specify --element for .js output, e.g. --element onto-shipping.");
+    if (!component && values.element !== undefined) throw new Error("Use --element with a .js output file.");
+    if (values.table !== undefined && !html && !component) throw new Error("Use --table with HTML or Web Component output.");
+    if (target && !html && !component && !/\.m?ts$/.test(target)) throw new Error("Specify an ES module (.ts or .mts), HTML page (.html) or Web Component (.js) with -o.");
+    const tests = second ? read(second) : extractOntologyTests(source);
+    const settings = {
+      lang: values.lang,
       ...(values.concept ? { concept: values.concept } : {}),
       ...(values.subject ? { subject: values.subject } : {}),
+    };
+    const current = (file: string) => existsSync(file) ? read(file).replaceAll("\r\n", "\n") : null;
+    if ((html || component) && target) {
+      if (values.function || values["no-tests"]) throw new Error("--function and --no-tests apply only to TypeScript output.");
+      if (values.table !== undefined && values.concept) throw new Error("Choose --table or --concept.");
+      const table = values.table === undefined ? undefined : JSON.parse(read(values.table));
+      if (second || tests.length) {
+        const rules = values.concept ? schema : policyFor(schema, table)?.schema ?? schema;
+        const suite = evaluateOntologySuite(rules, tests, settings);
+        if (suite.failed) return output({ ok: false, suite }, 1);
+      }
+      const options = {
+        ...settings, table, ...(values.title !== undefined ? { title: values.title } : {}),
+        ...(values.description !== undefined ? { description: values.description } : {}),
+        ...(values.theme !== undefined ? { theme: values.theme } : {}),
+        explanation: !values["no-explanation"], citations: !values["no-citations"],
+        diagram: !values["no-diagram"],
+      };
+      const page = component ? generateWebComponent(schema, { ...options, element: values.element! })
+        : generateHTML(schema, { ...options, print: !values["no-print"] });
+      const warnings = values.concept && policyFor(schema) ? ["Only the selected concept is evaluated. The decision table is not included."] : [];
+      const previous = current(target);
+      if (values.check) {
+        const ok = previous === page;
+        return output({ ok, outdated: ok ? [] : [target], warnings }, ok ? 0 : 1);
+      }
+      const marker = component ? "// Generated by onto-ts. Web Component. Do not edit.\n"
+        : "<!doctype html>\n<!-- Generated by onto-ts. Do not edit. -->\n";
+      if (previous !== null && !previous.startsWith(marker)) {
+        throw new Error("Not a generated file, so it was left as it is: " + target);
+      }
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, page);
+      return output({ ok: true, files: [target], warnings });
+    }
+    const slashes = (file: string) => file.replaceAll("\\", "/");
+    const result = generateModule(schema, {
+      ...settings, tests,
+      source: path === "-" ? "stdin" : slashes(target ? relative(dirname(resolve(target)), resolve(path)) : path),
       ...(values.function ? { functionName: values.function } : {}),
       ...(target ? { importPath: "./" + basename(target) } : {}),
     });
@@ -143,7 +199,6 @@ async function main(): Promise<void> {
       process.stdout.write(code);
       return;
     }
-    const current = (file: string) => existsSync(file) ? read(file).replaceAll("\r\n", "\n") : null;
     const files = new Map([[target, code]]);
     const testFile = target.replace(/(\.m?ts)$/, ".test$1");
     let obsolete = false;

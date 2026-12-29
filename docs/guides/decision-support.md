@@ -63,6 +63,63 @@ switch (result.status) {
 - The test file imports the module with its `.ts` extension, which Node.js 22.18 or later runs directly. To type-check it with `tsc`, enable `allowImportingTsExtensions`.
 - From TypeScript, use `generateModule(schema, { tests, source })`. `createChecker(definition, { concept, subject })` returns the same function without generating code.
 
+## Export an offline decision form
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.html
+npx onto-ts generate examples/order-lines.md --concept Pair -o pair.html
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html
+```
+
+Open `pair.html`, enter a quantity, choose **+ Add row**, then enter another quantity. Confirm the list is complete only when every line is present. The result can now confirm exactly two lines. Empty rows do not count. Flat forms show answered fields and the inputs still needed. Choose **Show all fields** to see other inputs.
+
+Open `purchase.html` and set `special` to Yes. The higher-priority `personal` field still needs an answer. No selects `Special` with outcome `manager`. Yes selects the exclusion row `Personal`. The page also distinguishes conflicting outcomes at the highest priority from a gap where no row matches.
+
+- The page uses an embedded Markdown decision table by default. For a separate table use `--table` or pass the parsed object to `generateHTML(schema, { table })`. The table supplies its own `subject`. With `--no-diagram` the grid stays hidden and priorities and exclusions still apply.
+- Use `--concept` for an individual judgement and `--subject` to specify its input type. Choose either `--concept` or `--table`.
+- Set `--title`, `--description` and `--theme "#11685e"` to customize the page. Use `--no-explanation`, `--no-citations`, `--no-diagram` and `--no-print` to hide reasoning and suggestions, sources, the diagram or the print button.
+- Failing tests block export. Add `--check` with the same options to compare the page without writing. Differences exit with code 1.
+
+```ts
+import { generateHTML } from "onto-ts-core";
+
+const html = generateHTML(schema, {
+  concept: "FreeShipping", subject: "Order", title: "Free shipping",
+  description: "Enter your order total.", theme: "#11685e",
+  explanation: true, citations: true, diagram: true, print: true,
+});
+```
+
+Pass optional `tests` to check expectations before export. The file includes the engine, all definitions and sources, even when hidden. Test inputs and expectations stay out of the HTML. Answers stay in the browser. Following a source link opens an external site. Recheck decisions on a trusted server before approving requests or processing payments.
+
+## Embed a Web Component
+
+In Studio, open **Web page → Export format → Web Component (.js)**, choose a tag name and select **Download JS**. You can also generate the script from the CLI.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.js --element onto-shipping
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.js --element onto-purchase
+```
+
+```html
+<script src="./shipping.js"></script>
+<onto-shipping></onto-shipping>
+<script>
+  const shipping = document.querySelector("onto-shipping");
+  shipping.addEventListener("decision", ({ detail }) => {
+    console.log(detail.status, detail.outcome, detail.missing);
+  });
+  shipping.value = { total: 5000 };
+</script>
+```
+
+Load each script once and repeat the tag wherever needed. Use different names for different definitions. Each form runs in a separate shadow root and has its own answers and reset control. Embed it on a trusted page because the host can read answers. The script includes all definitions and sources.
+
+- Read or replace all answers with `.value`. Omitted and null fields are unanswered. Assigning unknown keys or mistyped values throws and preserves the previous answers. Reading leaves out fields whose current input is invalid. Call `.reset()` to clear answers and additional rows.
+- A bubbling `decision` event fires on connection, input, assignment and reset. Its `detail` has type `DecisionDetail`. Concept statuses are `entailed`, `refuted` and `unknown`. Table statuses are `decided`, `unknown`, `notApplicable`, `conflict` and `noMatch`. Both support `invalid` and `inconsistent`.
+- `missing` lists unanswered field keys. `outcome` is the decided table result or `null`. The arrays `selected`, `pending` and `conflict` contain selected, pending and conflicting row IDs.
+- In Core, `generateWebComponent(schema, { element: "onto-shipping" })` returns a script string. The table options and CLI `--check` work as for HTML.
+
 ## Input fields and proposed changes
 
 Use the schema and world from the shipping example.

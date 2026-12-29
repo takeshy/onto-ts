@@ -30,7 +30,10 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-page.mjs",
     "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

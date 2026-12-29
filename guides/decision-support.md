@@ -63,6 +63,63 @@ switch (result.status) {
 - テストは `.ts` 付きでモジュールを読み込み、Node.js 22.18 以降でそのまま動きます。`tsc` で型検査するときは `allowImportingTsExtensions` を有効にしてください。
 - TypeScript からは `generateModule(schema, { tests, source })` を使います。`createChecker(definition, { concept, subject })` なら、コードを生成せずに同じ関数を得られます。
 
+## 判定フォームを単一HTMLで書き出す
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.html --lang ja --title "送料無料の判定"
+npx onto-ts generate examples/order-lines.md --concept Pair -o pair.html --lang ja
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html --lang ja
+```
+
+ブラウザで `pair.html` を開き、数量を入れ、**＋ 行を追加** でもう1行入力します。明細がすべて揃ったときだけ一覧の確認欄で「はい」を選ぶと、ちょうど2行あることが確定します。空の行は数えません。単一項目のフォームでは入力済みの値と判定に必要な項目を表示します。**すべての項目を表示** でほかの項目も確認できます。
+
+`purchase.html` で `special` を「はい」にすると、優先度の高い `personal` が確認待ちになります。`personal` が「いいえ」なら `Special` 行を採用して `manager`、「はい」なら `Personal` 行を採用して対象外になります。同じ最高優先度で結果が異なる場合は競合、すべての行が不一致なら一致なしと表示します。
+
+- Markdown に埋め込まれた決定表は自動で使われます。別ファイルの表を使う場合は `--table`、API では `generateHTML(schema, { table, lang: "ja" })` に表のオブジェクトを渡します。入力対象は表の `subject` です。`--no-diagram` で表の表示を隠しても優先度と除外は適用されます。
+- 個別の概念を判定する場合は `--concept`、入力対象を指定する場合は `--subject` を使います。`--concept` と `--table` は併用できません。
+- `--description` と `--theme "#11685e"` で説明文と色を指定できます。`--no-explanation`、`--no-citations`、`--no-diagram`、`--no-print` で理由と変更例、出典、図解、印刷ボタンを個別に非表示にできます。
+- テストが失敗した場合は書き出しません。`--check` では同じ引数から再生成した内容を既存ファイルと比較し、差があれば終了コード 1 を返します。
+
+```ts
+import { generateHTML } from "onto-ts-core";
+
+const html = generateHTML(schema, {
+  concept: "FreeShipping", subject: "Order", lang: "ja", title: "送料無料の判定",
+  description: "注文金額を入力してください。", theme: "#11685e",
+  explanation: true, citations: true, diagram: true, print: true,
+});
+```
+
+任意の `tests` にテストを渡すと出力前に検査します。HTMLには全定義・出典・推論エンジンが入り、テストの入力と期待値は入りません。非表示設定でも元の定義は読めます。回答はブラウザ内で処理され、出典リンクを開くと外部サイトへ移動します。承認や決済では管理下のサーバーで再判定してください。
+
+## 既存のページに判定フォームを埋め込む
+
+Studio の **Webページ → 出力形式 → Web Component (.js)** でタグ名を指定し、**JSを保存** を押します。CLI では次のコマンドで生成できます。
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.js --element onto-shipping --lang ja
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.js --element onto-purchase --lang ja
+```
+
+```html
+<script src="./shipping.js"></script>
+<onto-shipping></onto-shipping>
+<script>
+  const shipping = document.querySelector("onto-shipping");
+  shipping.addEventListener("decision", ({ detail }) => {
+    console.log(detail.status, detail.outcome, detail.missing);
+  });
+  shipping.value = { total: 5000 };
+</script>
+```
+
+各 JS を1回読み込み、必要な場所に同じタグを複数配置できます。異なる定義には別々のタグ名を使います。Shadow DOM 内にフォームを作り、入力・判定・リセットは各要素で独立します。ホストページから回答を読めるため、信頼できるページに配置してください。JS には全定義と出典が含まれます。
+
+- `.value` は回答全体を読み書きします。省略した項目と `null` は未回答です。未知のキーや型違いの代入では例外が発生し、前の回答が残ります。入力中の値が正しくない項目は、読み取り結果に含まれません。`.reset()` は追加した明細行も消去します。
+- `decision` は接続時、入力時、代入時、リセット時に発生し、親要素にも伝わります。`detail` の型は `DecisionDetail` です。通常判定の `status` は `entailed`、`refuted`、`unknown`、決定表では `decided`、`unknown`、`notApplicable`、`conflict`、`noMatch` です。どちらでも入力エラーは `invalid`、矛盾は `inconsistent` です。
+- `missing` は不足項目のキーです。`outcome` は決定表で確定した結果、それ以外は `null` です。`selected`、`pending`、`conflict` は採用行、未確定の候補行、競合行の ID 配列です。
+- Core では `generateWebComponent(schema, { element: "onto-shipping", lang: "ja" })` が JS 文字列を返します。決定表の指定方法や CLI の `--check` は HTML と同じです。
+
 ## 入力項目と判定を変える条件
 
 サンプルと同じ `schema` と `world` を使う例です。

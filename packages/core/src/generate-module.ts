@@ -56,14 +56,14 @@ const importLine = (names: string, module: string) => "import " + names + " from
 const property = (name: string) => name === "__proto__" ? '["__proto__"]'
   : /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
 
-function chooseConcept(schema: Schema, name?: string): string {
+export function chooseConcept(schema: Schema, name?: string): string {
   if (name !== undefined) return schema.conceptMeta(name).name;
   const defined = [...schema.concepts.values()].filter(meta => meta.axioms.length).map(meta => meta.name);
   if (defined.length === 1) return defined[0]!;
   throw new TypeError(defined.length ? "Choose a concept to decide: " + defined.join(", ") : "No concept has rules to decide.");
 }
 
-function chooseSubject(schema: Schema, concept: string, name?: string): string | null {
+export function chooseSubject(schema: Schema, concept: string, name?: string): string | null {
   if (name !== undefined) return schema.conceptMeta(name).name;
   const plain = [...schema.ancestorsOf(concept)].filter(n => n !== concept && !schema.conceptMeta(n).axioms.length);
   const closest = plain.filter(n => !plain.some(other => other !== n && schema.ancestorsOf(other).has(n)));

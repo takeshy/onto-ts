@@ -1,13 +1,41 @@
 import { el, button, input, select, iconButton } from "./editor-controls.js";
-import { compileDecisionTable, renderDecisionReport, ontologyDocument } from "onto-ts-core";
+import { renderDecisionReport, ontologyDocument, validateOntology } from "onto-ts-core";
+import { policyFor } from "onto-ts-core/integration";
 
+// One draft for each open document. Its schema is rebuilt on every edit and language switch.
 const drafts = new WeakMap();
+
+// Studio edits a JSON projection of the schema. The priorities live in the Markdown.
+function embeddedTable(schema, original) {
+  const checked = original && validateOntology(original);
+  const policy = policyFor(schema) ?? (checked?.ok && policyFor(checked.schema));
+  return policy ? JSON.parse(policy.json) : undefined;
+}
+
+/** The edited or embedded table, and how to compile a table for this document. */
+export function tableFor(schema, { original, source }) {
+  let previous = embeddedTable(schema, original);
+  const table = drafts.get(source) ?? previous;
+  // Rows edited in the diagram no longer belong to the table, so leave them alone.
+  try { if (previous) policyFor(schema, previous); } catch { previous = undefined; }
+  return {
+    table,
+    compile: next => policyFor(schema, next, previous),
+    keep: next => drafts.set(source, next),
+    // An exported page checks the table against the row concepts in its schema.
+    rules(next) {
+      if (!previous) return schema;
+      try { return policyFor(schema, next, previous).schema; } catch { return schema; }
+    },
+  };
+}
 const ops = { ">=": "gte", ">": "gt", "<": "lt", "<=": "lte" };
 function display(value) {
   if (typeof value !== "object") return JSON.stringify(value);
   return Object.entries(value).map(([k,v]) => Object.keys(ops).find(op => ops[op] === k) + v).join(" ");
 }
 function parse(spec, text) {
+  if (!spec.type) throw new TypeError(spec.name + " · " + text);
   if (spec.type === "boolean") return text === "true";
   if (spec.type === "string") return text.startsWith('"') ? JSON.parse(text) : text;
   function scalar(s) {
@@ -25,7 +53,8 @@ function parse(spec, text) {
   return bounds;
 }
 
-export function openTable(schema, cases, lang, download) {
+export function openTable(schema, cases, lang, download, current, exportPage) {
+  const { table: initial, compile, keep } = current;
   const ja = lang === "ja";
   const tr = (en, jp) => ja ? jp : en;
   const dialog = el("dialog", "try-form table-editor");
@@ -34,6 +63,10 @@ export function openTable(schema, cases, lang, download) {
   const head = el("div", "try-bar");
   head.append(el("h2", "", title), button("×", "icon-action", () => dialog.close(), tr("Close", "閉じる")));
   const columns = [...schema.properties.values()].filter(s => s.functional && !s.isObject() && s.type !== "term");
+  // Keep conditions on properties that were removed or changed. Dropping them would widen a rule.
+  const lost = new Set(initial?.rows.flatMap(row => Object.keys(row.when)));
+  for (const { name } of columns) lost.delete(name);
+  for (const name of lost) columns.push({ name });
   const names = [...schema.concepts.keys()];
   const subject = select(Object.fromEntries(names.map(n => [n,n])), schema.formSubjects()[0] ?? names[0]);
   subject.setAttribute("aria-label", tr("Subject", "対象"));
@@ -91,12 +124,12 @@ export function openTable(schema, cases, lang, download) {
         sources: JSON.parse(sources.value || "[]") };
     });
   }
-  function fill(table) {
+  function fill(table, edited = true) {
     subject.value = table.subject;
     controls.clear();
     tbody.replaceChildren();
     for (const row of table.rows) add(row);
-    refresh();
+    refresh(edited);
   }
   const actions = el("div", "try-bar"), exports = el("div", "try-bar");
   const file = input("file", "", false);
@@ -108,7 +141,7 @@ export function openTable(schema, cases, lang, download) {
     if (!chosen) return;
     try {
       const next = JSON.parse(await chosen.text());
-      compileDecisionTable(schema, next);
+      compile(next);
       fill(next);
     } catch (e) { error.textContent = e.message; }
   };
@@ -119,17 +152,18 @@ export function openTable(schema, cases, lang, download) {
   const issueNames = ja ? { gap: "条件の抜け", duplicate: "条件の重複", unreachable: "到達不能",
     overlap: "条件の重なり", conflict: "結果の競合", truncated: "上限に到達" } : {};
   const status = ja ? { decided: "確定", unknown: "未確定", noMatch: "一致なし", conflict: "競合", notApplicable: "対象外" } : {};
-  function refresh() {
+  function refresh(edited = true) {
     error.textContent = "";
     result.replaceChildren();
     exports.replaceChildren();
     for (const row of controls.keys()) row.classList.remove("chosen");
     try {
       const table = { subject: subject.value, rows: [...controls.values()].map(read => read()) };
-      const compiled = compileDecisionTable(schema, table);
-      drafts.set(schema, table);
+      const compiled = compile(table);
+      if (edited) keep(table);
       const json = JSON.stringify(table, null, 2);
-      exports.append(button(tr("Save table JSON", "表をJSONで保存"), "quiet", () => download("table.json", json)),
+      exports.append(button(tr("Web page", "Webページ"), "accent", () => exportPage(table)),
+        button(tr("Save table JSON", "表をJSONで保存"), "quiet", () => download("table.json", json)),
         button(tr("Export ontology", "オントロジーに変換"), "primary", () => {
           const body = tr("Row predicates. Evaluate priorities using the table below.", "各行の条件を定義します。優先度の判定には次の表を使います。") +
             "\n\n```decision-table\n" + json + "\n```";
@@ -156,13 +190,14 @@ export function openTable(schema, cases, lang, download) {
             renderDecisionReport(decision.report, { format, lang, decision, facts: item.facts }))));
     } catch (e) { error.textContent = e.message; }
   }
-  grid.oninput = subject.onchange = sample.onchange = refresh;
+  grid.oninput = subject.onchange = () => refresh();
+  sample.onchange = () => refresh(false);
   dialog.append(head, pickers, help, sheet, actions, error, result, exports);
   const shipping = subject.value === "Order" && columns.some(c => c.name === "total" && c.type === "integer");
-  fill(drafts.get(schema) ?? { subject: subject.value, rows: shipping ? [
+  fill(initial ?? { subject: subject.value, rows: shipping ? [
     { id: "Free", priority: 10, when: { total: { gte: 5000 } }, outcome: tr("Free shipping", "送料無料") },
     { id: "Standard", priority: 0, when: { total: { lt: 5000 } }, outcome: tr("Standard", "通常送料") },
-  ] : [{ id: "Rule1", priority: 10, when: {}, outcome: tr("Default", "原則") }] });
+  ] : [{ id: "Rule1", priority: 10, when: {}, outcome: tr("Default", "原則") }] }, false);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();

@@ -6,3 +6,4 @@ export { displayLabel } from "./language.ts";
 export { checkOntologyCase } from "./okf.ts";
 export { axiomsToTurtle } from "./turtle.ts";
 export { compareResults } from "./test-suite.ts";
+export { previewHTML } from "./generate-html.ts";

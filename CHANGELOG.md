@@ -1,5 +1,22 @@
 # Changelog / 変更履歴
 
+## Unreleased
+
+- Studio, `generateWebComponent()` and `generate -o shipping.js --element onto-shipping` export a single script for embedding a form or decision table. Each instance exposes `.value`, `.reset()` and a `decision` event.
+- Studio、`generateWebComponent()`、`generate -o shipping.js --element onto-shipping` で判定フォームや決定表を単一 JS に書き出せます。埋め込み先から `.value` と `.reset()` で各フォームを操作し、`decision` イベントで結果を受け取れます。
+
+- Offline pages now run embedded decision tables or a JSON table supplied via `--table`. Studio can export the table being edited. The page highlights selected rows, pending checks and conflicts.
+- Markdown 内の決定表、`--table` で指定した JSON、Studio で編集中の表をオフラインの判定ページにできます。採用行、確認待ち、競合を表で確認できます。
+
+- Studio's **Web page** preview, `generateHTML()` and `onto-ts generate rules.md -o rules.html` export an interactive offline decision form with its rules, explanations and sources.
+- Studio の **Webページ**、`generateHTML()`、`onto-ts generate rules.md -o rules.html` で、判定理由・出典・図解を確認できるオフラインの判定フォームを単一HTMLとして書き出せます。
+
+- Studio's decision table editor can change the conditions, rows and sources of a table embedded in the document. Edits now survive language switches and other changes.
+- Studio の決定表では、文書に埋め込まれた表の条件・行・出典も変更できます。編集内容は、言語の切り替えやほかの変更をしても残ります。
+
+- Forms and `createChecker` now list the inputs behind a negated condition in `missing`. For a rule such as "not Premium", the list used to be empty.
+- フォームと `createChecker` の `missing` に、否定した条件の判定に必要な項目も入るようになりました。以前は「Premium でない」のような規則で空になっていました。
+
 ## onto-ts-core 1.4.0 · onto-ts 1.4.0
 
 - `npx onto-ts generate rules.md -o rules.ts` writes one judgement as a typed function with its definition, and a `node:test` file that keeps the original expectations. `--check` finds outdated files in CI.
