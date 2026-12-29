@@ -69,7 +69,6 @@ pre, details p { margin: 0 0 20px; color: var(--muted); white-space: pre-wrap; f
 .tree ul li::before { content: ""; position: absolute; top: 30px; left: 0; width: 15px; border-top: 1px solid #a4bcb2 }
 .tree small { color: var(--muted); margin-right: 10px }
 footer { color: var(--muted); font-size: 13px; margin: 32px 0 0 }
-footer span { margin-left: auto }
 @container (max-width: 650px) {
   .panel { display: block }
   .result { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 19px 19px }
@@ -106,3 +105,13 @@ tbody tr[data-state=refuted] { color: var(--muted) }
   th, td { min-width: 0; padding: 4px }
   tr { break-inside: avoid }
 }
+
+.metadata { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums }
+.judgement { margin-top: 16px; padding: 16px; background: white; border: 1px solid var(--line); border-radius: 12px; break-inside: avoid }
+.judgement h3 { margin: 8px 0 0; font-size: 16px; line-height: 1.5 }
+.judgement details { border: 0 }
+.judgement summary { padding: 10px 3px 0 0; font-size: 14px; color: var(--muted) }
+.judgement p { margin: 8px 0 0; font-size: 14px; color: var(--muted) }
+.state { display: inline-block; border-radius: 5px; padding: 2px 9px; font-size: 13px; background: #fff0d4; color: #804500 }
+.judgement[data-status=entailed] .state { color: #13583d; background: #ddf4e9 }
+.judgement[data-status=refuted] .state { color: #813327; background: #fce6e1 }

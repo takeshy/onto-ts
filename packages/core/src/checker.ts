@@ -30,18 +30,18 @@ export type CheckResult<K extends string = string> =
   | (CheckDetails<K> & { readonly status: "invalid"; readonly issues: readonly SchemaJSONIssue[] });
 
 /** Keep the generated signature and the runtime checker on the same form. */
-export function checkerForm(schema: Schema, options: CheckerOptions) {
+export function checkerForm(schema: Schema, options: CheckerOptions, judgements: readonly string[] = [options.concept]) {
   const { concept, subject } = options;
   // A form asserts a rule-free root as a fact. It cannot also be the question.
-  if (!schema.conceptMeta(concept).axioms.length) throw new TypeError("No rules to decide " + concept + ".");
-  if (subject !== undefined) {
-    const ancestors = schema.ancestorsOf(subject);
-    if (ancestors.has(concept)) {
-      throw new TypeError("The subject " + subject + " already implies " + concept + ", so there is nothing to decide.");
+  const ancestors = subject === undefined ? undefined : schema.ancestorsOf(subject);
+  for (const name of judgements) {
+    if (!schema.conceptMeta(name).axioms.length) throw new TypeError("No rules to decide " + name + ".");
+    if (ancestors?.has(name)) {
+      throw new TypeError("The subject " + subject + " already implies " + name + ", so there is nothing to decide.");
     }
-    checkFormSubject(schema, subject);
   }
-  return schema.form(concept, { ...options, individual: formIndividual(schema), judgements: [concept] });
+  if (subject !== undefined) checkFormSubject(schema, subject);
+  return schema.form(concept, { ...options, individual: formIndividual(schema), judgements });
 }
 
 export function checkFormSubject(schema: Schema, subject: string) {

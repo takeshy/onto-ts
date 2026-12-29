@@ -106,6 +106,8 @@ Click **Decision table** in the **Test results** toolbar to author prioritized p
 
 ![onto-ts Studio Web page export preview](images/studio-webpage.png)
 
+Choose **Decision → Multiple decisions** to show two or more judgements with the same answers. Missing inputs appear by label. Both HTML and Web Components show the rule version and revision date near the title. Leave the revision date blank to display the export date.
+
 Click **Web page** in **Test results** (or **Decision table → Web page**) to preview and export a standalone offline HTML page or an embeddable Web Component (`.js`):
 
 - **Standalone HTML (`.html`)**: Pick the decision target, input type, page title, description, accent color, and visible sections (reasoning & suggestions, sources, rule diagram, Print / PDF). Try the interactive preview on the right, then click **Download HTML**. Failing tests block export. Preview answers are excluded, but the file includes all rules and sources — review them before sharing.

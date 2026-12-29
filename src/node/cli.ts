@@ -33,7 +33,8 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
     [--concept C] [--subject S] [--function name] [--no-tests] [--check]
   generate <ontology> [tests] -o file.html  Write an interactive offline page
   generate <ontology> [tests] -o file.js --element onto-shipping  Write a standalone Web Component
-    [--concept C | --table file.json] [--subject S] [--title text] [--description text] [--theme "#11685e"] [--check]
+    [--concept C ... | --table file.json] [--subject S] [--rule-version text] [--revision-date YYYY-MM-DD]
+    [--title text] [--description text] [--theme "#11685e"] [--check]
     [--no-explanation] [--no-citations] [--no-diagram] [--no-print]
   question <ontology> [facts] --id ID [--concept C]
   audit <ontology> [facts] [--id ID] [--concept C]
@@ -55,7 +56,7 @@ function read(path: string): string {
 }
 
 async function main(): Promise<void> {
-  const { positionals, values } = parseArgs({
+  const { positionals, values: flags } = parseArgs({
     allowPositionals: true,
     options: {
       port: { type: "string" },
@@ -74,7 +75,9 @@ async function main(): Promise<void> {
       recursive: { type: "boolean" },
       coverage: { type: "boolean" },
       id: { type: "string" },
-      concept: { type: "string" },
+      concept: { type: "string", multiple: true },
+      "rule-version": { type: "string" },
+      "revision-date": { type: "string" },
       op: { type: "string" },
       property: { type: "string" },
       via: { type: "string" },
@@ -97,8 +100,14 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h" },
     },
   });
+  const values = { ...flags, concept: flags.concept?.[0] };
   const [command, path, second, third] = positionals;
   if (values.help || !command) { console.log(usage); return; }
+  const multiple = (flags.concept?.length ?? 0) > 1;
+  if ((multiple || values["rule-version"] !== undefined || values["revision-date"] !== undefined) &&
+      (command !== "generate" || !/\.(html|js)$/i.test(values.output ?? ""))) {
+    throw new Error("Multiple concepts, --rule-version and --revision-date require HTML or Web Component output.");
+  }
   if (values.element !== undefined && command !== "generate") throw new Error("Use --element with generate.");
   if ((values["before-table"] !== undefined || values["after-table"] !== undefined) && !["ci", "compare"].includes(command)) {
     throw new Error("Use --before-table and --after-table with ci or compare.");
@@ -148,7 +157,7 @@ async function main(): Promise<void> {
     const tests = second ? read(second) : extractOntologyTests(source);
     const settings = {
       lang: values.lang,
-      ...(values.concept ? { concept: values.concept } : {}),
+      ...(!multiple && values.concept ? { concept: values.concept } : {}),
       ...(values.subject ? { subject: values.subject } : {}),
     };
     const current = (file: string) => existsSync(file) ? read(file).replaceAll("\r\n", "\n") : null;
@@ -162,7 +171,10 @@ async function main(): Promise<void> {
         if (suite.failed) return output({ ok: false, suite }, 1);
       }
       const options = {
-        ...settings, table, ...(values.title !== undefined ? { title: values.title } : {}),
+        ...settings, table, ...(multiple ? { concepts: flags.concept! } : {}),
+        ...(values["rule-version"] !== undefined ? { ruleVersion: values["rule-version"] } : {}),
+        ...(values["revision-date"] !== undefined ? { revisionDate: values["revision-date"] } : {}),
+        ...(values.title !== undefined ? { title: values.title } : {}),
         ...(values.description !== undefined ? { description: values.description } : {}),
         ...(values.theme !== undefined ? { theme: values.theme } : {}),
         explanation: !values["no-explanation"], citations: !values["no-citations"],
@@ -170,10 +182,14 @@ async function main(): Promise<void> {
       };
       const page = component ? generateWebComponent(schema, { ...options, element: values.element! })
         : generateHTML(schema, { ...options, print: !values["no-print"] });
-      const warnings = values.concept && policyFor(schema) ? ["Only the selected concept is evaluated. The decision table is not included."] : [];
+      const warnings = values.concept && policyFor(schema) ? ["Only the selected concepts are evaluated. The decision table is not included."] : [];
       const previous = current(target);
       if (values.check) {
-        const ok = previous === page;
+        // Only the automatic export date may change between otherwise identical builds.
+        const stable = (text: string) => text.replace(component
+          ? /(\.defineElement\("[^"]+", JSON\.parse\("\{\\"exportedOn\\":\\")\d{4}-\d{2}-\d{2}/
+          : /(<script type="application\/json" id="rules">\{"exportedOn":")\d{4}-\d{2}-\d{2}/, "$1");
+        const ok = previous !== null && stable(previous) === stable(page);
         return output({ ok, outdated: ok ? [] : [target], warnings }, ok ? 0 : 1);
       }
       const marker = component ? "// Generated by onto-ts. Web Component. Do not edit.\n"

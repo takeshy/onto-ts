@@ -20,7 +20,8 @@ export function tableForm(schema: Schema, table: DecisionTable, lang: string) {
     const top = Math.max(...decision.trace.filter(r => r.status === "entailed").map(r => r.priority));
     const conflict = decision.status === "conflict" ? decision.trace
       .filter(r => r.status === "entailed" && r.priority === top).map(r => r.id) : [];
-    return { decision, missing, conflict };
+    const missingFor = (id: string) => formQuestions(form, answers, facts, snapshot, [id]).missing;
+    return { decision, missing, conflict, missingFor };
   }
   return { form, evaluate };
 }

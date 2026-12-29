@@ -675,3 +675,6 @@ main:has(#expand-tree:not([hidden])) {
   .export-body { grid-template-columns: 100%; }
   .export-settings, .page-preview { max-height: none; overflow: visible; }
 }
+.export-concepts { display: grid; gap: 8px; margin: 0; min-width: 0; max-height: 200px; overflow: auto; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.export-concepts legend { color: var(--muted); font-size: 12px; }
+.export-concepts input { flex: none; }

@@ -92,6 +92,22 @@ const html = generateHTML(schema, {
 
 Pass optional `tests` to check expectations before export. The file includes the engine, all definitions and sources, even when hidden. Test inputs and expectations stay out of the HTML. Answers stay in the browser. Following a source link opens an external site. Recheck decisions on a trusted server before approving requests or processing payments.
 
+### Check several decisions with the same answers
+
+For options that can hold together, choose **Web page → Decision → Multiple decisions** in Studio and select at least two. On the CLI, repeat `--concept`. The following example uses sample data.
+
+```sh
+npx onto-ts generate test/fixtures/shori-kubun.json --subject Asset \
+  --concept ShogakuAsset --concept IkkatsuOption --concept ChushoTokureiOption \
+  --rule-version "Demo 1.0" --revision-date 2026-12-01 -o pc.html
+```
+
+Each decision has its own status, explanation and missing fields. Use a decision table separately for priority-based outcomes. If automatic selection is ambiguous, specify a shared `--subject`.
+
+HTML pages and Web Components show the rule version and revision date near the title. The version defaults to the schema's `version` or a short ID derived from the definition and table. Omit an unknown revision date to show the export date instead. Only the automatic export date is ignored by `--check`. Distributed copies do not update themselves or check for newer rules.
+
+Both `generateHTML` and `generateWebComponent` accept `concepts: ["IkkatsuOption", "ChushoTokureiOption"]`, `ruleVersion` and `revisionDate`. For multiple decisions, the component emits `detail.status === "multiple"` and a `detail.results` array with `concept`, `label`, `status` and `missing` per judgement. Input errors and contradictions still return top-level `invalid` and `inconsistent` statuses.
+
 ## Embed a Web Component
 
 In Studio, open **Web page → Export format → Web Component (.js)**, choose a tag name and select **Download JS**. You can also generate the script from the CLI.

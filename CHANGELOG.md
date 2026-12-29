@@ -1,5 +1,10 @@
 # Changelog / 変更履歴
 
+## onto-ts-core 1.6.0 · onto-ts-studio 1.7.0 · onto-ts 1.6.0
+
+- HTML pages and Web Components can show several independent decisions from one form. They explain results using field labels and display the rule version and revision date, with a rule ID and export date as fallbacks.
+- HTML と Web Component で、同じ回答に対する複数の判定と、項目名を使った理由を表示できます。冒頭に規程の版と改定日を表示し、未指定の場合はルールIDと出力日を使います。
+
 ## onto-ts-core 1.5.0 · onto-ts-studio 1.6.0 · onto-ts 1.5.0
 
 - The bundled `onto-ts` skill now covers generating and checking offline HTML forms and Web Components, including decision tables.

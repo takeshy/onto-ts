@@ -12,6 +12,8 @@ npx --no-install onto-ts generate discount.schema.json discount.tests.json --con
 ```
 
 - `--concept` selects the judgement. `--subject` asserts the known input type. Choose it only when every input belongs to that type.
+- For independent decisions that may hold together, repeat `--concept` with a shared input subject or pass `concepts` to Core. A component reports `status: "multiple"` with each judgement's status and missing fields in `detail.results`.
+- Use `--rule-version` and `--revision-date YYYY-MM-DD` when supplied by the policy owner. Leave unknown dates unset so the form labels its export date accurately. These options require a CLI that lists them.
 - For a decision table, keep the original Markdown with its embedded table or supply `--table table.json` alongside the base definition. Omit `--concept` and let the table supply the subject. Selecting an individual row as a concept bypasses priority and exclusion.
 - For Japanese output, add `--lang ja`. Use `--title`, `--description` and `--theme "#11685e"` to customize the view. In Studio, choose **Web page → Export format** or **Webページ → 出力形式**. Start from **Decision table → Web page** to export the current table.
 - For programmatic exports, import `generateHTML` or `generateWebComponent` from `onto-ts-core`. Both return strings. Pass a validated schema and options such as `{ concept: "MemberDiscount", subject: "Order", tests, lang: "ja" }`. Add `element: "onto-discount"` for JS. For a separate table, use the parsed `table` object in place of `concept` and `subject`.

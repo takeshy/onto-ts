@@ -18,6 +18,12 @@ try {
   component("shipping", { element: "onto-shipping", title: "</script><img src=x>" });
   component("purchase-policy", { element: "onto-policy", table: JSON.parse(readFileSync("examples/purchase-table.json", "utf8")) });
   component("order-lines", { element: "onto-lines", concept: "Pair" });
+  const assets = validateOntology(readFileSync("test/fixtures/shori-kubun.json", "utf8"), { draft: true });
+  assert.ok(assets.ok);
+  writeFileSync(join(dir, "pc.js"), generateWebComponent(assets.schema, {
+    element: "onto-pc", concepts: ["ShogakuAsset", "IkkatsuOption", "ChushoTokureiOption"],
+    lang: "ja", ruleVersion: "2.1", revisionDate: "2026-12-20",
+  }));
   // Many alternatives come before the one change that works, and Shut owns the disjoint pair.
   const terms = Array.from({ length: 30 }, (_, i) => "T" + i);
   const many = define({ prefix: "https://example.org/many#" }, s => {
@@ -39,7 +45,7 @@ try {
 <style>input, button, select { display: none }</style>
 <onto-shipping id="first"></onto-shipping><onto-shipping id="second"></onto-shipping>
 <onto-policy id="policy"></onto-policy><onto-lines id="lines"></onto-lines><onto-many id="many"></onto-many>
-<div id="late"></div>
+<div id="late"></div><script src="pc.js"></script>
 <script>
 const first = document.getElementById("first"), second = document.getElementById("second");
 const policy = document.getElementById("policy"), lines = document.getElementById("lines");
@@ -95,6 +101,26 @@ try {
   many.shadowRoot.querySelector(".result button").click();
   check(many.shadowRoot.querySelector(".result li")?.textContent.startsWith("open"), "possible change");
   check(many.shadowRoot.querySelector(".tree").textContent.includes("Shut"), "disjoint concept");
+  const pc = document.createElement("onto-pc");
+  document.body.append(pc);
+  const meta = pc.shadowRoot.querySelector(".metadata").textContent;
+  check(meta.includes("2.1") && meta.includes("改定日") && meta.includes("2026-12-20"), "revision metadata");
+  const decision = name => pc.shadowRoot.querySelector('[data-concept="' + name + '"]');
+  pc.value = {acquisition_cost: 150000, short_life: false, lent_not_main: false};
+  const reason = decision("IkkatsuOption").textContent;
+  check(reason.includes("「リース資産か」が未回答です") && !reason.includes("lease_asset"), "label for missing answer");
+  pc.value = {...pc.value, lease_asset: false};
+  const partial = events.at(-1);
+  check(partial.status === "multiple" && partial.results.map(r => r.status).join() === "refuted,entailed,unknown", "independent decisions");
+  check(partial.results[1].missing.length === 0 && partial.results[2].missing.includes("owner/employees"), "individual questions");
+  check(!decision("ChushoTokureiOption").textContent.includes("owner/"), "owner label");
+  pc.value = {...pc.value, acquired_on: "2026-01-02", "owner/blue_return": true, "owner/employees": 20};
+  const full = events.at(-1);
+  check(full.missing.length === 0 && full.results.filter(r => r.status === "entailed").length === 2, "two matching options");
+  check(decision("IkkatsuOption").textContent.includes("200,000") &&
+    !decision("ChushoTokureiOption").textContent.includes("200,000"), "separate reasons for negated conditions");
+  pc.reset();
+  check(events.at(-1).results.every(r => r.status === "unknown"), "reset all judgements");
   const reported = [];
   window.addEventListener("error", e => { reported.push(e.message); e.preventDefault(); });
   const late = document.createElement("onto-shipping");

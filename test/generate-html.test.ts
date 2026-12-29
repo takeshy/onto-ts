@@ -108,6 +108,53 @@ it("rejects invalid targets, failed expectations and unsupported colors before e
   assert.throws(() => generateHTML(schema, { tests: { ...tests, expected: { privateOrder: { Free: "refuted" } } } }), /failing tests/);
 });
 
+it("validates shared subjects, distinct judgements and rule metadata", () => {
+  const rules = schemaFromJSON(JSON.parse(readFileSync("test/fixtures/shori-kubun.json", "utf8")));
+  const concepts = ["IkkatsuOption", "ChushoTokureiOption"];
+  const data = configuration(generateHTML(rules, { concepts, ruleVersion: "v2", revisionDate: "2026-01-02" }));
+  assert.deepEqual(data.concepts, concepts);
+  assert.equal(data.subject, "Asset");
+  assert.equal(data.ruleVersion, "v2");
+  assert.equal(data.revisionDate, "2026-01-02");
+  assert.equal(data.exportedOn, null);
+  assert.throws(() => generateHTML(rules, { concepts: [] }), /distinct/);
+  assert.throws(() => generateHTML(rules, { concepts: [...concepts, "IkkatsuOption"] }), /distinct/);
+  assert.throws(() => generateHTML(rules, { concepts: [...concepts, "SmallBlueBusiness"] }), /shared input/);
+  assert.throws(() => generateHTML(rules, { concepts, concept: "IkkatsuOption" }), /concept or concepts/);
+  assert.throws(() => generateHTML(rules, { concepts, table: { subject: "Asset", rows: [] } }), /table or a concept/);
+  assert.throws(() => generateHTML(rules, { concepts, revisionDate: "2026-02-29" }), /revision date/);
+  const original = configuration(generateHTML(schema));
+  assert.match(original.exportedOn, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(original.ruleId);
+  const versioned = schemaFromJSON({ ...schemaToJSON(schema), version: "2.0" });
+  assert.equal(configuration(generateHTML(versioned)).ruleVersion, "2.0");
+});
+
+it("checks multiple CLI judgements across days and tracks explicit revision dates", () => {
+  const dir = mkdtempSync(join(tmpdir(), "onto-options-"));
+  const cli = fileURLToPath(new URL("../src/node/cli.ts", import.meta.url));
+  try {
+    for (const ext of ["html", "js"]) {
+      const target = join(dir, "pc." + ext);
+      const run = (status: number, ...args: string[]) => {
+        const result = spawnSync(process.execPath, [cli, "generate", "test/fixtures/shori-kubun.json",
+          "--concept", "IkkatsuOption", "--concept", "ChushoTokureiOption", "--rule-version", "2.1",
+          "-o", target, ...(ext === "js" ? ["--element", "onto-pc"] : []), ...args], { encoding: "utf8" });
+        assert.equal(result.status, status, result.stderr || result.stdout);
+      };
+      run(0);
+      const source = readFileSync(target, "utf8");
+      if (ext === "html") assert.deepEqual(configuration(source).concepts, ["IkkatsuOption", "ChushoTokureiOption"]);
+      const old = source.replace(/(exportedOn.{1,6})\d{4}-\d{2}-\d{2}/, "$1" + "1999-01-01");
+      assert.notEqual(old, source);
+      writeFileSync(target, old);
+      run(0, "--check");
+      run(0, "--revision-date", "2026-01-02");
+      run(1, "--check", "--revision-date", "2026-01-03");
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 it("supports repeated rows and requires an explicit judgement for multiple rules", () => {
   const checked = validateOntology(readFileSync("examples/order-lines.md", "utf8"));
   assert.ok(checked.ok);

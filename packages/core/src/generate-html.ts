@@ -4,6 +4,8 @@ import { chooseConcept, chooseSubject } from "./generate-module.ts";
 import { displayLabel, english, type LanguageOptions } from "./language.ts";
 import { css, license, runtime, scriptHash, startHTML } from "./page-assets.js";
 import { mountShadow } from "./page-element.ts";
+import { dateToDay } from "./property.ts";
+import { sha256Hex } from "./sha256.ts";
 import { schemaToJSON } from "./schema-json.ts";
 import type { Schema } from "./schema.ts";
 import { casesOf, evaluateOntologySuite } from "./test-suite.ts";
@@ -12,6 +14,12 @@ export interface GenerateHTMLOptions extends LanguageOptions {
   /** Defaults to the embedded decision table unless a concept is specified. */
   readonly table?: DecisionTable;
   readonly concept?: string;
+  /** Independent judgements sharing one input, in display order. */
+  readonly concepts?: readonly string[];
+  /** Display metadata for the distributed rules. Defaults to the schema version. */
+  readonly ruleVersion?: string;
+  /** YYYY-MM-DD. When omitted, show the export date with a distinct label. */
+  readonly revisionDate?: string;
   readonly subject?: string;
   readonly title?: string;
   readonly description?: string;
@@ -26,8 +34,15 @@ export interface GenerateHTMLOptions extends LanguageOptions {
 }
 
 function target(schema: Schema, options: GenerateHTMLOptions, lang: string) {
-  if (options.table !== undefined && options.concept !== undefined) throw new TypeError("Choose a table or a concept.");
-  const policy = options.concept === undefined ? policyFor(schema, options.table) : undefined;
+  if (options.concepts !== undefined) {
+    if (options.concept !== undefined) throw new TypeError("Choose concept or concepts.");
+    if (!Array.isArray(options.concepts) || !options.concepts.length || new Set(options.concepts).size !== options.concepts.length) {
+      throw new TypeError("Choose one or more distinct concepts.");
+    }
+  }
+  const explicit = options.concepts ?? (options.concept !== undefined ? [options.concept] : undefined);
+  if (options.table !== undefined && explicit) throw new TypeError("Choose a table or a concept.");
+  const policy = !explicit ? policyFor(schema, options.table) : undefined;
   if (policy) {
     const table: DecisionTable = JSON.parse(policy.json);
     if (options.subject !== undefined && options.subject !== table.subject) {
@@ -36,11 +51,15 @@ function target(schema: Schema, options: GenerateHTMLOptions, lang: string) {
     checkFormSubject(policy.schema, table.subject);
     return { rules: policy.schema, table, subject: table.subject, label: lang === "ja" ? "判定結果" : "Decision" };
   }
-  const concept = chooseConcept(schema, options.concept);
-  const subject = chooseSubject(schema, concept, options.subject);
-  const settings = { concept, ...(subject ? { subject } : {}) };
-  checkerForm(schema, { ...settings, lang });
-  const label = displayLabel(schema.conceptMeta(concept), lang) || concept.replace(/([a-z])([A-Z])/g, "$1 $2");
+  const concepts = explicit?.map(name => schema.conceptMeta(name).name) ?? [chooseConcept(schema)];
+  const concept = concepts[0]!;
+  const subjects = new Set(concepts.map(name => chooseSubject(schema, name, options.subject)));
+  if (subjects.size > 1) throw new TypeError(lang === "ja" ? "共通の入力対象を指定してください。" : "Choose a shared input subject.");
+  const [subject] = subjects;
+  const settings = { concept, concepts, ...(subject ? { subject } : {}) };
+  checkerForm(schema, { concept, ...(subject ? { subject } : {}), lang }, concepts);
+  const label = concepts.length > 1 ? (lang === "ja" ? "判定結果" : "Decisions")
+    : displayLabel(schema.conceptMeta(concept), lang) || concept.replace(/([a-z])([A-Z])/g, "$1 $2");
   return { rules: schema, ...settings, label };
 }
 
@@ -55,8 +74,17 @@ function page(schema: Schema, options: GenerateHTMLOptions) {
   }
   const theme = options.theme ?? "#11685e";
   if (!/^#[0-9a-f]{6}$/i.test(theme)) throw new TypeError("Expected a theme color like #11685e.");
+  if (options.revisionDate !== undefined && dateToDay(options.revisionDate) === null) {
+    throw new TypeError(lang === "ja" ? "改定日は YYYY-MM-DD 形式で指定してください。" : "Expected a revision date in YYYY-MM-DD format.");
+  }
+  const definition = schemaToJSON(schema);
+  const ruleVersion = options.ruleVersion?.trim() || schema.version;
+  const now = new Date();
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
   return {
-    definition: schemaToJSON(schema), ...settings, theme, lang,
+    exportedOn: options.revisionDate ? null : today, revisionDate: options.revisionDate,
+    ruleVersion, ruleId: sha256Hex(JSON.stringify([definition, settings.table])).slice(0, 10),
+    definition, ...settings, theme, lang,
     title: options.title?.trim() || schema.title || settings.label,
     description: options.description ?? schema.comment ?? "",
     explanation: options.explanation ?? true, citations: options.citations ?? true,
@@ -66,7 +94,7 @@ function page(schema: Schema, options: GenerateHTMLOptions) {
 
 export type PageData = ReturnType<typeof page>;
 
-/** Generate an offline, interactive document for one judgement or decision table. */
+/** Generate an offline, interactive document for one or more judgements or a decision table. */
 export function generateHTML(schema: Schema, options: GenerateHTMLOptions = {}): string {
   const data = page(schema, options);
   const title = data.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -95,7 +123,13 @@ ${license}
 
 /** Payload of the generated component's decision event. No raw answers are included. */
 export interface DecisionDetail {
-  readonly status: DecisionStatus | "entailed" | "refuted" | "invalid" | "inconsistent";
+  readonly results?: readonly {
+    readonly concept: string;
+    readonly label: string;
+    readonly status: "entailed" | "refuted" | "unknown";
+    readonly missing: readonly string[];
+  }[];
+  readonly status: DecisionStatus | "multiple" | "entailed" | "refuted" | "invalid" | "inconsistent";
   readonly outcome: string | null;
   readonly missing: readonly string[];
   readonly selected: readonly string[];

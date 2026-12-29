@@ -24,11 +24,27 @@ export function openPageExport(schema, lang, basename, tests, download, table) {
   element.spellcheck = false;
   const filename = slug + ".js";
   const targets = choices(defined);
+  if (defined.length > 1) targets["@multiple"] = t("Multiple decisions", "複数の判定");
   if (table) targets["@table"] = t("Decision table", "決定表");
   const concept = field(settings, t("Decision", "判定対象"), "concept", select(targets, table ? "@table" : undefined));
+  const list = el("fieldset", "export-concepts");
+  list.append(el("legend", "", t("Choose two or more decisions", "判定を2つ以上選択")));
+  const checks = defined.map(c => {
+    const row = el("label", "try-all");
+    const check = input("checkbox", c.name, false);
+    check.name = "concepts";
+    row.append(check, el("span", "", displayLabel(c, lang) || c.name));
+    list.append(row);
+    return check;
+  });
+  settings.append(list);
   const subject = field(settings, t("Input type", "入力対象"), "subject",
     select({ "": t("Automatic", "自動選択"), ...choices(concepts) }, ""));
   const title = field(settings, t("Page title", "ページタイトル"), "title", input("text", schema.title, false));
+  const version = field(settings, t("Rule version", "規程の版"), "ruleVersion", input("text", schema.version, false));
+  version.placeholder = t("Blank shows the rule ID", "空欄ならルールIDを表示");
+  const date = field(settings, t("Revision date", "改定日"), "revisionDate", input("date", "", false));
+  settings.append(el("p", "form-note", t("If omitted, the page shows the export date.", "改定日を省略すると出力日が表示されます。")));
   const description = field(settings, t("Description", "説明文"), "description", el("textarea"));
   description.value = schema.comment ?? "";
   const theme = field(settings, t("Accent color", "テーマカラー"), "theme", input("color", "#11685e"));
@@ -45,11 +61,21 @@ export function openPageExport(schema, lang, basename, tests, download, table) {
     row.append(control, captions[key]);
     settings.append(row);
   }
-  const options = () => ({
-    lang, ...(concept.value === "@table" ? { table } : { concept: concept.value, ...(subject.value ? { subject: subject.value } : {}) }),
-    title: title.value, description: description.value, theme: theme.value,
-    ...Object.fromEntries(Object.entries(flags).map(([key, c]) => [key, c.checked])),
-  });
+  function options() {
+    const multiple = concept.value === "@multiple";
+    const selected = checks.filter(c => c.checked).map(c => c.value);
+    if (multiple && selected.length < 2) throw new Error(t("Choose at least two decisions.", "判定を2つ以上選択してください。"));
+    if (!date.validity.valid) throw new Error(t("Check the revision date.", "改定日を確認してください。"));
+    const target = concept.value === "@table" ? { table } : {
+      ...(multiple ? { concepts: selected } : { concept: concept.value }),
+      ...(subject.value ? { subject: subject.value } : {}),
+    };
+    return {
+      lang, ...target, ruleVersion: version.value, ...(date.value ? { revisionDate: date.value } : {}),
+      title: title.value, description: description.value, theme: theme.value,
+      ...Object.fromEntries(Object.entries(flags).map(([key, c]) => [key, c.checked])),
+    };
+  }
   const error = el("div", "fail");
   error.setAttribute("role", "alert");
   const save = button(t("Download HTML", "HTMLを保存"), "primary", () => {
@@ -77,9 +103,11 @@ export function openPageExport(schema, lang, basename, tests, download, table) {
     save.textContent = save.title = component ? t("Download JS", "JSを保存") : t("Download HTML", "HTMLを保存");
     save.setAttribute("aria-label", save.textContent);
     const useTable = concept.value === "@table";
+    list.hidden = concept.value !== "@multiple";
     subject.parentElement.hidden = useTable;
     captions.diagram.textContent = useTable ? t("Show decision table", "決定表を表示") : t("Rule diagram", "判定条件の図解");
-    captions.explanation.textContent = useTable ? t("Row reasoning", "各行の判定理由") : t("Reasoning and suggestions", "判定理由・成立する入力例");
+    captions.explanation.textContent = useTable ? t("Row reasoning", "各行の判定理由")
+      : !list.hidden ? t("Reasoning for each decision", "判定ごとの理由") : t("Reasoning and suggestions", "判定理由・成立する入力例");
     try {
       previewHTML(preview, schema, options(), component ? element.value : undefined);
       snippet.value = component ? `<script src="./${filename}"></script>\n<${element.value}></${element.value}>` : "";

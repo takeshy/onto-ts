@@ -6,7 +6,7 @@ import { decisionGrid } from "./page-table-view.ts";
 import { checkerForm } from "./checker.ts";
 import { InconsistencyError } from "./conflict.ts";
 import type { FormAnswers, FormField } from "./decision-form.ts";
-import { worldFromFacts } from "./facts-json.ts";
+import { pageDecisions, pageReasons } from "./page-decisions.ts";
 import type { DecisionDetail, PageData } from "./generate-html.ts";
 import { InputError, english } from "./language.ts";
 import { ruleGraph } from "./mermaid.ts";
@@ -87,9 +87,9 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
   const { embedded, preview } = options;
   const schema = schemaFromJSON(data.definition);
   const { lang, table } = data;
-  const concept = "concept" in data ? data.concept : undefined;
+  const concepts = "concepts" in data ? data.concepts : [];
   const policy = table ? tableForm(schema, table, lang) : undefined;
-  const form = "concept" in data ? checkerForm(schema, data) : policy!.form;
+  const form = "concept" in data ? checkerForm(schema, data, concepts) : policy!.form;
   const ja = !english(lang);
   const t = (en: string, jp: string) => ja ? jp : en;
   const statusText = {
@@ -115,6 +115,11 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
   }
   const heading = el("div", "intro");
   heading.append(el(embedded ? "h2" : "h1", "", data.title));
+  const metadata = el("div", "metadata");
+  const version = data.ruleVersion ? t("Version ", "規程の版　") + data.ruleVersion : t("Rule ID ", "ルールID　") + data.ruleId;
+  const date = data.revisionDate ? t("Revised ", "改定日　") + data.revisionDate : t("Exported ", "出力日　") + data.exportedOn;
+  metadata.append(el("span", "", version), el("span", "", date));
+  heading.append(metadata);
   if (data.description) heading.append(el("p", "", data.description));
   const panel = el("section", "panel");
   const entry = el("section", "entry");
@@ -136,15 +141,14 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
   const grid = data.diagram && table ? decisionGrid(table, schema, t) : undefined;
   if (grid) root.append(grid.section);
   root.append(more);
-  if (data.diagram && concept) {
+  if (data.diagram && !table) {
     const details = disclosure(t("How this rule works", "判定条件の図解"));
-    details.append(tree(ruleGraph(schema, { concept, lang })));
+    for (const concept of concepts) details.append(tree(ruleGraph(schema, { concept, lang })));
     root.append(details);
   }
   if (!embedded) {
     const footer = el("footer", "", t("Answers stay in this browser.", "入力内容はブラウザ内で処理されます。"));
     footer.prepend(icon("M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"));
-    if (schema.version) footer.append(el("span", "", schema.version));
     root.append(footer);
   }
 
@@ -296,7 +300,7 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
 
   function render(): DecisionDetail {
     const empty = { outcome: null, selected: [], pending: [], conflict: [] };
-    const open = new Set(Array.from(more.querySelectorAll("details[open]"), d => d.className));
+    const open = new Set(Array.from(root.querySelectorAll("details[open]"), d => d.className));
     more.replaceChildren();
     function add(label: string, name: string) {
       const details = disclosure(label);
@@ -342,23 +346,19 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
         row.hidden = !show.checked && hide;
       }
       toggle.hidden = !optional;
-      const names = [...needed].flatMap(key => {
-        const field = controls.get(key)?.field;
-        return field ? [field.group ? field.group + " / " + field.label : field.label] : [];
-      });
-      return names;
     }
     try {
       const { answers, errors } = readAnswers();
       if (errors.length) throw errors[0];
+      const reasons = pageReasons(form, answers);
       if (policy) {
         const evaluation = policy.evaluate(answers);
         const { decision, conflict, missing } = evaluation;
         const { status, selected, pending, outcome, report } = decision;
-        const names = showMissing(missing, answers, status);
+        showMissing(missing, answers, status);
         const join = (list: string[]) => list.join(t(", ", "、"));
         const message = status === "unknown"
-          ? names.length ? t("Still needed: ", "確認が必要な項目　") + join(names)
+          ? missing.length ? reasons.unanswered(missing)
             : t("Waiting for a decision on: ", "確認待ちの規則　") + join(pending)
           : status === "conflict" ? t("Different outcomes at the same priority: ", "同じ優先度で結果が異なる規則　") + join(conflict)
           : status === "noMatch" ? t("No row matched the input.", "条件に一致する行がありません。")
@@ -369,18 +369,45 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
         if (data.explanation) {
           const details = add(t("Row reasoning", "各行の判定理由"), "reason");
           for (const c of report.concepts) {
-            details.append(el("strong", "", c.concept + " · " + statusText[c.status]), el("pre", "", c.explanation));
+            const keys = c.status === "unknown" ? evaluation.missingFor(c.concept) : [];
+            details.append(el("strong", "", (c.label ?? c.concept) + " · " + statusText[c.status]),
+              el("pre", "", reasons.explain(c, keys)));
           }
         }
         const citations = new Map(report.concepts.flatMap(c => c.citations).map(c => [c.id, c]));
         showSources([...citations.values()]);
         return { status, outcome, missing, selected, pending, conflict };
       }
-      const evaluated = form.evaluate(answers);
-      const report = evaluated.concepts[0]!;
-      const names = showMissing(evaluated.missing, answers, report.status);
+      const evaluated = pageDecisions(form, answers);
+      const { reports, results, missing } = evaluated;
+      const unknown = results.some(r => r.status === "unknown");
+      showMissing(missing, answers, unknown ? "unknown" : "complete");
+      if (results.length > 1) {
+        result.dataset.status = "multiple";
+        result.replaceChildren(el("h2", "", data.label));
+        for (const [i, item] of results.entries()) {
+          const card = el("article", "judgement");
+          card.dataset.status = item.status;
+          card.dataset.concept = item.concept;
+          card.append(el("strong", "state", statusText[item.status]), el("h3", "", item.label));
+          if (item.status === "unknown") {
+            card.append(el("p", "", reasons.explain(reports[i]!, item.missing)));
+          } else if (data.explanation) {
+            const details = disclosure(t("Reasoning", "判定理由"));
+            details.className = "reason-" + item.concept;
+            details.open = open.has(details.className);
+            details.append(el("p", "", reasons.explain(reports[i]!, item.missing)));
+            card.append(details);
+          }
+          result.append(card);
+        }
+        const citations = new Map(reports.flatMap(c => c.citations).map(c => [c.id, c]));
+        showSources([...citations.values()]);
+        return { ...empty, status: "multiple", results, missing };
+      }
+      const report = reports[0]!;
       const message = report.status === "unknown"
-        ? names.length ? t("Still needed: ", "確認が必要な項目　") + names.join(t(", ", "、"))
+        ? missing.length ? reasons.unanswered(missing)
           : [...controls.keys()].some(key => !Object.hasOwn(answers, key))
             ? t("Fill in the remaining fields.", "残りの項目を入力してください。")
             : t("These answers do not settle the decision.", "現在の情報では判定できません。")
@@ -388,15 +415,15 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
           : t("The rule is not satisfied.", "条件を満たしていません。");
       verdict(report.status, message);
       if (data.explanation) {
-        add(t("Reasoning", "判定理由"), "reason").append(el("pre", "", report.explanation));
+        const details = add(t("Reasoning", "判定理由"), "reason");
+        details.append(el("pre", "", reasons.explain(report, missing)));
         if (report.status === "refuted") {
           const suggest = button(t("See possible changes", "成立する入力例を見る"), () => {
-            const snapshot = worldFromFacts(schema, evaluated.facts).reason();
-            const changes = snapshot.counterfactuals(form.individual, concept!, { maxChanges: 1, limit: 3, maxTrials: 200 });
+            const changes = evaluated.snapshot.counterfactuals(form.individual, report.concept, { maxChanges: 1, limit: 3, maxTrials: 200 });
             const list = el("ul");
             for (const { changes: [change] } of changes.candidates) {
               if (!change) continue;
-              const group = evaluated.groups.find(g => g.individual === change.individual);
+              const group = reasons.groups.find(g => g.individual === change.individual);
               if (!group && change.individual !== form.individual) continue;
               const prefix = group ? group.key + "/" : "";
               const field = controls.get(prefix + change.property)?.field;

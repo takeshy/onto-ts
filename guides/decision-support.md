@@ -92,6 +92,22 @@ const html = generateHTML(schema, {
 
 任意の `tests` にテストを渡すと出力前に検査します。HTMLには全定義・出典・推論エンジンが入り、テストの入力と期待値は入りません。非表示設定でも元の定義は読めます。回答はブラウザ内で処理され、出典リンクを開くと外部サイトへ移動します。承認や決済では管理下のサーバーで再判定してください。
 
+### 1つの入力で複数の判定を確認する
+
+同時に成立し得る判定を並べるには、Studio の **Webページ → 判定対象 → 複数の判定** で2つ以上選びます。CLI では `--concept` を繰り返します。次の例は動作確認用のサンプルです。
+
+```sh
+npx onto-ts generate test/fixtures/shori-kubun.json --lang ja --subject Asset \
+  --concept ShogakuAsset --concept IkkatsuOption --concept ChushoTokureiOption \
+  --rule-version "デモ 1.0" --revision-date 2026-12-01 -o pc.html
+```
+
+各判定に成立・不成立・未確定のいずれかと、項目名を使った理由や不足項目が表示されます。優先度で結果を選ぶ決定表とは併用できません。入力対象を自動選択できないときは、共通の対象を `--subject` で指定してください。
+
+HTML と Web Component の冒頭には規程の版と改定日が表示されます。版の指定がなければ定義の `version`、それもなければ定義と決定表から作るルールIDを表示します。改定日が不明なら省略してください。代わりに出力日を表示します。`--check` は自動で付けた出力日の差だけを無視します。配布済みファイルの自動更新や最新版の確認は行いません。
+
+Core の `generateHTML` と `generateWebComponent` には `concepts: ["IkkatsuOption", "ChushoTokureiOption"]`、`ruleVersion`、`revisionDate` を指定できます。複数判定の Web Component は `decision` イベントの `detail.status` が `"multiple"` になり、`detail.results` 配列の各要素に `concept`、`label`、`status`、`missing` が入ります。入力エラーと矛盾は従来どおり全体の `invalid`・`inconsistent` で扱います。
+
 ## 既存のページに判定フォームを埋め込む
 
 Studio の **Webページ → 出力形式 → Web Component (.js)** でタグ名を指定し、**JSを保存** を押します。CLI では次のコマンドで生成できます。
