@@ -151,13 +151,20 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   run(["consumer.js"]);
   const cli = (...args) => JSON.parse(run([join(lib, manifest.bin["onto-ts"]), ...args]));
   const skill = join(lib, "skills", "onto-ts");
-  for (const file of ["SKILL.md", "agents/openai.yaml", "references/modeling.md", "references/typescript.md"]) {
+  for (const file of ["SKILL.md", "agents/openai.yaml", "references/modeling.md", "references/typescript.md", "references/web.md"]) {
     assert.ok(existsSync(join(skill, file)), "Missing skill file " + file);
   }
   const rules = join(skill, "assets", "discount.schema.json");
   const cases = join(skill, "assets", "discount.tests.json");
   assert.equal(cli("test", rules, cases, "--coverage").passed, 4);
   assert.equal(cli("question", rules, cases, "--id", "pending", "--concept", "MemberDiscount").property, "member");
+  for (const format of ["html", "js"]) {
+    const args = ["generate", rules, cases, "--concept", "MemberDiscount", "--subject", "Order",
+      "-o", join(consumer, "discount." + format)];
+    if (format === "js") args.push("--element", "onto-discount");
+    assert.equal(cli(...args).ok, true);
+    assert.equal(cli(...args, "--check").ok, true);
+  }
   const sample = name => join(lib, "examples", name);
   const page = join(consumer, "shipping.html");
   assert.equal(cli("generate", sample("shipping.md"), "-o", page).ok, true);

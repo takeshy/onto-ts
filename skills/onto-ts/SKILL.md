@@ -1,6 +1,6 @@
 ---
 name: onto-ts
-description: "Use onto-ts to model policies, validate OKF Markdown or onto-schema/1 drafts, explain three-valued decisions, test revisions and integrate the TypeScript API. onto-ts や Studio での判定ルール作成・検証、未確定の原因調査、判定フォームや決定表の組み込みに使用。"
+description: "Use onto-ts to model policies, test revisions, validate OKF Markdown or onto-schema/1 drafts, explain unknown results, integrate TypeScript or export decision forms and tables as offline HTML or Web Components. onto-ts や Studio での規程のルール化、境界値テスト、未確定の調査、判定フォームや決定表の単一 HTML 出力・既存サイトへの埋め込みに使用。"
 license: Apache-2.0
 ---
 
@@ -11,7 +11,8 @@ Use the project's version of the engine to check the actual rules and facts. Rep
 ## Choose the task
 
 - **Write or revise rules from prose, OKF or other sources.** Read [Modeling and testing](references/modeling.md) for the draft format, citations, Markdown round trips, and regression checks.
-- **Add reasoning to an app.** Read [TypeScript integration](references/typescript.md) for validation, classification, guided input, saved sessions and decision tables.
+- **Add reasoning to an app with its own UI.** Read [TypeScript integration](references/typescript.md) for generated functions, validation, guided input, saved sessions and decision tables.
+- **Deliver an interactive form or decision table.** Read [Web exports](references/web.md) for a standalone HTML file or a Web Component embedded in an existing page. For a policy-to-UI request, model and test the policy first, then generate and verify the requested artifact.
 - **Investigate an existing decision.** Start with the commands below. Identify the actual individual ID and target concept from the data. Keep display labels separate from IDs.
 
 ## Run in the target project

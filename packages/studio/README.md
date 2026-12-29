@@ -11,6 +11,8 @@ Open the printed loopback URL. Add `?lang=ja` for Japanese. The app opens a free
 
 Use **Diagram → Overview** to view every concept in the rule set as one graph, color concepts by a test result with their underlying values, and click any box to edit it (**← Back** returns to the previous view with its open cards and scroll position). Enumerations (`oneOf`) can be edited directly in **Diagram** and selected from lists in conditions and test data.
 
+Use **Test results → Web page** (or **Decision table → Web page**) to preview and export an interactive offline HTML page (`.html`) or an embeddable Web Component (`.js`) for any decision form or table.
+
 Studio releases independently of `onto-ts` and `onto-ts-core`. Use `npx onto-ts-studio@latest` to try the latest release. npm installs a compatible Core automatically.
 
 Use the save icon beside a file to update it in its original format. Ctrl+S (⌘S on Mac) saves the active file on supported browsers. Studio checks for external edits before writing. Use **▾** beside a file for a copy, or beside **Save all** to copy every file. Markdown includes tests. Turtle and JSON-LD contain rules only, and Studio cannot open Turtle files. Browsers without direct file access download a copy. After restoring a revision, save again to write it to disk.

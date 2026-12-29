@@ -1,6 +1,6 @@
 # onto-ts
  
-Classify data with 3-valued logic (`entailed` / `refuted` / `unknown`) from ontology rules, and expose concept methods with full TypeScript type safety.
+Classify data with 3-valued logic from ontology rules — and render the rules, verdicts, and proof trees as Mermaid diagrams.
 
 ## Packages
 
@@ -179,6 +179,57 @@ snap.missingFacts("pc", "ChushoTokureiOption"); // what values/relations would s
 - **Citations**: Register sources in `sources` and reference them from concepts, rules, and properties. `report` collects only the sources used in the proof under `citations`.
 
 Use `snap.aggregate()` to compute the sum, average, minimum, or maximum of integer values. Aggregates do not automatically affect OWL reasoning. To use a result in a rule, supply it as a fact.
+
+## Use a rule in your app
+
+Write a rule and its tests in Studio, then generate a typed function. The app only needs `npm install onto-ts-core`.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.ts
+```
+
+```ts
+import { checkFreeShipping } from "./shipping.ts";
+
+checkFreeShipping({ total: 6000 }).status; // "entailed"
+checkFreeShipping({}).missing;             // ["total"]
+```
+
+This also writes `shipping.test.ts` with the expectations saved in the source. Add `--check` in CI to find outdated files. See [Use a rule in an app as a typed function](guides/decision-support.md#use-a-rule-in-an-app-as-a-typed-function).
+
+## Share a decision form as a web page
+
+In Studio, choose **Test results → Web page**, try the form and select **Download HTML**. You can also run the CLI.
+
+![onto-ts Studio Web page export preview](images/studio-webpage.png)
+
+Choose **Decision table → Web page** to export the table you are editing.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.html
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html
+```
+
+![Exported offline HTML decision table page](images/exported-table.png)
+
+Open `shipping.html` in a browser, enter 4200 and select **See possible changes** to see the difference to 5000. The page works offline and includes the entire schema and its sources. Review them before sharing. [Options and repeated rows](guides/decision-support.md#export-an-offline-decision-form)
+
+## Embed a Web Component
+
+In Studio, open **Web page → Export format → Web Component (.js)**, choose a tag name and select **Download JS**. You can also generate the script from the CLI.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.js --element onto-shipping
+```
+
+Place the script next to your HTML file and add these two lines.
+
+```html
+<script src="./shipping.js"></script>
+<onto-shipping></onto-shipping>
+```
+
+Each instance has its own answers. [Set values and handle decisions](guides/decision-support.md#embed-a-web-component)
 
 ## Test an ontology from the command line
 

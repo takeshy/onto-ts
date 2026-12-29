@@ -1,5 +1,7 @@
 # Integrate onto-ts in an application
 
+For a ready-made form, see [Web exports](web.md) for `generateHTML` and `generateWebComponent`. Use the APIs below when the app owns the UI.
+
 ## Generate a function for one judgement
 
 When an app needs one verdict from flat inputs, generate it instead of wiring the API by hand. Requires a version whose `npx --no-install onto-ts --help` lists `generate`, and `onto-ts-core` in the app.

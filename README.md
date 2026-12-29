@@ -203,12 +203,16 @@ This also writes `shipping.test.ts` with the expectations saved in the source. A
 
 In Studio, choose **Test results → Web page**, try the form and select **Download HTML**. You can also run the CLI.
 
+![onto-ts Studio Web page export preview](docs/images/studio-webpage.png)
+
 Choose **Decision table → Web page** to export the table you are editing.
 
 ```bash
 npx onto-ts generate examples/shipping.md -o shipping.html
 npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html
 ```
+
+![Exported offline HTML decision table page](docs/images/exported-table.png)
 
 Open `shipping.html` in a browser, enter 4200 and select **See possible changes** to see the difference to 5000. The page works offline and includes the entire schema and its sources. Review them before sharing. [Options and repeated rows](docs/guides/decision-support.md#export-an-offline-decision-form)
 

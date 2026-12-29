@@ -73,16 +73,13 @@ Open the **Test data** tab to manage test cases alongside your rules:
 - **Test generators & exports** (bottom of **Test results**):
   - **+ Add boundary tests**: Generates cases immediately below, on, and above integer and date thresholds (e.g., `4999`, `5000`, `5001`).
   - **+ Combinations**: Generates combined boundary, boolean, vocabulary, and missing-value cases (up to 128 attempts) to exercise **Condition coverage** and **MC/DC**.
-  - Choose **Web page** to pick a judgement, input type, title, description and accent color. Try the interactive preview, then select **Download HTML**. Failing tests block export. The file includes all rules and sources and excludes preview answers.
-  - Choose **Decision table → Web page** to export the table you are editing.If the Markdown contains a decision table, **Web page** selects it by default. You can switch to an individual concept.
-  - To embed a form, choose **Web page → Export format → Web Component (.js)**. Enter a tag name, select **Download JS**, place the file next to your HTML and paste the embed code. The preview and component omit the header, footer and print button.
   - **Save types .ts**: Downloads standalone TypeScript type definitions for your ontology's facts and tests.
 
 > **Important**: Generated tests use the current rules to fill in expectations. Always review them against your specification before saving.
 
 ---
 
-## 5. Interactive Decision Form & Decision Table
+## 5. Interactive Decision Form, Decision Table & Web Page Export
 
 ### Decision Form (`Try form`)
 
@@ -101,9 +98,22 @@ Click **Try form** in the **Test results** toolbar to test rules interactively l
 
 Click **Decision table** in the **Test results** toolbar to author prioritized policy rows and exclusions on top of functional data properties:
 
-- Enter a **Rule ID**, **Priority** (higher numbers win), condition cells (`true`, `5000`, `>=5000 <8000`, or blank for any), **Exclude** (`outcome: null`), **Outcome**, and optional **Source IDs**.
+- Enter a **Rule ID**, **Priority** (higher numbers win), condition cells (`true`, `5000`, `>=5000 <8000`, or blank for any), **Exclude** (`outcome: null`), **Outcome**, and optional **Source IDs**. Conditions, rows, and sources of a table embedded in the document can also be edited directly, and edits persist across language switches and other changes.
 - Select a test individual under **Test data** to see which row wins (highlighted in green) and inspect **Diagnostics** for overlaps, conflicts, gaps, or shadowed rows.
-- Click **Open table** / **Save table JSON** to load or keep outcomes and priorities in JSON, **Export ontology** to save Markdown with OWL row predicates and an embedded `decision-table` block, or **Report MD** / **Report HTML** to export a decision report.
+- Click **Open table** / **Save table JSON** to load or keep outcomes and priorities in JSON, **Export ontology** to save Markdown with OWL row predicates and an embedded `decision-table` block, or **Report MD** / **Report HTML** and **Web page** to export reports or interactive pages.
+
+### Exporting Web Pages & Web Components (`Web page`)
+
+![onto-ts Studio Web page export preview](images/studio-webpage.png)
+
+Click **Web page** in **Test results** (or **Decision table → Web page**) to preview and export a standalone offline HTML page or an embeddable Web Component (`.js`):
+
+- **Standalone HTML (`.html`)**: Pick the decision target, input type, page title, description, accent color, and visible sections (reasoning & suggestions, sources, rule diagram, Print / PDF). Try the interactive preview on the right, then click **Download HTML**. Failing tests block export. Preview answers are excluded, but the file includes all rules and sources — review them before sharing.
+- **Exporting decision tables**: Use **Decision table → Web page** to export the table you are editing. If the Markdown contains an embedded decision table, **Web page** selects it by default (you can still switch to an individual concept). The exported page highlights selected rows, pending checks, and conflicts.
+
+![Exported offline HTML decision table page](images/exported-table.png)
+
+- **Web Component (`.js`)**: To embed a form or table in an existing site, choose **Export format → Web Component (.js)**, enter a custom element tag name (e.g., `onto-shipping`), and click **Download JS**. Place the script next to your HTML and paste the embed snippet (`<script>` and custom tag). The header, footer, and print button are omitted, and each instance exposes `.value`, `.reset()`, and a `decision` event.
 
 ---
 

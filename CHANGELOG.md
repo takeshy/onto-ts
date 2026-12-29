@@ -1,6 +1,9 @@
 # Changelog / 変更履歴
 
-## Unreleased
+## onto-ts-core 1.5.0 · onto-ts-studio 1.6.0 · onto-ts 1.5.0
+
+- The bundled `onto-ts` skill now covers generating and checking offline HTML forms and Web Components, including decision tables.
+- 同梱の `onto-ts` スキルに、判定フォームや決定表を単一 HTML・Web Component として出力し、動作を確認する手順を追加しました。
 
 - Studio, `generateWebComponent()` and `generate -o shipping.js --element onto-shipping` export a single script for embedding a form or decision table. Each instance exposes `.value`, `.reset()` and a `decision` event.
 - Studio、`generateWebComponent()`、`generate -o shipping.js --element onto-shipping` で判定フォームや決定表を単一 JS に書き出せます。埋め込み先から `.value` と `.reset()` で各フォームを操作し、`decision` イベントで結果を受け取れます。

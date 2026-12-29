@@ -1,6 +1,6 @@
 # onto-ts-core
 
-TypeScript ontology engine for Node.js and browsers. This ESM package has no runtime dependencies. It includes inference, enumerations (`oneOf`) and closed vocabularies (`v.distinct()`), schema and fact validation, JSON-LD, Mermaid diagrams (`schemaToMermaid` / `snapshotToMermaid`), rule composition, test suites and decision tables.
+TypeScript ontology engine for Node.js and browsers. This ESM package has no runtime dependencies. It includes inference, enumerations (`oneOf`) and closed vocabularies (`v.distinct()`), schema and fact validation, JSON-LD, Mermaid diagrams (`schemaToMermaid` / `snapshotToMermaid`), typed checker generation (`generateModule` / `createChecker`), offline HTML pages and Web Components (`generateHTML` / `generateWebComponent`), rule composition, test suites and decision tables.
 
 ```ts
 import { define } from "onto-ts-core";
