@@ -63,6 +63,31 @@ switch (result.status) {
 - The test file imports the module with its `.ts` extension, which Node.js 22.18 or later runs directly. To type-check it with `tsc`, enable `allowImportingTsExtensions`.
 - From TypeScript, use `generateModule(schema, { tests, source })`. `createChecker(definition, { concept, subject })` returns the same function without generating code.
 
+## Export an offline decision form
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.html
+npx onto-ts generate examples/order-lines.md --concept Pair -o pair.html
+```
+
+Open `pair.html`, enter a quantity, choose **+ Add row**, then enter another quantity. Confirm the list is complete only when every line is present. The result can now confirm exactly two lines. Empty rows do not count. Flat forms show answered fields and the inputs still needed. Choose **Show all fields** to see other inputs.
+
+- Use `--concept` when several judgements exist and `--subject` to specify the input type. The page evaluates one concept and omits decision tables.
+- Set `--title`, `--description` and `--theme "#11685e"` to customize the page. Use `--no-explanation`, `--no-citations`, `--no-diagram` and `--no-print` to hide reasoning and suggestions, sources, the diagram or the print button.
+- Failing tests block export. Add `--check` with the same options to compare the page without writing. Differences exit with code 1.
+
+```ts
+import { generateHTML } from "onto-ts-core";
+
+const html = generateHTML(schema, {
+  concept: "FreeShipping", subject: "Order", title: "Free shipping",
+  description: "Enter your order total.", theme: "#11685e",
+  explanation: true, citations: true, diagram: true, print: true,
+});
+```
+
+Pass optional `tests` to check expectations before export. The file includes the engine, all definitions and sources, even when hidden. Test inputs and expectations stay out of the HTML. Answers stay in the browser. Following a source link opens an external site. Recheck decisions on a trusted server before approving requests or processing payments.
+
 ## Input fields and proposed changes
 
 Use the schema and world from the shipping example.

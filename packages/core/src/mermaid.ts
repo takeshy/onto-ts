@@ -33,6 +33,17 @@ export function snapshotToMermaid(snapshot: Snapshot, id: string, options: Merma
 }
 
 function diagram(schema: Schema, options: MermaidOptions, context?: { snapshot: Snapshot; id: string }): string {
+  const graph = ruleGraph(schema, options, context);
+  const nodes = graph.nodes.map(({ id, caption, status }) =>
+    '  ' + id + '["' + escapeLabel(caption) + '"]' + (status ? ":::" + status : ""));
+  const edges = graph.edges.map(({ from, to, label }) =>
+    "  " + from + " -->" + (label ? '|"' + label + '"|' : "") + " " + to);
+  const classes = context ? Object.entries(styles).map(([key, css]) => "  classDef " + key + " " + css) : [];
+  return ["graph LR", ...nodes, ...edges, ...classes].join("\n");
+}
+
+/** Raw labels and links shared by the text export and the offline HTML tree. */
+export function ruleGraph(schema: Schema, options: MermaidOptions, context?: { snapshot: Snapshot; id: string }) {
   const model = schemaToJSON(schema);
   const en = english(options.lang);
   const labels = options.labels ?? {};
@@ -41,7 +52,8 @@ function diagram(schema: Schema, options: MermaidOptions, context?: { snapshot: 
   const property = (name: string) => custom(name) ?? model.properties?.[name]?.label ?? name;
   const statusNames = en ? { entailed: "Met", refuted: "Not met", unknown: "Unknown" }
     : { entailed: "成立", refuted: "不成立", unknown: "未確定" };
-  const nodes: string[] = ["graph LR"], edges: string[] = [];
+  const nodes: { id: string; caption: string; status: ClassificationStatus | undefined }[] = [];
+  const edges: { from: string; to: string; label: string }[] = [];
   const ids = new Map<string, string>();
   // schemaToJSON records a disjoint pair once. Follow it from either end,
   // leaving the edge itself to the concept that owns the serialized entry.
@@ -55,13 +67,13 @@ function diagram(schema: Schema, options: MermaidOptions, context?: { snapshot: 
     }
   }
   const node = (label: string, status?: ClassificationStatus) => {
-    const id = "n" + nodes.length;
+    const id = "n" + (nodes.length + 1);
     const caption = status ? label + " · " + statusNames[status] : label;
-    nodes.push('  ' + id + '["' + escapeLabel(caption) + '"]' + (status ? ":::" + status : ""));
+    nodes.push({ id, caption, status });
     return id;
   };
   const link = (from: string, to: string, label = "") => {
-    edges.push("  " + from + " -->" + (label ? '|"' + label + '"|' : "") + " " + to);
+    edges.push({ from, to, label });
   };
   const literal = (value: string | number | boolean) =>
     typeof value === "boolean" ? (en ? String(value) : value ? "はい" : "いいえ") : String(value);
@@ -115,6 +127,5 @@ function diagram(schema: Schema, options: MermaidOptions, context?: { snapshot: 
   }
   if (options.concept !== undefined) visit(options.concept, true);
   else for (const name of Object.keys(model.concepts)) visit(name, true);
-  const classes = context ? Object.entries(styles).map(([key, css]) => "  classDef " + key + " " + css) : [];
-  return [...nodes, ...edges, ...classes].join("\n");
+  return { nodes, edges };
 }

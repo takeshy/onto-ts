@@ -63,6 +63,31 @@ switch (result.status) {
 - テストは `.ts` 付きでモジュールを読み込み、Node.js 22.18 以降でそのまま動きます。`tsc` で型検査するときは `allowImportingTsExtensions` を有効にしてください。
 - TypeScript からは `generateModule(schema, { tests, source })` を使います。`createChecker(definition, { concept, subject })` なら、コードを生成せずに同じ関数を得られます。
 
+## 判定フォームを単一HTMLで書き出す
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.html --lang ja --title "送料無料の判定"
+npx onto-ts generate examples/order-lines.md --concept Pair -o pair.html --lang ja
+```
+
+ブラウザで `pair.html` を開き、数量を入れ、**＋ 行を追加** でもう1行入力します。明細がすべて揃ったときだけ一覧の確認欄で「はい」を選ぶと、ちょうど2行あることが確定します。空の行は数えません。単一項目のフォームでは入力済みの値と判定に必要な項目を表示します。**すべての項目を表示** でほかの項目も確認できます。
+
+- 複数の判定がある場合は `--concept`、入力対象を指定する場合は `--subject` を使います。決定表は実行しません。
+- `--description` と `--theme "#11685e"` で説明文と色を指定できます。`--no-explanation`、`--no-citations`、`--no-diagram`、`--no-print` で理由と変更例、出典、図解、印刷ボタンを個別に非表示にできます。
+- テストが失敗した場合は書き出しません。`--check` では同じ引数から再生成した内容を既存ファイルと比較し、差があれば終了コード 1 を返します。
+
+```ts
+import { generateHTML } from "onto-ts-core";
+
+const html = generateHTML(schema, {
+  concept: "FreeShipping", subject: "Order", lang: "ja", title: "送料無料の判定",
+  description: "注文金額を入力してください。", theme: "#11685e",
+  explanation: true, citations: true, diagram: true, print: true,
+});
+```
+
+任意の `tests` にテストを渡すと出力前に検査します。HTMLには全定義・出典・推論エンジンが入り、テストの入力と期待値は入りません。非表示設定でも元の定義は読めます。回答はブラウザ内で処理され、出典リンクを開くと外部サイトへ移動します。承認や決済では管理下のサーバーで再判定してください。
+
 ## 入力項目と判定を変える条件
 
 サンプルと同じ `schema` と `world` を使う例です。

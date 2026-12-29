@@ -73,6 +73,7 @@ Open the **Test data** tab to manage test cases alongside your rules:
 - **Test generators & exports** (bottom of **Test results**):
   - **+ Add boundary tests**: Generates cases immediately below, on, and above integer and date thresholds (e.g., `4999`, `5000`, `5001`).
   - **+ Combinations**: Generates combined boundary, boolean, vocabulary, and missing-value cases (up to 128 attempts) to exercise **Condition coverage** and **MC/DC**.
+  - Choose **Web page** to pick a judgement, input type, title, description and accent color. Try the interactive preview, then select **Download HTML**. Failing tests block export. The file includes all rules and sources and excludes preview answers.
   - **Save types .ts**: Downloads standalone TypeScript type definitions for your ontology's facts and tests.
 
 > **Important**: Generated tests use the current rules to fill in expectations. Always review them against your specification before saving.

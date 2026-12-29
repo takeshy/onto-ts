@@ -1,0 +1,78 @@
+:root, :host {
+  color-scheme: light;
+  --ink: #1c302f; --muted: #596966; --line: #dbe2dd; --paper: #f6f8f5;
+  background: var(--paper); color: var(--ink);
+  font: 16px/1.55 system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+main { max-width: 1000px; margin: auto; padding: 0 32px 38px; overflow-wrap: anywhere; container-type: inline-size }
+header, .row, button, footer, .brand, .badge, .toggle { display: flex; align-items: center; gap: 8px }
+header, .row { justify-content: space-between }
+header { height: 80px; border-bottom: 1px solid var(--line) }
+.brand { font-size: 20px; letter-spacing: -.05em }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.brand svg { width: 32px; height: 32px; color: white; background: color-mix(in srgb, var(--accent) 78%, black); border-radius: 10px; padding: 2px }
+button, input, select { font: inherit; color: inherit }
+button { cursor: pointer; background: none; border: 0; padding: 5px 0; color: var(--muted); font-size: 14px; font-weight: 550 }
+button:hover, summary:hover, a { color: color-mix(in srgb, var(--accent) 70%, black) }
+button:hover { text-decoration: underline }
+button:disabled { cursor: default; opacity: .65 }
+.print { border: 1px solid #ccd6d1; border-radius: 8px; background: white; padding: 8px 14px; color: var(--ink) }
+.intro { padding: clamp(30px, 6cqw, 58px) 0 32px }
+h1 { font-size: clamp(32px, 5.5cqw, 48px); line-height: 1.24; letter-spacing: -.04em; font-weight: 680; text-wrap: balance }
+.intro p { color: var(--muted); margin-top: 12px; white-space: pre-line }
+.panel { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 5px 18px #16372a06; margin-bottom: 26px }
+.entry, .result { min-width: 0; padding: clamp(22px, 4cqw, 38px) }
+h2 { font-size: 18px; letter-spacing: -.02em; font-weight: 650 }
+.field, fieldset { display: block; font-weight: 550; font-size: 14px; margin: 22px 0 0 }
+fieldset { min-width: 0; border: 1px solid var(--line); padding: 0 16px 18px; border-radius: 12px }
+legend { padding: 0 6px }
+legend button { display: inline-flex; margin-left: 10px }
+.add { margin-top: 8px }
+input:not([type=checkbox]), select { display: block; appearance: auto; width: 100%; border: 1px solid #b6c4bf; background: white; padding: 12px 14px; margin-top: 8px; border-radius: 9px; font-size: 16px; font-weight: 400 }
+input::placeholder { color: #73807d }
+input[type=checkbox] { accent-color: var(--accent); margin: 0; width: 16px; height: 16px }
+.toggle { color: var(--muted); margin-top: 18px; font-size: 14px; cursor: pointer }
+[hidden] { display: none }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, #7489b7); outline-offset: 2px }
+[aria-invalid=true] { border-color: #ae3d32 !important }
+.result { background: color-mix(in srgb, var(--accent) 8%, white); border-radius: 0 19px 19px 0; border-left: 1px solid var(--line) }
+.result h2 { color: color-mix(in srgb, var(--accent) 55%, #112722) }
+.badge { width: fit-content; color: #895210; font-weight: 650; font-size: 25px; letter-spacing: -.025em; margin: 24px 0 10px; line-height: 1.3; gap: 12px }
+.badge svg { width: 35px; height: 35px; border-radius: 50%; padding: 7px; background: #fde9bd }
+.result[data-status=entailed] .badge { color: #136348 }
+.result[data-status=entailed] .badge svg { background: #c6efdc }
+.result:not([data-status=unknown],[data-status=entailed]) .badge { color: #a33227 }
+.result:not([data-status=unknown],[data-status=entailed]) .badge svg { background: #f9dcd6 }
+.result p { font-size: 15px; white-space: pre-line }
+.result button { color: inherit; text-decoration: underline; text-underline-offset: 4px; margin-top: 12px }
+details { border-bottom: 1px solid var(--line) }
+summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 19px 3px; font-weight: 600; cursor: pointer }
+summary::-webkit-details-marker { display: none }
+summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg); margin-right: 8px }
+details[open] summary::after { transform: rotate(225deg) }
+pre, details p { margin: 0 0 20px; color: var(--muted); white-space: pre-wrap; font: inherit; font-size: 15px; line-height: 1.8 }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0 }
+.tree { padding-bottom: 24px; font-size: 14px }
+.tree span { display: inline-block; padding: 7px 13px; border: 1px solid var(--line); background: white; border-radius: 8px }
+.tree > li > span { border-color: var(--accent); font-weight: 600 }
+.tree ul { border-left: 1px solid #a4bcb2; margin-left: 13px }
+.tree ul li { position: relative; padding: 12px 0 0 20px }
+.tree ul li::before { content: ""; position: absolute; top: 30px; left: 0; width: 15px; border-top: 1px solid #a4bcb2 }
+.tree small { color: var(--muted); margin-right: 10px }
+footer { color: var(--muted); font-size: 13px; margin: 32px 0 0 }
+footer span { margin-left: auto }
+@container (max-width: 650px) {
+  .panel { display: block }
+  .result { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 19px 19px }
+  header { height: 66px }
+}
+@media (max-width: 640px) { main { padding-inline: 16px } }
+@media print {
+  body { background: white }
+  button, .toggle, footer { display: none }
+  main { padding: 0 }
+  .panel, details { box-shadow: none; break-inside: avoid }
+  .result { print-color-adjust: exact }
+}

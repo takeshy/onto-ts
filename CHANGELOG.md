@@ -1,5 +1,10 @@
 # Changelog / 変更履歴
 
+## Unreleased
+
+- Studio's **Web page** preview, `generateHTML()` and `onto-ts generate rules.md -o rules.html` export an interactive offline decision form with its rules, explanations and sources.
+- Studio の **Webページ**、`generateHTML()`、`onto-ts generate rules.md -o rules.html` で、判定理由・出典・図解を確認できるオフラインの判定フォームを単一HTMLとして書き出せます。
+
 ## onto-ts-core 1.4.0 · onto-ts 1.4.0
 
 - `npx onto-ts generate rules.md -o rules.ts` writes one judgement as a typed function with its definition, and a `node:test` file that keeps the original expectations. `--check` finds outdated files in CI.

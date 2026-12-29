@@ -180,6 +180,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     $("run-label").textContent = t.run;
     $("boundaries").textContent = t.boundaries;
     $("types").textContent = t.saveTypes;
+    $("web-page").textContent = lang === "ja" ? "Webページ" : "Web page";
   }
 
   const inList = () => tab === "tests" && !rawTests;
@@ -232,9 +233,9 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
       try { await action(); } catch (error) { message(error.message); }
     };
   }
-  function download(filename, contents) {
+  function download(filename, contents, mime = "text/plain") {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
+    link.href = URL.createObjectURL(new Blob([contents], { type: mime + ";charset=utf-8" }));
     link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
@@ -368,7 +369,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     linkedModule = undefined;
     shown = [];
     $("diagram").disabled = $("tests").disabled = false;
-    $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("types").disabled = true;
+    $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("web-page").disabled = $("types").disabled = true;
     try {
       if (lastValidation?.text !== content.definition || lastValidation.lang !== lang) {
         lastValidation = { text: content.definition, lang, result: validateOntology(content.definition, { draft: true, lang }) };
@@ -400,6 +401,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
       cases = Array.isArray(parsed) ? parsed : [parsed];
       const blocks = cases.map(item => JSON.stringify(item));
       const suite = runTests(schema, blocks);
+      $("web-page").disabled = !!cases.length && !!suite.failed;
       const comparison = baseline && content.definition !== baselineDefinition && cases.length
         ? compareResults(runTests(baseline, blocks), suite) : null;
       const invalid = suite.errors.filter(e => e.code !== "no_expectations");
@@ -660,7 +662,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     content[tab] = input.value;
     folder.remember();
     changed();
-    $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("types").disabled = true;
+    $("save").disabled = $("table").disabled = $("try-form").disabled = $("combinations").disabled = $("boundaries").disabled = $("web-page").disabled = $("types").disabled = true;
     message();
     paint();
     clearTimeout(timer);
@@ -704,6 +706,12 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     },
   });
   $("types").onclick = safe(() => ready() && download(basename + ".ts", generateTypes(schema)));
+  $("web-page").onclick = safe(async () => {
+    const { openPageExport } = await import("/dist/editor-page.js");
+    if (emptyProject() || !ready()) return;
+    if (timer !== undefined) render();
+    if (!$("web-page").disabled) openPageExport(schema, lang, basename, cases, download);
+  });
   function addTests(generated, combination = false) {
     const tests = newTests(schema, cases, generated);
     if (!tests.length) return message(combination

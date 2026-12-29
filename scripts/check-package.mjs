@@ -54,7 +54,7 @@ async function checkEditor(name, args) {
     ]);
     const url = String(data).trim();
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-    for (const path of ["", "start.js", "app.js", "examples/shipping.md", "dist/editor-view.js", "dist/editor-overview.js",
+    for (const path of ["", "start.js", "app.js", "examples/shipping.md", "dist/editor-page.js", "core/page-assets.js", "dist/editor-view.js", "dist/editor-overview.js",
       "assistant.js", "dist/editor-chats.js", "dist/editor-markdown.js", "dist/markdown-it.js",
       "dist/editor-library.js", "dist/editor-context.js", "dist/editor-resources.js", "dist/onto-skill.js", "dist/pdfjs.js",
       "history.js", "dist/editor-history.js", "dist/editor-revision-graph.js", "dist/editor-files.js", "dist/editor-recovery.js", "dist/editor-projects.js",
@@ -159,6 +159,10 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   assert.equal(cli("test", rules, cases, "--coverage").passed, 4);
   assert.equal(cli("question", rules, cases, "--id", "pending", "--concept", "MemberDiscount").property, "member");
   const sample = name => join(lib, "examples", name);
+  const page = join(consumer, "shipping.html");
+  assert.equal(cli("generate", sample("shipping.md"), "-o", page).ok, true);
+  assert.equal(cli("generate", sample("shipping.md"), "-o", page, "--check").ok, true);
+  assert.match(read(page), /<script type="application\/json" id="rules">/);
   const policy = sample("purchase-policy.md"), table = sample("purchase-table.json");
   assert.equal(cli("test", policy).passed, 12);
   assert.equal(cli("table", policy, "--table", table, "--id", "specialItem").outcome, "manager");

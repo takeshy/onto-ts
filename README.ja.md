@@ -199,6 +199,16 @@ checkFreeShipping({}).missing;             // ["total"]
 
 元のファイルにある期待値を引き継いだ `shipping.test.ts` も作られます。CI では `--check` を付けると再生成忘れを検出できます。詳しくは[判定を型付き関数としてアプリに組み込む](guides/decision-support.md)を参照してください。
 
+## 判定フォームをWebページで配布する
+
+Studio の **テスト結果 → Webページ** で入力と判定を試し、**HTMLを保存** を押します。CLI でも同じ形式で出力できます。
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.html --lang ja --title "送料無料の判定"
+```
+
+`shipping.html` をブラウザで開くと、オフラインで判定できます。4,200 を入力して **成立する入力例を見る** を押すと、5,000 までの差額が表示されます。ファイルには全定義と出典が含まれるため、共有前に内容を確認してください。[設定と明細行の例](guides/decision-support.md)
+
 ## CLI でオントロジーをテストする
 
 リポジトリで次のコマンドを実行すると、サンプルに保存された3件の判定と、ルール・概念の網羅状況を確認できます。

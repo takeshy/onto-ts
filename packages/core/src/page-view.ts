@@ -1,0 +1,306 @@
+/// <reference lib="dom" />
+/// <reference lib="dom.asynciterable" />
+import { checkerForm } from "./checker.ts";
+import { InconsistencyError } from "./conflict.ts";
+import type { FormField } from "./decision-form.ts";
+import { worldFromFacts } from "./facts-json.ts";
+import type { PageData } from "./generate-html.ts";
+import { InputError, english } from "./language.ts";
+import { ruleGraph } from "./mermaid.ts";
+import type { PropertyValue } from "./property.ts";
+import { schemaFromJSON } from "./schema-json.ts";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+}
+
+function button(text: string, action: () => void, cls = "") {
+  const b = el("button", cls, text);
+  b.type = "button";
+  b.onclick = action;
+  return b;
+}
+
+function disclosure(label: string) {
+  const box = el("details");
+  box.append(el("summary", "", label));
+  return box;
+}
+
+function icon(path: string) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const line = document.createElementNS(svg.namespaceURI, "path");
+  line.setAttribute("d", path);
+  svg.append(line);
+  return svg;
+}
+
+/** Reuse the diagram's raw labels. A shared or cyclic reference is expanded just once. */
+function tree(graph: ReturnType<typeof ruleGraph>) {
+  const nodes = new Map(graph.nodes.map(n => [n.id, n.caption]));
+  const inputs = new Map<string, typeof graph.edges>();
+  for (const edge of graph.edges) {
+    const list = inputs.get(edge.to) ?? [];
+    list.push(edge);
+    inputs.set(edge.to, list);
+  }
+  const seen = new Set<string>();
+  function branch(id: string, label = "") {
+    const part = el("li");
+    if (label) part.append(el("small", "", label));
+    part.append(el("span", "", nodes.get(id)));
+    if (!seen.has(id) && inputs.has(id)) {
+      seen.add(id);
+      const list = el("ul");
+      for (const edge of inputs.get(id)!) list.append(branch(edge.from, edge.label));
+      part.append(list);
+    }
+    return part;
+  }
+  const list = el("ul", "tree");
+  list.append(branch(graph.nodes[0]!.id));
+  return list;
+}
+
+export function mountPage(root: HTMLElement, data: PageData, preview = false) {
+  const schema = schemaFromJSON(data.definition);
+  const form = checkerForm(schema, data);
+  const { lang, concept } = data;
+  const ja = !english(lang);
+  const t = (en: string, jp: string) => ja ? jp : en;
+  const statusText = {
+    entailed: t("Met", "成立"), refuted: t("Not met", "不成立"), unknown: t("Undetermined", "未確定"),
+    inconsistent: t("Conflicting answers", "入力に矛盾があります"), invalid: t("Check your input", "入力を確認してください"),
+  };
+  root.lang = lang;
+  root.style.setProperty("--accent", data.theme);
+  const bar = el("header");
+  const brand = el("strong", "brand", "onto-ts");
+  brand.prepend(icon("M6 16L12 6l6 10ZM6 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4M12 4a2 2 0 1 0 0 4 2 2 0 1 0 0-4M18 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4"));
+  bar.append(brand);
+  if (data.print) {
+    const print = button(t("Print / PDF", "印刷・PDF保存"), () => window.print(), "print");
+    print.prepend(icon("M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"));
+    print.disabled = preview;
+    bar.append(print);
+  }
+  const heading = el("div", "intro");
+  heading.append(el("h1", "", data.title));
+  if (data.description) heading.append(el("p", "", data.description));
+  const panel = el("section", "panel");
+  const entry = el("section", "entry");
+  const head = el("div", "row");
+  const fields = el("div", "fields");
+  const result = el("section", "result");
+  result.setAttribute("aria-live", "polite");
+  const more = el("section", "more");
+  const reset = button(t("Reset", "リセット"), () => {
+    rows.clear();
+    draw(true);
+  });
+  reset.prepend(icon("M4 10a8 8 0 1 1 1 7M4 4v6h6"));
+  head.append(el("h2", "", t("Your details", "入力項目")), reset);
+  entry.append(head, fields);
+  panel.append(entry, result);
+  root.append(bar, heading, panel, more);
+  if (data.diagram) {
+    const details = disclosure(t("How this rule works", "判定条件の図解"));
+    details.append(tree(ruleGraph(schema, { concept, lang })));
+    root.append(details);
+  }
+  const footer = el("footer", "", t("Answers stay in this browser.", "入力内容はブラウザ内で処理されます。"));
+  footer.prepend(icon("M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"));
+  if (schema.version) footer.append(el("span", "", schema.version));
+  root.append(footer);
+
+  const rows = new Set<string>();
+  type Control = HTMLInputElement | HTMLSelectElement;
+  const controls = new Map<string, { field: FormField; control: Control; row: HTMLElement }>();
+  const show = el("input");
+  show.type = "checkbox";
+  const toggle = el("label", "toggle", t("Show all fields", "すべての項目を表示"));
+  toggle.prepend(show);
+  show.onchange = update;
+  entry.append(toggle);
+
+  function controlFor(field: FormField): Control {
+    if (field.choices || (field.type === "boolean" && !field.multiple)) {
+      const select = el("select");
+      select.multiple = field.multiple;
+      if (!select.multiple) select.add(new Option(t("Unanswered", "未回答"), ""));
+      const choices = field.choices ?? [{ value: "true", label: t("Yes", "はい") }, { value: "false", label: t("No", "いいえ") }];
+      for (const { value, label } of choices) select.add(new Option(label, value));
+      return select;
+    }
+    const input = el("input");
+    input.type = field.multiple ? "text" : field.type === "integer" ? "number" : field.type === "date" ? "date" : "text";
+    input.placeholder = field.multiple ? t("JSON array", "JSON 配列") :
+      field.type === "integer" ? t("Enter an integer", "整数を入力") : t("Enter a value", "値を入力");
+    return input;
+  }
+
+  function read(control: Control, field: FormField): PropertyValue | undefined {
+    const raw = control.value;
+    if (!control.validity.valid) throw new Error(field.label + t(" has an invalid value.", " の値が正しくありません。"));
+    if (control instanceof HTMLSelectElement && field.multiple) {
+      return control.selectedOptions.length ? Array.from(control.selectedOptions, o => o.value) : undefined;
+    }
+    if (!raw) return undefined;
+    if (field.multiple) {
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) throw new Error(t("Enter a JSON array.", "JSON 配列を入力してください。"));
+      return list;
+    }
+    if (field.type === "integer") return Number(raw);
+    if (field.type === "boolean") return raw === "true";
+    return raw;
+  }
+
+  // Keep controls alive while typing. Only structural changes rebuild the layout.
+  function draw(clear = false) {
+    const old = new Map(controls);
+    controls.clear();
+    fields.replaceChildren();
+    if (clear) show.checked = false;
+    const layout = form.layout({}, [...rows]);
+    const matched = (key: string) => key.replace(/\[\d+\]$/, "");
+    function group(parent: HTMLElement, path: string) {
+      const repeats = new Map<string, string>();
+      for (const g of layout.groups.filter(g => g.parent === path)) {
+        const block = el("fieldset");
+        const legend = el("legend", "", g.label);
+        const base = matched(g.key);
+        if (g.multiple) {
+          const number = Number(/\[(\d+)\]$/.exec(g.key)?.[1] ?? 0) + 1;
+          legend.append(" " + number);
+          repeats.set(base, base + "[" + number + "]");
+          if (g.key !== base) legend.append(button(t("Remove", "削除"), () => {
+            for (const key of rows) if (key === g.key || key.startsWith(g.key + "/")) rows.delete(key);
+            draw();
+          }));
+        }
+        block.append(legend);
+        group(block, g.key);
+        parent.append(block);
+      }
+      for (const [base, next] of repeats) parent.append(button(t("+ Add row", "＋ 行を追加") + " · " + base.split("/").at(-1),
+        () => { rows.add(next); draw(); }, "add"));
+      for (const f of layout.fields.filter(f => (f.group ?? "") === path)) {
+        if (f.property.startsWith("@closed/") && schema.property(f.property.slice(8)).isLiteral()) continue;
+        if (f.property.startsWith("@type/") && layout.groups.some(g => g.key === path && g.concept === f.property.slice(6))) continue;
+        const row = el("label", "field", f.label);
+        const control = (!clear && old.get(f.key)?.control) || controlFor(f);
+        control.name = f.key;
+        control.oninput = update;
+        controls.set(f.key, { field: f, control, row });
+        row.append(control);
+        parent.append(row);
+      }
+    }
+    group(fields, "");
+    update();
+  }
+
+  function update() {
+    const answers: Record<string, PropertyValue> = Object.create(null);
+    const open = new Set(Array.from(more.querySelectorAll("details[open]"), d => d.className));
+    more.replaceChildren();
+    function add(label: string, name: string) {
+      const details = disclosure(label);
+      details.className = name;
+      details.open = open.has(name);
+      more.append(details);
+      return details;
+    }
+    function verdict(status: keyof typeof statusText, message: string) {
+      result.dataset.status = status;
+      const badge = el("strong", "badge", statusText[status]);
+      badge.prepend(icon(status === "entailed" ? "M4 12l5 5L20 6" : status === "unknown"
+        ? "M5 3h14M5 21h14M7 3v5l5 4-5 4v5M17 3v5l-5 4 5 4v5" : "M6 6l12 12M6 18 18 6"));
+      result.replaceChildren(el("h2", "", data.label), badge, el("p", "", message));
+    }
+    try {
+      for (const [key, { control, field }] of controls) {
+        control.removeAttribute("aria-invalid");
+        try {
+          const value = read(control, field);
+          if (value !== undefined) answers[key] = value;
+        } catch (error) {
+          control.setAttribute("aria-invalid", "true");
+          throw error;
+        }
+      }
+      const evaluated = form.evaluate(answers);
+      const report = evaluated.concepts[0]!;
+      const needed = new Set(evaluated.missing);
+      let optional = false;
+      for (const [key, { row }] of controls) {
+        const hide = !form.groups.length && !needed.has(key) && !Object.hasOwn(answers, key);
+        optional ||= hide;
+        row.hidden = !show.checked && hide;
+      }
+      toggle.hidden = !optional;
+      const names = [...needed].flatMap(key => {
+        const field = controls.get(key)?.field;
+        return field ? [field.group ? field.group + " / " + field.label : field.label] : [];
+      });
+      const message = report.status === "unknown"
+        ? names.length ? t("Still needed: ", "確認が必要な項目　") + names.join(t(", ", "、"))
+          : t("These answers do not settle the decision.", "現在の情報では判定できません。")
+        : report.status === "entailed" ? t("The rule is satisfied.", "条件を満たしています。")
+          : t("The rule is not satisfied.", "条件を満たしていません。");
+      verdict(report.status, message);
+      if (data.explanation) {
+        add(t("Reasoning", "判定理由"), "reason").append(el("pre", "", report.explanation));
+        if (report.status === "refuted") {
+          const suggest = button(t("See possible changes", "成立する入力例を見る"), () => {
+            const snapshot = worldFromFacts(schema, evaluated.facts).reason();
+            const changes = snapshot.counterfactuals(form.individual, concept, { maxChanges: 1, limit: 3, maxTrials: 20 });
+            const list = el("ul");
+            for (const { changes: [change] } of changes.candidates) {
+              if (!change) continue;
+              const group = evaluated.groups.find(g => g.individual === change.individual);
+              if (!group && change.individual !== form.individual) continue;
+              const prefix = group ? group.key + "/" : "";
+              const field = controls.get(prefix + change.property)?.field;
+              if (!field) continue;
+              const diff = change.difference;
+              const value = typeof change.suggested === "boolean" ? change.suggested ? t("Yes", "はい") : t("No", "いいえ")
+                : field.choices?.find(c => c.value === change.suggested)?.label ?? change.suggested;
+              list.append(el("li", "", prefix + field.label + " → " + value +
+                (diff === undefined ? "" : " (" + (diff > 0 ? "+" : "") + diff + ")")));
+            }
+            suggest.replaceWith(list.children.length ? list : el("p", "", t("No single change found.", "単一項目の変更例はありません。")));
+          });
+          result.append(suggest);
+        }
+      }
+      if (data.citations && report.citations.length) {
+        const sources = add(t("Sources", "出典") + " (" + report.citations.length + ")", "sources");
+        for (const cite of report.citations) {
+          const line = el("p", "", cite.title || cite.id);
+          if (cite.resource && /^https?:\/\//i.test(cite.resource)) {
+            const link = el("a", "", cite.resource);
+            link.href = cite.resource;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            line.append(" ", link);
+          } else if (cite.resource) line.append(" ", cite.resource);
+          if (cite.revision) line.append(" · " + cite.revision);
+          sources.append(line);
+        }
+      }
+    } catch (error) {
+      const conflict = error instanceof InconsistencyError;
+      const message = conflict ? error.conflicts.map(c => c.toText({ lang })).join("\n")
+        : ja && error instanceof InputError ? error.ja : error instanceof Error ? error.message : String(error);
+      verdict(conflict ? "inconsistent" : "invalid", message);
+    }
+  }
+  draw(true);
+}

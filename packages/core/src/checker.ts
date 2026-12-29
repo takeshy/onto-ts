@@ -43,7 +43,8 @@ export function checkerForm(schema: Schema, options: CheckerOptions) {
       throw new TypeError("An enumerated subject requires a named individual: " + subject);
     }
   }
-  const members = new Set(schema.enumerations().flatMap(meta => meta.members));
+  // Related rows use the root ID followed by an underscore and the field path.
+  const members = new Set(schema.enumerations().flatMap(meta => meta.members.map(id => id.split("_", 1)[0]!)));
   let individual = "item";
   for (let i = 1; members.has(individual); i++) individual = "item" + i;
   return schema.form(concept, { ...options, individual, judgements: [concept] });
