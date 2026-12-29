@@ -92,6 +92,34 @@ const html = generateHTML(schema, {
 
 Pass optional `tests` to check expectations before export. The file includes the engine, all definitions and sources, even when hidden. Test inputs and expectations stay out of the HTML. Answers stay in the browser. Following a source link opens an external site. Recheck decisions on a trusted server before approving requests or processing payments.
 
+## Embed a Web Component
+
+In Studio, open **Web page → Export format → Web Component (.js)**, choose a tag name and select **Download JS**. You can also generate the script from the CLI.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.js --element onto-shipping
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.js --element onto-purchase
+```
+
+```html
+<script src="./shipping.js"></script>
+<onto-shipping></onto-shipping>
+<script>
+  const shipping = document.querySelector("onto-shipping");
+  shipping.addEventListener("decision", ({ detail }) => {
+    console.log(detail.status, detail.outcome, detail.missing);
+  });
+  shipping.value = { total: 5000 };
+</script>
+```
+
+Load each script once and repeat the tag wherever needed. Use different names for different definitions. Each form runs in a separate shadow root and has its own answers and reset control. Embed it on a trusted page because the host can read answers. The script includes all definitions and sources.
+
+- Read or replace all answers with `.value`. Omitted and null fields are unanswered. Assigning unknown keys or mistyped values throws and preserves the previous answers. Call `.reset()` to clear answers and additional rows.
+- A bubbling `decision` event fires on connection, input, assignment and reset. Its `detail` has type `DecisionDetail`. Concept statuses are `entailed`, `refuted` and `unknown`. Table statuses are `decided`, `unknown`, `notApplicable`, `conflict` and `noMatch`. Both support `invalid` and `inconsistent`.
+- `missing` lists unanswered field keys. `outcome` is the decided table result or `null`. The arrays `selected`, `pending` and `conflict` contain selected, pending and conflicting row IDs.
+- In Core, `generateWebComponent(schema, { element: "onto-shipping" })` returns a script string. The table options and CLI `--check` work as for HTML.
+
 ## Input fields and proposed changes
 
 Use the schema and world from the shipping example.

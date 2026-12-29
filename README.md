@@ -212,6 +212,23 @@ npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table
 
 Open `shipping.html` in a browser, enter 4200 and select **See possible changes** to see the difference to 5000. The page works offline and includes the entire schema and its sources. Review them before sharing. [Options and repeated rows](docs/guides/decision-support.md#export-an-offline-decision-form)
 
+## Embed a Web Component
+
+In Studio, open **Web page → Export format → Web Component (.js)**, choose a tag name and select **Download JS**. You can also generate the script from the CLI.
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.js --element onto-shipping
+```
+
+Place the script next to your HTML file and add these two lines.
+
+```html
+<script src="./shipping.js"></script>
+<onto-shipping></onto-shipping>
+```
+
+Each instance has its own answers. [Set values and handle decisions](docs/guides/decision-support.md#embed-a-web-component)
+
 ## Test an ontology from the command line
 
 From the repository root, run the three checks saved in the sample and inspect rule and concept coverage.

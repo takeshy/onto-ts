@@ -75,6 +75,7 @@ Open the **Test data** tab to manage test cases alongside your rules:
   - **+ Combinations**: Generates combined boundary, boolean, vocabulary, and missing-value cases (up to 128 attempts) to exercise **Condition coverage** and **MC/DC**.
   - Choose **Web page** to pick a judgement, input type, title, description and accent color. Try the interactive preview, then select **Download HTML**. Failing tests block export. The file includes all rules and sources and excludes preview answers.
   - Choose **Decision table → Web page** to export the table you are editing.If the Markdown contains a decision table, **Web page** selects it by default. You can switch to an individual concept.
+  - To embed a form, choose **Web page → Export format → Web Component (.js)**. Enter a tag name, select **Download JS**, place the file next to your HTML and paste the embed code. The preview and component omit the header, footer and print button.
   - **Save types .ts**: Downloads standalone TypeScript type definitions for your ontology's facts and tests.
 
 > **Important**: Generated tests use the current rules to fill in expectations. Always review them against your specification before saving.

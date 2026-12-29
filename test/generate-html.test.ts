@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { compileDecisionTable, generateHTML, ontologyDocument, schemaFromJSON, validateOntology } from "../src/index.ts";
+import { runInNewContext } from "node:vm";
+import { compileDecisionTable, generateHTML, generateWebComponent, ontologyDocument, schemaFromJSON, validateOntology } from "../src/index.ts";
 import { tableForm } from "../packages/core/src/page-table.ts";
 import { schemaFromJSON as pageSchema } from "../packages/core/src/schema-json.ts";
 
@@ -50,6 +51,53 @@ it("exports a self-contained document with inert user text and no test records",
   const form = schemaFromJSON(data.definition).form(data.concept, { subject: data.subject });
   assert.equal(form.evaluate({ total: 5000 }).concepts[0]!.status, "entailed");
   assert.deepEqual(form.evaluate({}).missing, ["total"]);
+});
+
+it("registers a standalone custom element without exposing test data or evaluating labels", () => {
+  const options = { element: "onto-shipping", title, tests };
+  const js = generateWebComponent(schema, options);
+  assert.equal(js, generateWebComponent(schema, options));
+  assert.doesNotMatch(js, /privateOrder|<script>bad|<\/script>/i);
+  const registered = new Map<string, typeof HTMLElement>();
+  const context = { TextEncoder, HTMLElement: class {}, customElements: { define: registered.set.bind(registered) } };
+  runInNewContext(js, context);
+  runInNewContext(generateWebComponent(schema, { element: "onto-other" }), context);
+  assert.deepEqual([...registered.keys()], ["onto-shipping", "onto-other"]);
+  const tag = registered.get("onto-shipping")!;
+  assert.ok(tag.prototype instanceof context.HTMLElement);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(tag.prototype, "reset")?.value, "function");
+  assert.equal(typeof Object.getOwnPropertyDescriptor(tag.prototype, "value")?.set, "function");
+  assert.deepEqual(Object.keys(context), ["TextEncoder", "HTMLElement", "customElements"]);
+  for (const element of ["", "nohyphen", "Bad-name", "-empty", "font-face", "a-b\"><script>"]) {
+    assert.throws(() => generateWebComponent(schema, { element }), /custom element name/);
+  }
+  assert.throws(() => generateWebComponent(schema, { ...options,
+    tests: { ...tests, expected: { privateOrder: { Free: "refuted" } } } }), /failing tests/);
+});
+
+it("checks standalone JS exports and protects existing files", () => {
+  const dir = mkdtempSync(join(tmpdir(), "onto-component-"));
+  const target = join(dir, "nested", "purchase.js");
+  const cli = fileURLToPath(new URL("../src/node/cli.ts", import.meta.url));
+  const args = ["--table", "examples/purchase-table.json", "--element", "onto-purchase"];
+  const run = (status: number, ...flags: string[]) => {
+    const result = spawnSync(process.execPath, [cli, "generate", "examples/purchase-policy.md", "-o", target, ...flags],
+      { encoding: "utf8" });
+    assert.equal(result.status, status, result.stderr || result.stdout);
+    return JSON.parse(result.stdout || result.stderr);
+  };
+  try {
+    assert.match(run(2).error, /--element/);
+    assert.match(run(2, "--element", "bad").error, /custom element name/);
+    assert.deepEqual(run(1, ...args, "--check").outdated, [target]);
+    assert.equal(existsSync(join(dir, "nested")), false);
+    assert.deepEqual(run(0, ...args).files, [target]);
+    assert.equal(run(0, ...args, "--check").ok, true);
+    assert.deepEqual(run(1, ...args.slice(0, -1), "onto-new", "--check").outdated, [target]);
+    writeFileSync(target, "alert('mine')");
+    assert.match(run(2, ...args).error, /Not a generated file/);
+    assert.equal(readFileSync(target, "utf8"), "alert('mine')");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 it("rejects invalid targets, failed expectations and unsupported colors before export", () => {

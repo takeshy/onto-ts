@@ -1,4 +1,4 @@
-export { generateHTML, type GenerateHTMLOptions } from "./generate-html.ts";
+export { generateHTML, generateWebComponent, type GenerateHTMLOptions, type GenerateWebComponentOptions, type DecisionDetail } from "./generate-html.ts";
 export { checkOntologyRevision, type RevisionOptions } from "./revision.ts";
 export { renderDecisionReport, type DecisionReportOptions } from "./decision-report.ts";
 export { compileDecisionTable, type DecisionTable, type DecisionStatus, type DecisionRow, type DecisionCell, type TableIssue } from "./decision-table.ts";

@@ -5,6 +5,13 @@
   font: 16px/1.55 system-ui, sans-serif;
 }
 * { box-sizing: border-box }
+:host { display: block; min-width: 0 }
+.embedded { container-type: inline-size; overflow-wrap: anywhere; background: white; padding: 16px; border-radius: 14px }
+.embedded .intro { padding: 0 0 18px }
+.embedded .intro h2 { font-size: clamp(20px, 4cqw, 28px); letter-spacing: -.02em }
+.embedded .intro p { margin-top: 4px }
+.embedded .panel { margin-bottom: 12px }
+.embedded :is(.entry, .result) { padding: clamp(16px, 3cqw, 28px) }
 body, h1, h2, p { margin: 0 }
 main { max-width: 1000px; margin: auto; padding: 0 32px 38px; overflow-wrap: anywhere; container-type: inline-size }
 header, .row, button, footer, .brand, .badge, .toggle { display: flex; align-items: center; gap: 8px }

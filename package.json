@@ -72,6 +72,7 @@
     "prepare": "npm run build",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "npm run build && node --test test/*.test.ts",
+    "test:component": "npm run build && node test/web-component.browser.ts",
     "test:package": "npm run build && node scripts/check-package.mjs",
     "example:latte": "node examples/latte.ts",
     "test:hermit": "node test/hermit.integration.ts",

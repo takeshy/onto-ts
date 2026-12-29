@@ -212,6 +212,23 @@ npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table
 
 `shipping.html` をブラウザで開くと、オフラインで判定できます。4,200 を入力して **成立する入力例を見る** を押すと、5,000 までの差額が表示されます。ファイルには全定義と出典が含まれるため、共有前に内容を確認してください。[設定と明細行の例](guides/decision-support.md)
 
+## 既存のページに判定フォームを埋め込む
+
+Studio の **Webページ → 出力形式 → Web Component (.js)** でタグ名を指定し、**JSを保存** を押します。CLI では次のコマンドで生成できます。
+
+```bash
+npx onto-ts generate examples/shipping.md -o shipping.js --element onto-shipping --lang ja
+```
+
+保存した JS と同じフォルダの HTML に次の2行を追加します。
+
+```html
+<script src="./shipping.js"></script>
+<onto-shipping></onto-shipping>
+```
+
+入力やリセットはフォームごとに独立しています。[判定イベントと外部からの入力設定](guides/decision-support.md#既存のページに判定フォームを埋め込む)
+
 ## CLI でオントロジーをテストする
 
 リポジトリで次のコマンドを実行すると、サンプルに保存された3件の判定と、ルール・概念の網羅状況を確認できます。

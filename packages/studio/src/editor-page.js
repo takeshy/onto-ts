@@ -1,4 +1,4 @@
-import { generateHTML } from "onto-ts-core";
+import { generateHTML, generateWebComponent } from "onto-ts-core";
 import { displayLabel, previewHTML } from "onto-ts-core/integration";
 import { el, input, button, select, field } from "./editor-controls.js";
 
@@ -16,6 +16,13 @@ export function openPageExport(schema, lang, basename, tests, download, table) {
   const choices = list => Object.fromEntries(list.map(c => [c.name, displayLabel(c, lang) || c.name]));
   const defined = concepts.filter(c => c.axioms.length);
   if (!defined.length && !table) throw new Error(t("No concept has rules to decide.", "判定規則がある概念が必要です。"));
+  const format = field(settings, t("Export format", "出力形式"), "format", select({
+    html: t("Standalone HTML", "単一 HTML"), js: "Web Component (.js)",
+  }));
+  const slug = basename.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "decision";
+  const element = field(settings, t("Custom element name", "タグ名"), "element", input("text", "onto-" + slug));
+  element.spellcheck = false;
+  const filename = slug + ".js";
   const targets = choices(defined);
   if (table) targets["@table"] = t("Decision table", "決定表");
   const concept = field(settings, t("Decision", "判定対象"), "concept", select(targets, table ? "@table" : undefined));
@@ -47,23 +54,39 @@ export function openPageExport(schema, lang, basename, tests, download, table) {
   error.setAttribute("role", "alert");
   const save = button(t("Download HTML", "HTMLを保存"), "primary", () => {
     try {
-      const html = generateHTML(schema, { ...options(), tests });
-      download(basename + ".html", html, "text/html");
+      if (format.value === "js") {
+        const script = generateWebComponent(schema, { ...options(), element: element.value, tests });
+        download(filename, script, "text/javascript");
+      } else {
+        download(basename + ".html", generateHTML(schema, { ...options(), tests }), "text/html");
+      }
     } catch (e) { error.textContent = e.message; }
   });
   settings.append(el("p", "form-note", t("The file includes all rules and sources. Test data and preview answers stay out of it.",
     "全ルールと出典を含むファイルです。テストデータとプレビューの回答は含みません。")));
+  const snippet = field(settings, t("Embed code", "埋め込みコード"), "snippet", el("textarea"));
+  snippet.readOnly = true;
+  snippet.spellcheck = false;
+  snippet.rows = 4;
+  snippet.onfocus = () => snippet.select();
   settings.append(error, save);
   function update() {
+    const component = format.value === "js";
+    element.parentElement.hidden = snippet.parentElement.hidden = !component;
+    flags.print.parentElement.hidden = component;
+    save.textContent = save.title = component ? t("Download JS", "JSを保存") : t("Download HTML", "HTMLを保存");
+    save.setAttribute("aria-label", save.textContent);
     const useTable = concept.value === "@table";
     subject.parentElement.hidden = useTable;
     captions.diagram.textContent = useTable ? t("Show decision table", "決定表を表示") : t("Rule diagram", "判定条件の図解");
     captions.explanation.textContent = useTable ? t("Row reasoning", "各行の判定理由") : t("Reasoning and suggestions", "判定理由・成立する入力例");
     try {
-      previewHTML(preview, schema, options());
+      previewHTML(preview, schema, options(), component ? element.value : undefined);
+      snippet.value = component ? `<script src="./${filename}"></script>\n<${element.value}></${element.value}>` : "";
       error.textContent = "";
       save.disabled = false;
     } catch (e) {
+      snippet.value = "";
       preview.shadowRoot?.replaceChildren();
       error.textContent = e.message;
       save.disabled = true;

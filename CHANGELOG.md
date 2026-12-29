@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Studio, `generateWebComponent()` and `generate -o shipping.js --element onto-shipping` export a single script for embedding a form or decision table. Each instance exposes `.value`, `.reset()` and a `decision` event.
+- Studio、`generateWebComponent()`、`generate -o shipping.js --element onto-shipping` で判定フォームや決定表を単一 JS に書き出せます。埋め込み先から `.value` と `.reset()` で各フォームを操作し、`decision` イベントで結果を受け取れます。
+
 - Offline pages now run embedded decision tables or a JSON table supplied via `--table`. Studio can export the table being edited. The page highlights selected rows, pending checks and conflicts.
 - Markdown 内の決定表、`--table` で指定した JSON、Studio で編集中の表をオフラインの判定ページにできます。採用行、確認待ち、競合を表で確認できます。
 
