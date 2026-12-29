@@ -203,8 +203,11 @@ checkFreeShipping({}).missing;             // ["total"]
 
 Studio の **テスト結果 → Webページ** で入力と判定を試し、**HTMLを保存** を押します。CLI でも同じ形式で出力できます。
 
+**決定表 → Webページ** から編集中の表を書き出せます。
+
 ```bash
 npx onto-ts generate examples/shipping.md -o shipping.html --lang ja --title "送料無料の判定"
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html --lang ja
 ```
 
 `shipping.html` をブラウザで開くと、オフラインで判定できます。4,200 を入力して **成立する入力例を見る** を押すと、5,000 までの差額が表示されます。ファイルには全定義と出典が含まれるため、共有前に内容を確認してください。[設定と明細行の例](guides/decision-support.md)

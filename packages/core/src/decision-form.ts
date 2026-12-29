@@ -3,6 +3,7 @@ import { assertName } from "./name.ts";
 import { worldFromFacts, type FactsJSON, type IndividualFactsJSON } from "./facts-json.ts";
 import { questions } from "./questions.ts";
 import { axiomToJSON, type FillerJSON } from "./schema-json.ts";
+import type { Snapshot } from "./snapshot.ts";
 import type { Schema } from "./schema.ts";
 import type { PropertyType, PropertyValue } from "./property.ts";
 
@@ -253,33 +254,7 @@ export class DecisionForm {
     const snap = worldFromFacts(this.schema, facts).reason();
     const options = { lang: this.lang, concepts: this.judgements, recursive: true };
     const report = snap.report(this.individual, options);
-    const pending = questions(snap, this.individual, options);
-    const { groups, fields } = this.layout(answers);
-    const owners = new Map(groups.map(g => [g.individual, g.key]));
-    owners.set(this.individual, "");
-    const needed = new Map<string, string>();
-    for (const q of pending) {
-      const parent = owners.get(q.individual);
-      if (parent === undefined) continue;
-      const key = path(parent, q.kind === "membership" ? "@type/" + q.concept :
-        q.kind === "closure" ? "@closed/" + q.property : q.property!);
-      const related = groups.filter(g => g.parent === parent && g.property === q.property);
-      if (q.kind === "value" && related.length) {
-        for (const g of related) if (!Object.hasOwn(facts.individuals, g.individual)) {
-          for (const f of fields) if (!f.property.startsWith("@") && f.key.startsWith(g.key + "/")) needed.set(f.key, f.label);
-        }
-        if (related[0]!.multiple && related.some(g => Object.hasOwn(facts.individuals, g.individual)) &&
-            !snap.closureOwner(q.individual, q.property!)) {
-          const closure = path(parent, "@closed/" + q.property);
-          const field = fields.find(f => f.key === closure);
-          if (field) needed.set(closure, field.label);
-        }
-      } else needed.set(key, q.question);
-    }
-    const missing = fields.filter(f => needed.has(f.key)).map(f => f.key);
-    const visible = fields.filter(f => needed.has(f.key) || (Object.hasOwn(answers, f.key) && answers[f.key] != null))
-      .map(f => f.property.startsWith("@") && needed.has(f.key) ? { ...f, label: needed.get(f.key)! } : f);
-    return { ...report, facts, questions: pending, missing, visible, groups };
+    return { ...report, facts, ...formQuestions(this, answers, facts, snap, this.judgements) };
   }
 
   session(initial: FormAnswers = {}) { return new DecisionSession(this, initial); }
@@ -296,6 +271,37 @@ export class DecisionForm {
     session.seek(saved.index);
     return session;
   }
+}
+
+/** Map unanswered questions to controls for the judgements still relevant to a decision. */
+export function formQuestions(form: DecisionForm, answers: FormAnswers, facts: FactsJSON, snap: Snapshot, concepts: readonly string[]) {
+  const pending = questions(snap, form.individual, { lang: form.lang, concepts, recursive: true });
+  const { groups, fields } = form.layout(answers);
+  const owners = new Map(groups.map(g => [g.individual, g.key]));
+  owners.set(form.individual, "");
+  const needed = new Map<string, string>();
+  for (const q of pending) {
+    const parent = owners.get(q.individual);
+    if (parent === undefined) continue;
+    const key = path(parent, q.kind === "membership" ? "@type/" + q.concept :
+      q.kind === "closure" ? "@closed/" + q.property : q.property!);
+    const related = groups.filter(g => g.parent === parent && g.property === q.property);
+    if (q.kind === "value" && related.length) {
+      for (const g of related) if (!Object.hasOwn(facts.individuals, g.individual)) {
+        for (const f of fields) if (!f.property.startsWith("@") && f.key.startsWith(g.key + "/")) needed.set(f.key, f.label);
+      }
+      if (related[0]!.multiple && related.some(g => Object.hasOwn(facts.individuals, g.individual)) &&
+          !snap.closureOwner(q.individual, q.property!)) {
+        const closure = path(parent, "@closed/" + q.property);
+        const field = fields.find(f => f.key === closure);
+        if (field) needed.set(closure, field.label);
+      }
+    } else needed.set(key, q.question);
+  }
+  const missing = fields.filter(f => needed.has(f.key)).map(f => f.key);
+  const visible = fields.filter(f => needed.has(f.key) || (Object.hasOwn(answers, f.key) && answers[f.key] != null))
+    .map(f => f.property.startsWith("@") && needed.has(f.key) ? { ...f, label: needed.get(f.key)! } : f);
+  return { questions: pending, missing, visible, groups };
 }
 
 export interface SessionData {

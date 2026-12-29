@@ -1,5 +1,8 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.asynciterable" />
+import type { Citation } from "./citations.ts";
+import { tableForm } from "./page-table.ts";
+import { decisionGrid } from "./page-table-view.ts";
 import { checkerForm } from "./checker.ts";
 import { InconsistencyError } from "./conflict.ts";
 import type { FormField } from "./decision-form.ts";
@@ -69,12 +72,16 @@ function tree(graph: ReturnType<typeof ruleGraph>) {
 
 export function mountPage(root: HTMLElement, data: PageData, preview = false) {
   const schema = schemaFromJSON(data.definition);
-  const form = checkerForm(schema, data);
-  const { lang, concept } = data;
+  const { lang, table } = data;
+  const concept = "concept" in data ? data.concept : undefined;
+  const policy = table ? tableForm(schema, table, lang) : undefined;
+  const form = "concept" in data ? checkerForm(schema, data) : policy!.form;
   const ja = !english(lang);
   const t = (en: string, jp: string) => ja ? jp : en;
   const statusText = {
     entailed: t("Met", "成立"), refuted: t("Not met", "不成立"), unknown: t("Undetermined", "未確定"),
+    decided: t("Decided", "確定"), conflict: t("Conflict", "競合"),
+    notApplicable: t("Not applicable", "対象外"), noMatch: t("No match", "一致なし"),
     inconsistent: t("Conflicting answers", "入力に矛盾があります"), invalid: t("Check your input", "入力を確認してください"),
   };
   root.lang = lang;
@@ -107,8 +114,11 @@ export function mountPage(root: HTMLElement, data: PageData, preview = false) {
   head.append(el("h2", "", t("Your details", "入力項目")), reset);
   entry.append(head, fields);
   panel.append(entry, result);
-  root.append(bar, heading, panel, more);
-  if (data.diagram) {
+  root.append(bar, heading, panel);
+  const grid = data.diagram && table ? decisionGrid(table, schema, t) : undefined;
+  if (grid) root.append(grid.section);
+  root.append(more);
+  if (data.diagram && concept) {
     const details = disclosure(t("How this rule works", "判定条件の図解"));
     details.append(tree(ruleGraph(schema, { concept, lang })));
     root.append(details);
@@ -217,12 +227,44 @@ export function mountPage(root: HTMLElement, data: PageData, preview = false) {
       more.append(details);
       return details;
     }
-    function verdict(status: keyof typeof statusText, message: string) {
+    function verdict(status: keyof typeof statusText, message: string, outcome?: string | null) {
       result.dataset.status = status;
-      const badge = el("strong", "badge", statusText[status]);
-      badge.prepend(icon(status === "entailed" ? "M4 12l5 5L20 6" : status === "unknown"
+      const badge = el("strong", "badge", outcome ?? statusText[status]);
+      badge.prepend(icon(status === "entailed" || status === "decided" ? "M4 12l5 5L20 6" : status === "unknown"
         ? "M5 3h14M5 21h14M7 3v5l5 4-5 4v5M17 3v5l-5 4 5 4v5" : "M6 6l12 12M6 18 18 6"));
       result.replaceChildren(el("h2", "", data.label), badge, el("p", "", message));
+    }
+    function showSources(citations: readonly Citation[]) {
+      if (data.citations && citations.length) {
+        const sources = add(t("Sources", "出典") + " (" + citations.length + ")", "sources");
+        for (const cite of citations) {
+          const line = el("p", "", cite.title || cite.id);
+          if (cite.resource && /^https?:\/\//i.test(cite.resource)) {
+            const link = el("a", "", cite.resource);
+            link.href = cite.resource;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            line.append(" ", link);
+          } else if (cite.resource) line.append(" ", cite.resource);
+          if (cite.revision) line.append(" · " + cite.revision);
+          sources.append(line);
+        }
+      }
+    }
+    function showMissing(missing: readonly string[]) {
+      const needed = new Set(missing);
+      let optional = false;
+      for (const [key, { row }] of controls) {
+        const hide = !form.groups.length && !needed.has(key) && !Object.hasOwn(answers, key);
+        optional ||= hide;
+        row.hidden = !show.checked && hide;
+      }
+      toggle.hidden = !optional;
+      const names = [...needed].flatMap(key => {
+        const field = controls.get(key)?.field;
+        return field ? [field.group ? field.group + " / " + field.label : field.label] : [];
+      });
+      return names;
     }
     try {
       for (const [key, { control, field }] of controls) {
@@ -235,20 +277,34 @@ export function mountPage(root: HTMLElement, data: PageData, preview = false) {
           throw error;
         }
       }
+      if (policy) {
+        const evaluation = policy.evaluate(answers);
+        const { decision, conflict, missing } = evaluation;
+        const { status, selected, pending, outcome, report } = decision;
+        const names = showMissing(missing);
+        const join = (list: string[]) => list.join(t(", ", "、"));
+        const message = status === "unknown"
+          ? names.length ? t("Still needed: ", "確認が必要な項目　") + join(names)
+            : t("Waiting for a decision on: ", "確認待ちの規則　") + join(pending)
+          : status === "conflict" ? t("Different outcomes at the same priority: ", "同じ優先度で結果が異なる規則　") + join(conflict)
+          : status === "noMatch" ? t("No row matched the input.", "条件に一致する行がありません。")
+          : selected.length ? t("Selected: ", "採用した規則　") + join(selected)
+          : t("Outside the scope of this table.", "この決定表の対象に該当しません。");
+        verdict(status, message, outcome);
+        grid?.update(evaluation);
+        if (data.explanation) {
+          const details = add(t("Row reasoning", "各行の判定理由"), "reason");
+          for (const c of report.concepts) {
+            details.append(el("strong", "", c.concept + " · " + statusText[c.status]), el("pre", "", c.explanation));
+          }
+        }
+        const citations = new Map(report.concepts.flatMap(c => c.citations).map(c => [c.id, c]));
+        showSources([...citations.values()]);
+        return;
+      }
       const evaluated = form.evaluate(answers);
       const report = evaluated.concepts[0]!;
-      const needed = new Set(evaluated.missing);
-      let optional = false;
-      for (const [key, { row }] of controls) {
-        const hide = !form.groups.length && !needed.has(key) && !Object.hasOwn(answers, key);
-        optional ||= hide;
-        row.hidden = !show.checked && hide;
-      }
-      toggle.hidden = !optional;
-      const names = [...needed].flatMap(key => {
-        const field = controls.get(key)?.field;
-        return field ? [field.group ? field.group + " / " + field.label : field.label] : [];
-      });
+      const names = showMissing(evaluated.missing);
       const message = report.status === "unknown"
         ? names.length ? t("Still needed: ", "確認が必要な項目　") + names.join(t(", ", "、"))
           : t("These answers do not settle the decision.", "現在の情報では判定できません。")
@@ -260,7 +316,7 @@ export function mountPage(root: HTMLElement, data: PageData, preview = false) {
         if (report.status === "refuted") {
           const suggest = button(t("See possible changes", "成立する入力例を見る"), () => {
             const snapshot = worldFromFacts(schema, evaluated.facts).reason();
-            const changes = snapshot.counterfactuals(form.individual, concept, { maxChanges: 1, limit: 3, maxTrials: 20 });
+            const changes = snapshot.counterfactuals(form.individual, concept!, { maxChanges: 1, limit: 3, maxTrials: 20 });
             const list = el("ul");
             for (const { changes: [change] } of changes.candidates) {
               if (!change) continue;
@@ -280,22 +336,9 @@ export function mountPage(root: HTMLElement, data: PageData, preview = false) {
           result.append(suggest);
         }
       }
-      if (data.citations && report.citations.length) {
-        const sources = add(t("Sources", "出典") + " (" + report.citations.length + ")", "sources");
-        for (const cite of report.citations) {
-          const line = el("p", "", cite.title || cite.id);
-          if (cite.resource && /^https?:\/\//i.test(cite.resource)) {
-            const link = el("a", "", cite.resource);
-            link.href = cite.resource;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            line.append(" ", link);
-          } else if (cite.resource) line.append(" ", cite.resource);
-          if (cite.revision) line.append(" · " + cite.revision);
-          sources.append(line);
-        }
-      }
+      showSources(report.citations);
     } catch (error) {
+      grid?.update();
       const conflict = error instanceof InconsistencyError;
       const message = conflict ? error.conflicts.map(c => c.toText({ lang })).join("\n")
         : ja && error instanceof InputError ? error.ja : error instanceof Error ? error.message : String(error);

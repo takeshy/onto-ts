@@ -32,7 +32,7 @@ const usage = `onto-ts <command> [files] [--lang en|ja] [--recursive]
   generate <ontology> [tests] [-o file.ts]  Write a typed function and its node:test file
     [--concept C] [--subject S] [--function name] [--no-tests] [--check]
   generate <ontology> [tests] -o file.html  Write an interactive offline page
-    [--concept C] [--subject S] [--title text] [--description text] [--theme "#11685e"] [--check]
+    [--concept C | --table file.json] [--subject S] [--title text] [--description text] [--theme "#11685e"] [--check]
     [--no-explanation] [--no-citations] [--no-diagram] [--no-print]
   question <ontology> [facts] --id ID [--concept C]
   audit <ontology> [facts] [--id ID] [--concept C]
@@ -137,6 +137,7 @@ async function main(): Promise<void> {
     const target = values.output;
     if (values.check && !target) throw new Error("Use --check with -o.");
     const html = !!target && /\.html$/i.test(target);
+    if (values.table !== undefined && !html) throw new Error("Use --table with HTML output.");
     if (target && !html && !/\.m?ts$/.test(target)) throw new Error("Specify an ES module (.ts or .mts) or a .html file with -o.");
     const tests = second ? read(second) : extractOntologyTests(source);
     const settings = {
@@ -147,18 +148,21 @@ async function main(): Promise<void> {
     const current = (file: string) => existsSync(file) ? read(file).replaceAll("\r\n", "\n") : null;
     if (html && target) {
       if (values.function || values["no-tests"]) throw new Error("--function and --no-tests apply only to TypeScript output.");
+      if (values.table !== undefined && values.concept) throw new Error("Choose --table or --concept.");
+      const table = values.table === undefined ? undefined : JSON.parse(read(values.table));
       if (second || tests.length) {
-        const suite = evaluateOntologySuite(schema, tests, settings);
+        const rules = values.concept ? schema : policyFor(schema, table)?.schema ?? schema;
+        const suite = evaluateOntologySuite(rules, tests, settings);
         if (suite.failed) return output({ ok: false, suite }, 1);
       }
       const page = generateHTML(schema, {
-        ...settings, ...(values.title !== undefined ? { title: values.title } : {}),
+        ...settings, table, ...(values.title !== undefined ? { title: values.title } : {}),
         ...(values.description !== undefined ? { description: values.description } : {}),
         ...(values.theme !== undefined ? { theme: values.theme } : {}),
         explanation: !values["no-explanation"], citations: !values["no-citations"],
         diagram: !values["no-diagram"], print: !values["no-print"],
       });
-      const warnings = policyFor(schema) ? ["Only the selected concept is evaluated. The decision table is not included."] : [];
+      const warnings = values.concept && policyFor(schema) ? ["Only the selected concept is evaluated. The decision table is not included."] : [];
       const previous = current(target);
       if (values.check) {
         const ok = previous === page;

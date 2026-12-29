@@ -39,15 +39,23 @@ export function checkerForm(schema: Schema, options: CheckerOptions) {
     if (ancestors.has(concept)) {
       throw new TypeError("The subject " + subject + " already implies " + concept + ", so there is nothing to decide.");
     }
-    if ([...ancestors].some(name => schema.conceptMeta(name).members.length)) {
-      throw new TypeError("An enumerated subject requires a named individual: " + subject);
-    }
+    checkFormSubject(schema, subject);
   }
+  return schema.form(concept, { ...options, individual: formIndividual(schema), judgements: [concept] });
+}
+
+export function checkFormSubject(schema: Schema, subject: string) {
+  if ([...schema.ancestorsOf(subject)].some(name => schema.conceptMeta(name).members.length)) {
+    throw new TypeError("An enumerated subject requires a named individual: " + subject);
+  }
+}
+
+export function formIndividual(schema: Schema) {
   // Related rows use the root ID followed by an underscore and the field path.
   const members = new Set(schema.enumerations().flatMap(meta => meta.members.map(id => id.split("_", 1)[0]!)));
   let individual = "item";
   for (let i = 1; members.has(individual); i++) individual = "item" + i;
-  return schema.form(concept, { ...options, individual, judgements: [concept] });
+  return individual;
 }
 
 /** Decide one concept from a flat object. Bad input and contradictions are results, not exceptions.

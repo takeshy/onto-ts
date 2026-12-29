@@ -68,11 +68,15 @@ switch (result.status) {
 ```bash
 npx onto-ts generate examples/shipping.md -o shipping.html --lang ja --title "送料無料の判定"
 npx onto-ts generate examples/order-lines.md --concept Pair -o pair.html --lang ja
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html --lang ja
 ```
 
 ブラウザで `pair.html` を開き、数量を入れ、**＋ 行を追加** でもう1行入力します。明細がすべて揃ったときだけ一覧の確認欄で「はい」を選ぶと、ちょうど2行あることが確定します。空の行は数えません。単一項目のフォームでは入力済みの値と判定に必要な項目を表示します。**すべての項目を表示** でほかの項目も確認できます。
 
-- 複数の判定がある場合は `--concept`、入力対象を指定する場合は `--subject` を使います。決定表は実行しません。
+`purchase.html` で `special` を「はい」にすると、優先度の高い `personal` が確認待ちになります。`personal` が「いいえ」なら `Special` 行を採用して `manager`、「はい」なら `Personal` 行を採用して対象外になります。同じ最高優先度で結果が異なる場合は競合、すべての行が不一致なら一致なしと表示します。
+
+- Markdown に埋め込まれた決定表は自動で使われます。別ファイルの表を使う場合は `--table`、API では `generateHTML(schema, { table, lang: "ja" })` に表のオブジェクトを渡します。入力対象は表の `subject` です。`--no-diagram` で表の表示を隠しても優先度と除外は適用されます。
+- 個別の概念を判定する場合は `--concept`、入力対象を指定する場合は `--subject` を使います。`--concept` と `--table` は併用できません。
 - `--description` と `--theme "#11685e"` で説明文と色を指定できます。`--no-explanation`、`--no-citations`、`--no-diagram`、`--no-print` で理由と変更例、出典、図解、印刷ボタンを個別に非表示にできます。
 - テストが失敗した場合は書き出しません。`--check` では同じ引数から再生成した内容を既存ファイルと比較し、差があれば終了コード 1 を返します。
 

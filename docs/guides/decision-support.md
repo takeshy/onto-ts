@@ -68,11 +68,15 @@ switch (result.status) {
 ```bash
 npx onto-ts generate examples/shipping.md -o shipping.html
 npx onto-ts generate examples/order-lines.md --concept Pair -o pair.html
+npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table.json -o purchase.html
 ```
 
 Open `pair.html`, enter a quantity, choose **+ Add row**, then enter another quantity. Confirm the list is complete only when every line is present. The result can now confirm exactly two lines. Empty rows do not count. Flat forms show answered fields and the inputs still needed. Choose **Show all fields** to see other inputs.
 
-- Use `--concept` when several judgements exist and `--subject` to specify the input type. The page evaluates one concept and omits decision tables.
+Open `purchase.html` and set `special` to Yes. The higher-priority `personal` field still needs an answer. No selects `Special` with outcome `manager`. Yes selects the exclusion row `Personal`. The page also distinguishes conflicting outcomes at the highest priority from a gap where no row matches.
+
+- The page uses an embedded Markdown decision table by default. For a separate table use `--table` or pass the parsed object to `generateHTML(schema, { table })`. The table supplies its own `subject`. With `--no-diagram` the grid stays hidden and priorities and exclusions still apply.
+- Use `--concept` for an individual judgement and `--subject` to specify its input type. Choose either `--concept` or `--table`.
 - Set `--title`, `--description` and `--theme "#11685e"` to customize the page. Use `--no-explanation`, `--no-citations`, `--no-diagram` and `--no-print` to hide reasoning and suggestions, sources, the diagram or the print button.
 - Failing tests block export. Add `--check` with the same options to compare the page without writing. Differences exit with code 1.
 

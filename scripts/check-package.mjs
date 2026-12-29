@@ -164,6 +164,7 @@ if (!checkOntologyRevision(table.schema, table.schema, [test]).ok || checkWithHe
   assert.equal(cli("generate", sample("shipping.md"), "-o", page, "--check").ok, true);
   assert.match(read(page), /<script type="application\/json" id="rules">/);
   const policy = sample("purchase-policy.md"), table = sample("purchase-table.json");
+  assert.equal(cli("generate", policy, "--table", table, "-o", join(consumer, "purchase.html")).ok, true);
   assert.equal(cli("test", policy).passed, 12);
   assert.equal(cli("table", policy, "--table", table, "--id", "specialItem").outcome, "manager");
   assert.equal(cli("ci", policy, policy, "--table", table).ok, true);

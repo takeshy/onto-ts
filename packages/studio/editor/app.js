@@ -1,4 +1,4 @@
-import { openTable } from "/dist/editor-table.js";
+import { currentTable, openTable } from "/dist/editor-table.js";
 import { compareResults } from "onto-ts-core/integration";
 import { openDecision, appendCoverage } from "/dist/editor-decision.js";
 import { createCaseView } from "/dist/editor-cases-view.js";
@@ -706,11 +706,16 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     },
   });
   $("types").onclick = safe(() => ready() && download(basename + ".ts", generateTypes(schema)));
-  $("web-page").onclick = safe(async () => {
-    const { openPageExport } = await import("/dist/editor-page.js");
+  function exportPage(table) {
+    return safe(async () => {
+      const { openPageExport } = await import("/dist/editor-page.js");
+      openPageExport(schema, lang, basename, cases, download, table);
+    })();
+  }
+  $("web-page").onclick = safe(() => {
     if (emptyProject() || !ready()) return;
     if (timer !== undefined) render();
-    if (!$("web-page").disabled) openPageExport(schema, lang, basename, cases, download);
+    if (!$("web-page").disabled) return exportPage(currentTable(schema, original));
   });
   function addTests(generated, combination = false) {
     const tests = newTests(schema, cases, generated);
@@ -734,7 +739,7 @@ export function mountStudio({ request = fetch, connectLive, preferences, languag
     }
   });
   $("table").onclick = safe(() => {
-    if (ready()) openTable(schema, cases, lang, download);
+    if (ready()) openTable(schema, cases, lang, download, currentTable(schema, original), exportPage);
   });
   $("try-form").onclick = safe(() => {
     if (ready()) openDecision(schema, lang, download, test => addTests([test], true));

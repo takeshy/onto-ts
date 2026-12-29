@@ -127,19 +127,29 @@ function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean)
   }
   const schema = existing.length ? base : compiled;
 
-  function prepare(facts: FactsJSON) {
+  function reason(facts: FactsJSON) {
     // Row concepts are conclusions only. Prevent input from asserting or denying a decision directly.
     for (const item of Object.values(facts.individuals)) {
       for (const name of [...(item.types ?? []), ...(item.notTypes ?? [])]) {
         if (concepts.has(name)) throw new TypeError("Cannot assert a decision row: " + name);
       }
     }
-    const snapshot = worldFromFacts(schema, facts).reason();
+    return worldFromFacts(schema, facts).reason();
+  }
+
+  function prepare(facts: FactsJSON) {
+    const snapshot = reason(facts);
     return (individual: string, options: LanguageOptions = {}) => decide(snapshot, individual, options);
   }
 
   function evaluate(facts: FactsJSON, individual: string, options: LanguageOptions = {}) {
     return prepare(facts)(individual, options);
+  }
+
+  // The page asks about pending rows using the same snapshot as the priority decision.
+  function evaluateWithSnapshot(facts: FactsJSON, individual: string, options: LanguageOptions) {
+    const snapshot = reason(facts);
+    return { snapshot, decision: decide(snapshot, individual, options) };
   }
 
   function decide(snapshot: Snapshot, individual: string, options: LanguageOptions) {
@@ -209,5 +219,5 @@ function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean)
     else for (const row of rows) if (!possible.has(row.id)) add("unreachable", [row.id], false);
     return { examined, truncated, issues: [...issues.values()] };
   }
-  return { schema, evaluate, diagnose, prepare, json: JSON.stringify(table, null, 2) };
+  return { schema, evaluate, evaluateWithSnapshot, diagnose, prepare, json: JSON.stringify(table, null, 2) };
 }

@@ -1,8 +1,8 @@
 import { generateHTML } from "onto-ts-core";
-import { displayLabel, policyFor, previewHTML } from "onto-ts-core/integration";
+import { displayLabel, previewHTML } from "onto-ts-core/integration";
 import { el, input, button, select, field } from "./editor-controls.js";
 
-export function openPageExport(schema, lang, basename, tests, download) {
+export function openPageExport(schema, lang, basename, tests, download, table) {
   const t = (en, ja) => lang === "ja" ? ja : en;
   const dialog = el("dialog", "try-form web-export");
   const heading = t("Export a web page", "Webページを書き出す");
@@ -15,28 +15,31 @@ export function openPageExport(schema, lang, basename, tests, download) {
   const concepts = [...schema.concepts.values()];
   const choices = list => Object.fromEntries(list.map(c => [c.name, displayLabel(c, lang) || c.name]));
   const defined = concepts.filter(c => c.axioms.length);
-  if (!defined.length) throw new Error(t("No concept has rules to decide.", "判定規則がある概念が必要です。"));
-  const concept = field(settings, t("Decision", "判定対象"), "concept", select(choices(defined)));
+  if (!defined.length && !table) throw new Error(t("No concept has rules to decide.", "判定規則がある概念が必要です。"));
+  const targets = choices(defined);
+  if (table) targets["@table"] = t("Decision table", "決定表");
+  const concept = field(settings, t("Decision", "判定対象"), "concept", select(targets, table ? "@table" : undefined));
   const subject = field(settings, t("Input type", "入力対象"), "subject",
     select({ "": t("Automatic", "自動選択"), ...choices(concepts) }, ""));
   const title = field(settings, t("Page title", "ページタイトル"), "title", input("text", schema.title, false));
   const description = field(settings, t("Description", "説明文"), "description", el("textarea"));
   description.value = schema.comment ?? "";
   const theme = field(settings, t("Accent color", "テーマカラー"), "theme", input("color", "#11685e"));
-  const flags = {};
+  const flags = {}, captions = {};
   for (const [key, label] of Object.entries({
     explanation: t("Reasoning and suggestions", "判定理由・成立する入力例"),
     citations: t("Sources", "出典"), diagram: t("Rule diagram", "判定条件の図解"), print: t("Print / PDF", "印刷・PDF保存"),
   })) {
-    const row = el("label", "try-all", label);
+    const row = el("label", "try-all");
+    captions[key] = el("span", "", label);
     const control = input("checkbox", "", false);
     control.checked = true;
     flags[key] = control;
-    row.prepend(control);
+    row.append(control, captions[key]);
     settings.append(row);
   }
   const options = () => ({
-    lang, concept: concept.value, ...(subject.value ? { subject: subject.value } : {}),
+    lang, ...(concept.value === "@table" ? { table } : { concept: concept.value, ...(subject.value ? { subject: subject.value } : {}) }),
     title: title.value, description: description.value, theme: theme.value,
     ...Object.fromEntries(Object.entries(flags).map(([key, c]) => [key, c.checked])),
   });
@@ -50,10 +53,12 @@ export function openPageExport(schema, lang, basename, tests, download) {
   });
   settings.append(el("p", "form-note", t("The file includes all rules and sources. Test data and preview answers stay out of it.",
     "全ルールと出典を含むファイルです。テストデータとプレビューの回答は含みません。")));
-  if (policyFor(schema)) settings.append(el("p", "warning", t("Only the concept is evaluated. The decision table is omitted.",
-    "選択した概念のみを判定します。決定表は含みません。")));
   settings.append(error, save);
   function update() {
+    const useTable = concept.value === "@table";
+    subject.parentElement.hidden = useTable;
+    captions.diagram.textContent = useTable ? t("Show decision table", "決定表を表示") : t("Rule diagram", "判定条件の図解");
+    captions.explanation.textContent = useTable ? t("Row reasoning", "各行の判定理由") : t("Reasoning and suggestions", "判定理由・成立する入力例");
     try {
       previewHTML(preview, schema, options());
       error.textContent = "";

@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { generateHTML, schemaFromJSON, validateOntology } from "../src/index.ts";
+import { compileDecisionTable, generateHTML, ontologyDocument, schemaFromJSON, validateOntology } from "../src/index.ts";
+import { tableForm } from "../packages/core/src/page-table.ts";
+import { schemaFromJSON as pageSchema } from "../packages/core/src/schema-json.ts";
 
 const title = 'A & B </title><script>bad()</script>';
 const schema = schemaFromJSON({
@@ -68,6 +70,61 @@ it("supports repeated rows and requires an explicit judgement for multiple rules
   assert.equal(form.evaluate({ ...answers, "@closed/lines": true }).concepts[0]!.status, "entailed");
 });
 
+it("runs both external and embedded tables with the exported page data", () => {
+  const checked = validateOntology(readFileSync("examples/purchase-policy.md", "utf8"));
+  assert.ok(checked.ok);
+  const table = JSON.parse(readFileSync("examples/purchase-table.json", "utf8"));
+  const compiled = compileDecisionTable(checked.schema, table);
+  const embedded = validateOntology(ontologyDocument(compiled.schema));
+  assert.ok(embedded.ok);
+  for (const html of [generateHTML(checked.schema, { table }), generateHTML(embedded.schema)]) {
+    const data = configuration(html);
+    assert.deepEqual(data.table, table);
+    assert.equal(data.concept, undefined);
+    const { evaluate } = tableForm(pageSchema(data.definition), data.table, "ja");
+    const partial = evaluate({ special: true });
+    assert.equal(partial.decision.status, "unknown");
+    assert.deepEqual(partial.decision.selected, []);
+    assert.deepEqual(partial.missing, ["personal"]);
+    const decided = evaluate({ special: true, personal: false, new_vendor: true });
+    assert.equal(decided.decision.outcome, "manager");
+    assert.deepEqual(decided.decision.selected, ["Special"]);
+    assert.deepEqual(decided.missing, []);
+    const excluded = evaluate({ special: true, personal: true });
+    assert.equal(excluded.decision.status, "notApplicable");
+    assert.deepEqual(excluded.decision.selected, ["Personal"]);
+    const base = { personal: false, special: false, new_vendor: false, within_budget: true };
+    assert.equal(evaluate({ ...base, amount: 0 }).decision.outcome, "simplified");
+    assert.equal(evaluate({ ...base, amount: 30000 }).decision.outcome, "standard");
+  }
+  assert.equal(configuration(generateHTML(embedded.schema, { concept: "Special" })).table, undefined);
+  assert.throws(() => generateHTML(checked.schema, { table, subject: "Order" }), /requires subject/);
+  assert.throws(() => generateHTML(checked.schema, { table, concept: "Special" }), /table or a concept/);
+});
+
+it("separates conflicts, agreeing ties and gaps and checks row expectations before export", () => {
+  const when = { total: { gte: 5000 } };
+  const table = { subject: "Order", rows: [
+    { id: "A", when, outcome: title, priority: 5 },
+    { id: "B", when, outcome: "other", priority: 5 },
+    { id: "C", when, outcome: "lower", priority: 1 },
+  ] };
+  const html = generateHTML(schema, { table, tests: { ...tests, expected: { privateOrder: { A: "entailed" } } } });
+  assert.doesNotMatch(html, /<script>bad|privateOrder/);
+  const data = configuration(html);
+  const { evaluate } = tableForm(pageSchema(data.definition), data.table, "en");
+  assert.equal(evaluate({ total: 4999 }).decision.status, "noMatch");
+  const clash = evaluate({ total: 5000 });
+  assert.equal(clash.decision.status, "conflict");
+  assert.deepEqual(clash.conflict, ["A", "B"]);
+  assert.deepEqual(clash.decision.selected, []);
+  table.rows[1]!.outcome = title;
+  const tie = tableForm(pageSchema(data.definition), table, "en").evaluate({ total: 5000 });
+  assert.deepEqual(tie.decision.selected, ["A", "B"]);
+  assert.equal(tie.decision.outcome, title);
+  assert.throws(() => generateHTML(schema, { table, tests: { ...tests, expected: { privateOrder: { A: "refuted" } } } }), /failing tests/);
+});
+
 it("generates and checks HTML with the CLI without overwriting unrelated files or exporting failed rules", () => {
   const dir = mkdtempSync(join(tmpdir(), "onto-page-"));
   const target = join(dir, "nested", "shipping.html");
@@ -89,6 +146,21 @@ it("generates and checks HTML with the CLI without overwriting unrelated files o
     assert.deepEqual(run(1, note, "--title", "New", "--check").outdated, [target]);
     assert.equal(run(1, note.replace('"refuted"', '"entailed"')).suite.failed, 1);
     assert.equal(readFileSync(target, "utf8"), saved);
+    const table = join(dir, "table.json");
+    const row = { id: "Default", when: {}, priority: 10, outcome: "standard" };
+    const write = () => writeFileSync(table, JSON.stringify({ subject: "Order", rows: [row] }));
+    write();
+    assert.equal(run(0, note, "--table", table).ok, true);
+    assert.equal(run(0, note, "--table", table, "--check").ok, true);
+    row.priority++;
+    write();
+    assert.deepEqual(run(1, note, "--table", table, "--check").outdated, [target]);
+    row.priority--;
+    row.outcome = "revised";
+    write();
+    assert.deepEqual(run(1, note, "--table", table, "--check").outdated, [target]);
+    assert.match(run(2, note, "--table", table, "--concept", "FreeShipping").error, /--table or --concept/);
+    assert.equal(configuration(readFileSync(target, "utf8")).table.rows[0].outcome, "standard");
     writeFileSync(target, "<!doctype html>My page");
     assert.match(run(2, note).error, /Not a generated file/);
     assert.equal(readFileSync(target, "utf8"), "<!doctype html>My page");

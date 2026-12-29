@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Offline pages now run embedded decision tables or a JSON table supplied via `--table`. Studio can export the table being edited. The page highlights selected rows, pending checks and conflicts.
+- Markdown 内の決定表、`--table` で指定した JSON、Studio で編集中の表をオフラインの判定ページにできます。採用行、確認待ち、競合を表で確認できます。
+
 - Studio's **Web page** preview, `generateHTML()` and `onto-ts generate rules.md -o rules.html` export an interactive offline decision form with its rules, explanations and sources.
 - Studio の **Webページ**、`generateHTML()`、`onto-ts generate rules.md -o rules.html` で、判定理由・出典・図解を確認できるオフラインの判定フォームを単一HTMLとして書き出せます。
 

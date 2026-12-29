@@ -1,4 +1,5 @@
-import { checkerForm } from "./checker.ts";
+import { checkerForm, checkFormSubject } from "./checker.ts";
+import { policyFor, type DecisionTable } from "./decision-table.ts";
 import { chooseConcept, chooseSubject } from "./generate-module.ts";
 import { displayLabel, english, type LanguageOptions } from "./language.ts";
 import { css, license, runtime, scriptHash } from "./page-assets.js";
@@ -8,6 +9,8 @@ import type { Schema } from "./schema.ts";
 import { casesOf, evaluateOntologySuite } from "./test-suite.ts";
 
 export interface GenerateHTMLOptions extends LanguageOptions {
+  /** Defaults to the embedded decision table unless a concept is specified. */
+  readonly table?: DecisionTable;
   readonly concept?: string;
   readonly subject?: string;
   readonly title?: string;
@@ -22,18 +25,39 @@ export interface GenerateHTMLOptions extends LanguageOptions {
   readonly tests?: unknown;
 }
 
-function page(schema: Schema, options: GenerateHTMLOptions) {
+function target(schema: Schema, options: GenerateHTMLOptions, lang: string) {
+  if (options.table !== undefined && options.concept !== undefined) throw new TypeError("Choose a table or a concept.");
+  const policy = options.concept === undefined ? policyFor(schema, options.table) : undefined;
+  if (policy) {
+    const table: DecisionTable = JSON.parse(policy.json);
+    if (options.subject !== undefined && options.subject !== table.subject) {
+      throw new TypeError("The decision table requires subject " + table.subject + ".");
+    }
+    checkFormSubject(policy.schema, table.subject);
+    return { rules: policy.schema, table, subject: table.subject, label: lang === "ja" ? "判定結果" : "Decision" };
+  }
   const concept = chooseConcept(schema, options.concept);
   const subject = chooseSubject(schema, concept, options.subject);
+  const settings = { concept, ...(subject ? { subject } : {}) };
+  checkerForm(schema, { ...settings, lang });
+  const label = displayLabel(schema.conceptMeta(concept), lang) || concept.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return { rules: schema, ...settings, label };
+}
+
+function page(schema: Schema, options: GenerateHTMLOptions) {
   const lang = english(options.lang) ? "en" : "ja";
-  const settings = { concept, lang, ...(subject ? { subject } : {}) };
-  checkerForm(schema, settings);
+  const { rules, ...settings } = target(schema, options, lang);
+  if (options.tests !== undefined) {
+    const cases = casesOf(options.tests);
+    if (cases.length && evaluateOntologySuite(rules, cases, options).failed) {
+      throw new Error(lang === "ja" ? "テストが失敗したため出力できません。" : "Cannot export a page with failing tests.");
+    }
+  }
   const theme = options.theme ?? "#11685e";
   if (!/^#[0-9a-f]{6}$/i.test(theme)) throw new TypeError("Expected a theme color like #11685e.");
-  const label = displayLabel(schema.conceptMeta(concept), lang) || concept.replace(/([a-z])([A-Z])/g, "$1 $2");
   return {
-    definition: schemaToJSON(schema), ...settings, theme, label,
-    title: options.title?.trim() || schema.title || label,
+    definition: schemaToJSON(schema), ...settings, theme, lang,
+    title: options.title?.trim() || schema.title || settings.label,
     description: options.description ?? schema.comment ?? "",
     explanation: options.explanation ?? true, citations: options.citations ?? true,
     diagram: options.diagram ?? true, print: options.print ?? true,
@@ -42,15 +66,9 @@ function page(schema: Schema, options: GenerateHTMLOptions) {
 
 export type PageData = ReturnType<typeof page>;
 
-/** Generate an offline, interactive document for one judgement. No host HTML is trusted. */
+/** Generate an offline, interactive document for one judgement or decision table. */
 export function generateHTML(schema: Schema, options: GenerateHTMLOptions = {}): string {
   const data = page(schema, options);
-  if (options.tests !== undefined) {
-    const cases = casesOf(options.tests);
-    if (cases.length && evaluateOntologySuite(schema, cases, options).failed) {
-      throw new Error(data.lang === "ja" ? "テストが失敗したため出力できません。" : "Cannot export a page with failing tests.");
-    }
-  }
   const title = data.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const json = JSON.stringify(data).replaceAll("<", "\\u003c");
   return `<!doctype html>
