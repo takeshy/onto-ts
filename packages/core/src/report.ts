@@ -99,6 +99,7 @@ interface Traversal {
   readonly recursive: boolean;
   readonly maxDepth: number;
   readonly path: readonly string[];
+  readonly negations: boolean;
 }
 
 function located(need: FactNeed, id: string, traversal: Traversal): FactNeed {
@@ -116,13 +117,15 @@ function located(need: FactNeed, id: string, traversal: Traversal): FactNeed {
 /** 個体 id が概念 concept に属すると決めるのに足りない事実。entailed / refuted なら空。 */
 export function missingFacts(
   snapshot: Snapshot, id: string, concept: string, options: MissingFactsOptions | string | null = {},
+  /** List the facts that settle a negated condition. Used by forms, which ask for those facts. */
+  negations = false,
 ): readonly FactNeed[] {
   const opts = typeof options === "string" ? { lang: options } : options ?? {};
   const recursive = opts.recursive ?? false;
   const maxDepth = opts.maxDepth ?? (recursive ? 8 : 4);
   if (!Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > 64) throw new RangeError("maxDepth must be 1–64.");
   if (snapshot.instanceOf(id, concept) || snapshot.disjointFrom(id, concept)) return [];
-  const traversal: Traversal = { seen: new Set(), maxDepth, recursive, path: [] };
+  const traversal: Traversal = { seen: new Set(), maxDepth, recursive, path: [], negations };
   return Object.freeze(conceptNeeds(snapshot, id, concept, opts.lang ?? null, 0, traversal)
     .map(need => located(need, id, traversal)));
 }
@@ -228,7 +231,11 @@ function ruleNeeds(
     return [{ kind: "choice", ...base, options }];
   }
   if (rule instanceof ComplementOf) {
-    if (typeof rule.target !== "string") return [{ kind: "exclusion", ...base }];
+    // The facts that settle the negated condition also settle this one.
+    const target = visiting.negations && !refuted ? fillerNeeds(snapshot, id, rule.target, lang, depth, visiting) : [];
+    const inner = typeof rule.target === "string" ? target.flatMap(need => need.kind === "type" ? need.needs ?? [] : []) : target;
+    const needs = inner.length ? { needs: inner } : {};
+    if (typeof rule.target !== "string") return [{ kind: "exclusion", ...base, ...needs }];
     const label = displayLabel(snapshot.schema.conceptMeta(rule.target), lang);
     return [
       {
@@ -237,6 +244,7 @@ function ruleNeeds(
         ...(label ? { conceptLabel: label } : {}),
         ...base,
         message: english(lang) ? `Exclusion of :${id} from :${rule.target}${label ? ` (${label})` : ""} is unconfirmed.` : `:${id} が :${rule.target}${label ? `（${label}）` : ""} に当たらないことが確かめられていません。`,
+        ...needs,
       },
     ];
   }

@@ -60,8 +60,13 @@ function condition(schema: Schema, property: string, cell: DecisionCell, samples
 // Priorities are application data. They must travel with the predicates, without changing OWL fingerprints.
 const policies = new WeakMap<Schema, ReturnType<typeof buildPolicy>>();
 
-export function policyFor(schema: Schema, table?: DecisionTable) {
-  return table === undefined ? policies.get(schema) : buildPolicy(schema, table, true);
+/** Pass the table exported with the schema as previous to replace its rows with an edited table. */
+export function policyFor(schema: Schema, table?: DecisionTable, previous?: DecisionTable) {
+  if (table === undefined) return policies.get(schema);
+  const replaced = new Set(previous?.rows.map(row => row.id).filter(id => schema.concepts.has(id)));
+  // Never overwrite a row concept that no longer comes from that table.
+  if (replaced.size) buildPolicy(schema, previous!, true);
+  return buildPolicy(schema, table, true, replaced);
 }
 
 export function bindDocumentTable(schema: Schema, table: DecisionTable) {
@@ -77,7 +82,7 @@ export function compileDecisionTable(base: Schema, table: DecisionTable) {
   return { schema, evaluate, diagnose } as const;
 }
 
-function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean) {
+function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean, replaced: ReadonlySet<string> = new Set()) {
   requireObject(table, ["subject", "rows"]);
   const { subject } = table;
   base.conceptMeta(subject);
@@ -108,7 +113,8 @@ function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean)
       predicates.push(rule);
       return { property, matches };
     });
-    concepts.set(id, { equivalentTo: predicates, ...(sources !== undefined ? { sources } : {}) });
+    const { sources: _, ...annotations } = replaced.has(id) ? draft.concepts[id]! : {};
+    concepts.set(id, { ...annotations, equivalentTo: predicates, ...(sources !== undefined ? { sources } : {}) });
     return { id, priority, outcome, tests };
   });
   for (const [property, values] of samples) {
@@ -117,9 +123,10 @@ function buildPolicy(base: Schema, table: DecisionTable, allowExisting: boolean)
     while (values.has(other)) other += "_";
     values.add(other);
   }
-  const compiled = schemaFromJSON({ ...draft, concepts: { ...draft.concepts, ...Object.fromEntries(concepts) } });
+  const kept = Object.entries(draft.concepts).filter(([id]) => !replaced.has(id));
+  const compiled = schemaFromJSON({ ...draft, concepts: { ...Object.fromEntries(kept), ...Object.fromEntries(concepts) } });
   // Studio exports the row predicates too. Reuse them only when all definitions agree.
-  const existing = rows.filter(row => base.concepts.has(row.id));
+  const existing = rows.filter(row => base.concepts.has(row.id) && !replaced.has(row.id));
   const sourcesOf = (schema: Schema, id: string) => JSON.stringify([...schema.conceptMeta(id).allSources()].sort());
   if (existing.length && (existing.length !== rows.length || compiled.fingerprint !== base.fingerprint ||
       existing.some(({ id }) => sourcesOf(base, id) !== sourcesOf(compiled, id)))) {

@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { compileDecisionTable, generateHTML, generateWebComponent, ontologyDocument, schemaFromJSON, validateOntology } from "../src/index.ts";
+import { compileDecisionTable, createChecker, generateHTML, generateWebComponent, ontologyDocument, schemaFromJSON, schemaToJSON, validateOntology } from "../src/index.ts";
+import { tableFor } from "../packages/studio/src/editor-table.js";
 import { tableForm } from "../packages/core/src/page-table.ts";
 import { schemaFromJSON as pageSchema } from "../packages/core/src/schema-json.ts";
 
@@ -213,4 +214,64 @@ it("generates and checks HTML with the CLI without overwriting unrelated files o
     assert.match(run(2, note).error, /Not a generated file/);
     assert.equal(readFileSync(target, "utf8"), "<!doctype html>My page");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it("asks for the facts behind a negated condition", () => {
+  const { definition } = configuration(generateHTML(schema));
+  const negated = (of: unknown) => ({ ...definition, concepts: { ...definition.concepts,
+    Paid: { subClassOf: ["Order"], equivalentTo: [{ op: "not", of }] } } });
+  for (const target of ["Free", { op: "dataSome", property: "total", range: { gte: 5000 } }]) {
+    const check = createChecker(negated(target), { concept: "Paid", subject: "Order" });
+    assert.deepEqual(check({}).missing, ["total"]);
+    assert.equal(check({ total: 100 }).status, "entailed");
+    assert.equal(check({ total: 5000 }).status, "refuted");
+  }
+});
+
+it("does not ask a table for parent types that its subject implies", () => {
+  const table = { subject: "Order", rows: [{ id: "A", when: { total: { gte: 5 } }, outcome: "x", priority: 1 }] };
+  const child = pageSchema({ ...configuration(generateHTML(schema)).definition,
+    concepts: { Document: {}, Order: { subClassOf: ["Document"] } } });
+  const { form, evaluate } = tableForm(child, table, "en");
+  assert.deepEqual(form.layout().fields.map(field => field.key), ["total"]);
+  assert.equal(evaluate({ total: 5 }).decision.outcome, "x");
+});
+
+it("edits a table embedded in a Studio document and keeps the draft with that document", () => {
+  const checked = validateOntology(readFileSync("examples/purchase-policy.md", "utf8"));
+  assert.ok(checked.ok);
+  const table = JSON.parse(readFileSync("examples/purchase-table.json", "utf8"));
+  const original = ontologyDocument(compileDecisionTable(checked.schema, table).schema,
+    { body: "```decision-table\n" + JSON.stringify(table) + "\n```" });
+  const opened = () => {
+    const document = validateOntology(original);
+    assert.ok(document.ok);
+    return schemaFromJSON(schemaToJSON(document.schema));
+  };
+  const source = {}, state = { original, source };
+  const current = tableFor(opened(), state);
+  assert.deepEqual(current.table, table);
+  const next = structuredClone(table);
+  next.rows.find((row: { id: string }) => row.id === "Simplified").when.amount.lt = 50000;
+  next.rows = next.rows.filter((row: { id: string }) => row.id !== "NewVendor");
+  next.rows.push({ id: "Large", priority: 15, when: { amount: { gte: 900000 } }, outcome: "board" });
+  const compiled = current.compile(next)!;
+  assert.equal(compiled.schema.concepts.has("NewVendor"), false);
+  current.keep(next);
+
+  // A language switch or an unrelated edit rebuilds the schema.
+  const later = tableFor(opened(), state);
+  assert.deepEqual(later.table, next);
+  assert.deepEqual(tableFor(opened(), { original, source: {} }).table, table);
+  const { definition, table: exported } = configuration(generateHTML(later.rules(next), { table: next }));
+  const { evaluate } = tableForm(pageSchema(definition), exported, "en");
+  const answers = { personal: false, special: false, new_vendor: false, within_budget: true };
+  assert.equal(evaluate({ ...answers, amount: 40000 }).decision.outcome, "simplified");
+  assert.equal(evaluate({ ...answers, amount: 900000 }).decision.outcome, "board");
+
+  // Never overwrite a row that was changed outside the table.
+  const definitions = schemaToJSON(opened());
+  const changed = schemaFromJSON({ ...definitions, concepts: { ...definitions.concepts,
+    Special: { ...definitions.concepts.Special, subClassOf: ["Default"] } } });
+  assert.throws(() => tableFor(changed, { original, source: {} }).compile(next), /disagrees with the exported row predicates/);
 });

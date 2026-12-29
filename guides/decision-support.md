@@ -115,7 +115,7 @@ npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table
 
 各 JS を1回読み込み、必要な場所に同じタグを複数配置できます。異なる定義には別々のタグ名を使います。Shadow DOM 内にフォームを作り、入力・判定・リセットは各要素で独立します。ホストページから回答を読めるため、信頼できるページに配置してください。JS には全定義と出典が含まれます。
 
-- `.value` は回答全体を読み書きします。省略した項目と `null` は未回答です。未知のキーや型違いの代入では例外が発生し、前の回答が残ります。`.reset()` は追加した明細行も消去します。
+- `.value` は回答全体を読み書きします。省略した項目と `null` は未回答です。未知のキーや型違いの代入では例外が発生し、前の回答が残ります。入力中の値が正しくない項目は、読み取り結果に含まれません。`.reset()` は追加した明細行も消去します。
 - `decision` は接続時、入力時、代入時、リセット時に発生し、親要素にも伝わります。`detail` の型は `DecisionDetail` です。通常判定の `status` は `entailed`、`refuted`、`unknown`、決定表では `decided`、`unknown`、`notApplicable`、`conflict`、`noMatch` です。どちらでも入力エラーは `invalid`、矛盾は `inconsistent` です。
 - `missing` は不足項目のキーです。`outcome` は決定表で確定した結果、それ以外は `null` です。`selected`、`pending`、`conflict` は採用行、未確定の候補行、競合行の ID 配列です。
 - Core では `generateWebComponent(schema, { element: "onto-shipping", lang: "ja" })` が JS 文字列を返します。決定表の指定方法や CLI の `--check` は HTML と同じです。

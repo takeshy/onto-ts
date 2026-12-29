@@ -2,14 +2,32 @@ import { el, button, input, select, iconButton } from "./editor-controls.js";
 import { renderDecisionReport, ontologyDocument, validateOntology } from "onto-ts-core";
 import { policyFor } from "onto-ts-core/integration";
 
+// One draft for each open document. Its schema is rebuilt on every edit and language switch.
 const drafts = new WeakMap();
 
 // Studio edits a JSON projection of the schema. The priorities live in the Markdown.
-export function currentTable(schema, original) {
-  if (drafts.has(schema)) return drafts.get(schema);
+function embeddedTable(schema, original) {
   const checked = original && validateOntology(original);
   const policy = policyFor(schema) ?? (checked?.ok && policyFor(checked.schema));
   return policy ? JSON.parse(policy.json) : undefined;
+}
+
+/** The edited or embedded table, and how to compile a table for this document. */
+export function tableFor(schema, { original, source }) {
+  let previous = embeddedTable(schema, original);
+  const table = drafts.get(source) ?? previous;
+  // Rows edited in the diagram no longer belong to the table, so leave them alone.
+  try { if (previous) policyFor(schema, previous); } catch { previous = undefined; }
+  return {
+    table,
+    compile: next => policyFor(schema, next, previous),
+    keep: next => drafts.set(source, next),
+    // An exported page checks the table against the row concepts in its schema.
+    rules(next) {
+      if (!previous) return schema;
+      try { return policyFor(schema, next, previous).schema; } catch { return schema; }
+    },
+  };
 }
 const ops = { ">=": "gte", ">": "gt", "<": "lt", "<=": "lte" };
 function display(value) {
@@ -17,6 +35,7 @@ function display(value) {
   return Object.entries(value).map(([k,v]) => Object.keys(ops).find(op => ops[op] === k) + v).join(" ");
 }
 function parse(spec, text) {
+  if (!spec.type) throw new TypeError(spec.name + " · " + text);
   if (spec.type === "boolean") return text === "true";
   if (spec.type === "string") return text.startsWith('"') ? JSON.parse(text) : text;
   function scalar(s) {
@@ -34,7 +53,8 @@ function parse(spec, text) {
   return bounds;
 }
 
-export function openTable(schema, cases, lang, download, initial, exportPage) {
+export function openTable(schema, cases, lang, download, current, exportPage) {
+  const { table: initial, compile, keep } = current;
   const ja = lang === "ja";
   const tr = (en, jp) => ja ? jp : en;
   const dialog = el("dialog", "try-form table-editor");
@@ -43,6 +63,10 @@ export function openTable(schema, cases, lang, download, initial, exportPage) {
   const head = el("div", "try-bar");
   head.append(el("h2", "", title), button("×", "icon-action", () => dialog.close(), tr("Close", "閉じる")));
   const columns = [...schema.properties.values()].filter(s => s.functional && !s.isObject() && s.type !== "term");
+  // Keep conditions on properties that were removed or changed. Dropping them would widen a rule.
+  const lost = new Set(initial?.rows.flatMap(row => Object.keys(row.when)));
+  for (const { name } of columns) lost.delete(name);
+  for (const name of lost) columns.push({ name });
   const names = [...schema.concepts.keys()];
   const subject = select(Object.fromEntries(names.map(n => [n,n])), schema.formSubjects()[0] ?? names[0]);
   subject.setAttribute("aria-label", tr("Subject", "対象"));
@@ -117,7 +141,7 @@ export function openTable(schema, cases, lang, download, initial, exportPage) {
     if (!chosen) return;
     try {
       const next = JSON.parse(await chosen.text());
-      policyFor(schema, next);
+      compile(next);
       fill(next);
     } catch (e) { error.textContent = e.message; }
   };
@@ -135,8 +159,8 @@ export function openTable(schema, cases, lang, download, initial, exportPage) {
     for (const row of controls.keys()) row.classList.remove("chosen");
     try {
       const table = { subject: subject.value, rows: [...controls.values()].map(read => read()) };
-      const compiled = policyFor(schema, table);
-      if (edited) drafts.set(schema, table);
+      const compiled = compile(table);
+      if (edited) keep(table);
       const json = JSON.stringify(table, null, 2);
       exports.append(button(tr("Web page", "Webページ"), "accent", () => exportPage(table)),
         button(tr("Save table JSON", "表をJSONで保存"), "quiet", () => download("table.json", json)),

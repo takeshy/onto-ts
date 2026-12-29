@@ -37,7 +37,13 @@ export function defineElement(name: string, data: PageData, css: string) {
       if (Object.hasOwn(this, "value")) {
         const initial = this.value;
         Reflect.deleteProperty(this, "value");
-        this.value = initial;
+        try {
+          this.value = initial;
+        } catch (error) {
+          // The host still needs the state of the blank form.
+          this.#notify();
+          throw error;
+        }
       } else {
         this.#mount();
         this.#notify();

@@ -46,21 +46,28 @@ function icon(path: string) {
 /** Reuse the diagram's raw labels. A shared or cyclic reference is expanded just once. */
 function tree(graph: ReturnType<typeof ruleGraph>) {
   const nodes = new Map(graph.nodes.map(n => [n.id, n.caption]));
-  const inputs = new Map<string, typeof graph.edges>();
+  type Edge = (typeof graph.edges)[number];
+  const inputs = new Map<string, { from: string; edge: Edge }[]>();
+  function attach(to: string, from: string, edge: Edge) {
+    const list = inputs.get(to) ?? [];
+    list.push({ from, edge });
+    inputs.set(to, list);
+  }
   for (const edge of graph.edges) {
-    const list = inputs.get(edge.to) ?? [];
-    list.push(edge);
-    inputs.set(edge.to, list);
+    attach(edge.to, edge.from, edge);
+    // Either concept may own a disjoint pair, so follow it from both ends.
+    if (edge.symmetric) attach(edge.from, edge.to, edge);
   }
   const seen = new Set<string>();
-  function branch(id: string, label = "") {
+  function branch(id: string, via?: Edge) {
     const part = el("li");
-    if (label) part.append(el("small", "", label));
+    if (via?.label) part.append(el("small", "", via.label));
     part.append(el("span", "", nodes.get(id)));
-    if (!seen.has(id) && inputs.has(id)) {
+    const next = inputs.get(id)?.filter(({ edge }) => edge !== via);
+    if (!seen.has(id) && next?.length) {
       seen.add(id);
       const list = el("ul");
-      for (const edge of inputs.get(id)!) list.append(branch(edge.from, edge.label));
+      for (const { from, edge } of next) list.append(branch(from, edge));
       part.append(list);
     }
     return part;
@@ -262,19 +269,23 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
     update();
   }
 
+  /** Collect the valid answers and mark every other control. */
   function readAnswers() {
     const answers: Record<string, PropertyValue> = Object.create(null);
+    const errors: unknown[] = [];
     for (const [key, { control, field }] of controls) {
       control.removeAttribute("aria-invalid");
       try {
         const value = read(control, field);
-        if (value !== undefined) answers[key] = value;
+        if (value === undefined) continue;
+        form.facts({ [key]: value });
+        answers[key] = value;
       } catch (error) {
         control.setAttribute("aria-invalid", "true");
-        throw error;
+        errors.push(error);
       }
     }
-    return answers;
+    return { answers, errors };
   }
 
   let decision: DecisionDetail;
@@ -318,11 +329,15 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
         }
       }
     }
-    function showMissing(missing: readonly string[], answers: FormAnswers) {
+    function showMissing(missing: readonly string[], answers: FormAnswers, status: string) {
       const needed = new Set(missing);
+      // Without a known question, every open field may still settle the decision.
+      const all = status === "unknown" && !missing.some(key => controls.has(key));
       let optional = false;
-      for (const [key, { row }] of controls) {
-        const hide = !form.groups.length && !needed.has(key) && !Object.hasOwn(answers, key);
+      for (const [key, { row, control }] of controls) {
+        // Clearing a value to retype it must not take the field away.
+        const focused = (control.getRootNode() as Document | ShadowRoot).activeElement === control;
+        const hide = !form.groups.length && !all && !focused && !needed.has(key) && !Object.hasOwn(answers, key);
         optional ||= hide;
         row.hidden = !show.checked && hide;
       }
@@ -334,12 +349,13 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
       return names;
     }
     try {
-      const answers = readAnswers();
+      const { answers, errors } = readAnswers();
+      if (errors.length) throw errors[0];
       if (policy) {
         const evaluation = policy.evaluate(answers);
         const { decision, conflict, missing } = evaluation;
         const { status, selected, pending, outcome, report } = decision;
-        const names = showMissing(missing, answers);
+        const names = showMissing(missing, answers, status);
         const join = (list: string[]) => list.join(t(", ", "、"));
         const message = status === "unknown"
           ? names.length ? t("Still needed: ", "確認が必要な項目　") + join(names)
@@ -362,10 +378,12 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
       }
       const evaluated = form.evaluate(answers);
       const report = evaluated.concepts[0]!;
-      const names = showMissing(evaluated.missing, answers);
+      const names = showMissing(evaluated.missing, answers, report.status);
       const message = report.status === "unknown"
         ? names.length ? t("Still needed: ", "確認が必要な項目　") + names.join(t(", ", "、"))
-          : t("These answers do not settle the decision.", "現在の情報では判定できません。")
+          : [...controls.keys()].some(key => !Object.hasOwn(answers, key))
+            ? t("Fill in the remaining fields.", "残りの項目を入力してください。")
+            : t("These answers do not settle the decision.", "現在の情報では判定できません。")
         : report.status === "entailed" ? t("The rule is satisfied.", "条件を満たしています。")
           : t("The rule is not satisfied.", "条件を満たしていません。");
       verdict(report.status, message);
@@ -374,7 +392,7 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
         if (report.status === "refuted") {
           const suggest = button(t("See possible changes", "成立する入力例を見る"), () => {
             const snapshot = worldFromFacts(schema, evaluated.facts).reason();
-            const changes = snapshot.counterfactuals(form.individual, concept!, { maxChanges: 1, limit: 3, maxTrials: 20 });
+            const changes = snapshot.counterfactuals(form.individual, concept!, { maxChanges: 1, limit: 3, maxTrials: 200 });
             const list = el("ul");
             for (const { changes: [change] } of changes.candidates) {
               if (!change) continue;
@@ -389,7 +407,9 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
               list.append(el("li", "", prefix + field.label + " → " + value +
                 (diff === undefined ? "" : " (" + (diff > 0 ? "+" : "") + diff + ")")));
             }
-            suggest.replaceWith(list.children.length ? list : el("p", "", t("No single change found.", "単一項目の変更例はありません。")));
+            suggest.replaceWith(list.children.length ? list : el("p", "", changes.truncated
+              ? t("No change found within the search limit.", "調べた範囲では変更例が見つかりませんでした。")
+              : t("No single change found.", "単一項目の変更例はありません。")));
           });
           result.append(suggest);
         }
@@ -409,7 +429,7 @@ export function mountPage(root: HTMLElement, data: PageData, options: PageOption
   draw(true);
   return {
     get decision() { return decision; },
-    get value(): FormAnswers { return { ...readAnswers() }; },
+    get value(): FormAnswers { return { ...readAnswers().answers }; },
     set value(answers: FormAnswers) { replace(answers); },
     reset: resetAnswers,
   };

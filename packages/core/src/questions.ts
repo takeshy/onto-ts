@@ -1,6 +1,6 @@
 import { valueSlotKey } from "./fact-sources.ts";
 import { english } from "./language.ts";
-import type { FactNeed, MissingFactsOptions } from "./report.ts";
+import { missingFacts, type FactNeed, type MissingFactsOptions } from "./report.ts";
 import type { Snapshot } from "./snapshot.ts";
 import type { PropertyScalar } from "./property.ts";
 import type { FillerJSON } from "./schema-json.ts";
@@ -27,7 +27,7 @@ export interface Question {
 }
 
 /** Prefer a single input shared by many undecided goals. Keep distinct owners separate. */
-export function questions(snapshot: Snapshot, id: string, options: QuestionOptions = {}): Question[] {
+export function questions(snapshot: Snapshot, id: string, options: QuestionOptions = {}, negations = false): Question[] {
   snapshot.get(id);
   const en = english(options.lang);
   const byField = new Map<string, { item: Omit<Question, "concepts" | "priority" | "affectedConcepts" | "rules">;
@@ -72,7 +72,7 @@ export function questions(snapshot: Snapshot, id: string, options: QuestionOptio
   };
   for (const goal of options.concepts ?? snapshot.schema.concepts.keys()) {
     if (snapshot.status(id, goal) !== "unknown") continue;
-    const needs = snapshot.missingFacts(id, goal, { ...options, recursive: options.recursive ?? true });
+    const needs = missingFacts(snapshot, id, goal, { ...options, recursive: options.recursive ?? true }, negations);
     needs.forEach(need => visit(goal, need));
   }
   return [...byField.values()].sort((a, b) => b.goals.size - a.goals.size || a.item.path.length - b.item.path.length)

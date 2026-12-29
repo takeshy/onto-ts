@@ -275,7 +275,7 @@ export class DecisionForm {
 
 /** Map unanswered questions to controls for the judgements still relevant to a decision. */
 export function formQuestions(form: DecisionForm, answers: FormAnswers, facts: FactsJSON, snap: Snapshot, concepts: readonly string[]) {
-  const pending = questions(snap, form.individual, { lang: form.lang, concepts, recursive: true });
+  const pending = questions(snap, form.individual, { lang: form.lang, concepts, recursive: true }, true);
   const { groups, fields } = form.layout(answers);
   const owners = new Map(groups.map(g => [g.individual, g.key]));
   owners.set(form.individual, "");

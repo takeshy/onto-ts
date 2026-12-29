@@ -7,8 +7,10 @@ import type { Schema } from "./schema.ts";
 export function tableForm(schema: Schema, table: DecisionTable, lang: string) {
   const policy = policyFor(schema, table)!;
   const { subject, rows } = table;
+  // The form asserts a rule-free subject, so its parent types are known too.
+  const known = policy.schema.conceptMeta(subject).axioms.length ? {} : { subject };
   const form = policy.schema.form(subject, {
-    lang, individual: formIndividual(policy.schema), judgements: rows.map(row => row.id),
+    ...known, lang, individual: formIndividual(policy.schema), judgements: rows.map(row => row.id),
   });
   function evaluate(answers: FormAnswers) {
     const facts = form.facts(answers);

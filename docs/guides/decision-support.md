@@ -115,7 +115,7 @@ npx onto-ts generate examples/purchase-policy.md --table examples/purchase-table
 
 Load each script once and repeat the tag wherever needed. Use different names for different definitions. Each form runs in a separate shadow root and has its own answers and reset control. Embed it on a trusted page because the host can read answers. The script includes all definitions and sources.
 
-- Read or replace all answers with `.value`. Omitted and null fields are unanswered. Assigning unknown keys or mistyped values throws and preserves the previous answers. Call `.reset()` to clear answers and additional rows.
+- Read or replace all answers with `.value`. Omitted and null fields are unanswered. Assigning unknown keys or mistyped values throws and preserves the previous answers. Reading leaves out fields whose current input is invalid. Call `.reset()` to clear answers and additional rows.
 - A bubbling `decision` event fires on connection, input, assignment and reset. Its `detail` has type `DecisionDetail`. Concept statuses are `entailed`, `refuted` and `unknown`. Table statuses are `decided`, `unknown`, `notApplicable`, `conflict` and `noMatch`. Both support `invalid` and `inconsistent`.
 - `missing` lists unanswered field keys. `outcome` is the decided table result or `null`. The arrays `selected`, `pending` and `conflict` contain selected, pending and conflicting row IDs.
 - In Core, `generateWebComponent(schema, { element: "onto-shipping" })` returns a script string. The table options and CLI `--check` work as for HTML.

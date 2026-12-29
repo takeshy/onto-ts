@@ -53,7 +53,7 @@ export function ruleGraph(schema: Schema, options: MermaidOptions, context?: { s
   const statusNames = en ? { entailed: "Met", refuted: "Not met", unknown: "Unknown" }
     : { entailed: "成立", refuted: "不成立", unknown: "未確定" };
   const nodes: { id: string; caption: string; status: ClassificationStatus | undefined }[] = [];
-  const edges: { from: string; to: string; label: string }[] = [];
+  const edges: { from: string; to: string; label: string; symmetric: boolean }[] = [];
   const ids = new Map<string, string>();
   // schemaToJSON records a disjoint pair once. Follow it from either end,
   // leaving the edge itself to the concept that owns the serialized entry.
@@ -72,8 +72,8 @@ export function ruleGraph(schema: Schema, options: MermaidOptions, context?: { s
     nodes.push({ id, caption, status });
     return id;
   };
-  const link = (from: string, to: string, label = "") => {
-    edges.push({ from, to, label });
+  const link = (from: string, to: string, label = "", symmetric = false) => {
+    edges.push({ from, to, label, symmetric });
   };
   const literal = (value: string | number | boolean) =>
     typeof value === "boolean" ? (en ? String(value) : value ? "はい" : "いいえ") : String(value);
@@ -119,7 +119,7 @@ export function ruleGraph(schema: Schema, options: MermaidOptions, context?: { s
       link(condition(parent, subject), id, en ? "required" : "必要条件");
     }
     for (const other of def.disjointWith ?? []) {
-      link(visit(typeof other === "string" ? other : other.concept, subject), id, en ? "disjoint" : "排他");
+      link(visit(typeof other === "string" ? other : other.concept, subject), id, en ? "disjoint" : "排他", true);
     }
     for (const source of disjointSources.get(name) ?? []) visit(source, subject);
     if (def.oneOf) link(node(def.oneOf.join(", ")), id, en ? "members" : "列挙");
